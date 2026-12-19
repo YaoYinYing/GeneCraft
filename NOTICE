@@ -1,0 +1,32 @@
+GeneCraft
+Copyright (c) 2026 GeneCraft contributors
+
+GeneCraft is an independent, clean-room project. It is not affiliated with, sponsored by or
+endorsed by Dotmatics, Thermo Fisher Scientific or any other vendor of molecular biology software.
+
+TRADEMARKS
+
+SnapGene is a trademark of Dotmatics or its affiliates. The name is used in this repository only
+to identify the `.dna` file format that GeneCraft reads and writes for interoperability.
+Gateway is a trademark of Thermo Fisher Scientific. The name is used only to describe the
+site-specific recombination cloning method (BP and LR reactions) that GeneCraft simulates.
+All other trademarks are the property of their respective owners.
+
+BUNDLED DATA
+
+All sequence data, annotations, chromatograms, scoring matrices and the feature/part library
+shipped with GeneCraft are either original work generated for this project or canonical published
+scientific data. No sample files, resource bundles, artwork, interface text or other resources
+were taken from another application. Per-file origin, license, redistribution status and SHA-256
+checksum are recorded in `assets/SOURCES.toml`; see `docs/development-provenance.md` for the
+history and `CONTRIBUTING.md` for the clean-room policy.
+
+THIRD-PARTY COMPONENTS
+
+Bundled third-party components (fonts and published data tables) and the Rust crates GeneCraft
+depends on are listed, with their licenses, in `THIRD_PARTY_LICENSES.md`.
+
+LICENSE
+
+GeneCraft's own source code, documentation, artwork, interface translations and generated
+demonstration data are released under the MIT License (see `LICENSE`).

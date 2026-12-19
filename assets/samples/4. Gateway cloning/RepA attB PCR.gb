@@ -1,0 +1,37 @@
+LOCUS       REPAATTBPCR              767 bp    DNA     linear SYN 01-JAN-2025
+DEFINITION  attB-flanked RepA amplicon (independently generated).
+ACCESSION   Independently generated demonstration data (examples/gen_samples.rs); see assets/SOURCES.toml.
+VERSION     Independently generated demonstration data (examples/gen_samples.rs); see assets/SOURCES.toml.
+KEYWORDS    .
+SOURCE      synthetic construct
+  ORGANISM  synthetic construct
+FEATURES             Location/Qualifiers
+     protein_bind    1..25
+                     /label="attB1"
+                     /note="recombination site"
+     CDS             26..742
+                     /label="RepA"
+                     /note="synthetic reporter protein A"
+                     /translation="MSTAGKPLWQLAEYYQLEDPKFLVFEELVDAPVKEVRGLIPDLEAGKVQSNIKEPYR
+                     ILLTLILKDAGLGETLVLDVFSISAALPASVVREEASTFFLGLGIQITLVLTPAATL
+                     SSYPTDITKNTIGSQLLNKQQVAEVAAEARKLPVERSITANVIFFIFADGFAVATVD
+                     ELLDKTFQDSLAKLRRIAGQDIGKNPRGALDPLLIDNSVGNLVFLAPLRGTGVLKSE
+                     SVNAVVDFAG"
+     protein_bind    complement(743..767)
+                     /label="attB2"
+                     /note="recombination site"
+ORIGIN
+        1 acaagtttgt acaaaaaagc aggctatgtc aaccgcgggt aagccgctgt ggcagcttgc
+       61 agaatactac cagttggagg acccgaaatt cttggtattt gaggagctag tagatgcccc
+      121 agtaaaggaa gtcagagggc tgatcccgga tcttgaggca ggcaaagtgc aaagcaacat
+      181 aaaggaacca taccgaatct tgttaaccct aattttaaaa gatgcgggat tgggcgaaac
+      241 gctagtacta gacgttttct ccatctcggc cgcacttcct gcgtcagtgg ttcgggagga
+      301 ggcgtcaacc ttctttcttg gactcgggat acagatcaca ttggtattaa ctccggctgc
+      361 gacactttct tcttacccta ccgacattac aaaaaatacg attggcagcc agctgttaaa
+      421 caagcaacaa gttgcggagg tagcggctga ggcaaggaag ctccccgtgg aacgctctat
+      481 cactgccaat gtcatctttt tcatatttgc agatggcttc gccgtcgcaa cggtagacga
+      541 gcttcttgac aagacttttc aggattctct cgctaaactt cgacgtatag cgggtcagga
+      601 cattgggaaa aacccacgtg gcgccctaga ccctctatta attgataact ccgtgggaaa
+      661 tctcgtcttt cttgctcctt tacgcggaac tggggttctt aagtctgagt cagttaatgc
+      721 cgtagtggac tttgcaggat aaacccagct ttcttgtaca aagtggt
+//

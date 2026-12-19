@@ -1,0 +1,856 @@
+//! Auto Primer Design dialog: end-to-end primer / PCR / assembly protocols for
+//! Gibson and Golden Gate assemblies, and (batch) mutagenesis primers from protein changes
+//! (e.g. L72M, E8K) with an optional species codon-usage table and an "Ignore WT" option.
+
+use super::cloning_dialogs::{build_sources, SourceDoc, GG_ENZYMES};
+use super::dialogs::{field_label, modal};
+use super::theme;
+use super::Action;
+use eframe::egui::{self, Align, Color32, Layout, Stroke, Ui, Vec2};
+use genecraft::cloning;
+use genecraft::homology::{self, HomologyOptions};
+use genecraft::i18n::{t, tf};
+use genecraft::model::DnaDoc;
+use genecraft::primer_design::{self, CodonSpecies, DesignResult, MutagenesisOptions};
+
+/// One entry of a batch mutagenesis run: the requested change and its designs (or the reason it
+/// could not be designed).
+pub struct MutEntry {
+    pub input: String,
+    pub outcome: Result<Vec<DesignResult>, String>,
+}
+
+pub struct PrimerDesignState {
+    pub tab: usize,
+    // assembly tab
+    pub sources: Vec<SourceDoc>,
+    /// 0 = Gibson assembly, 1 = Golden Gate.
+    pub strategy: usize,
+    pub vector_idx: usize,
+    pub insert_idxs: Vec<usize>,
+    pub enzyme: String,
+    pub dirty: bool,
+    pub asm: Option<Result<DesignResult, Vec<String>>>,
+    // mutagenesis tab
+    pub doc_id: u64,
+    /// Protein-coding features of the active document: (id, label).
+    pub features: Vec<(u32, String)>,
+    pub feature_sel: usize,
+    /// One change (`L72M`) or a batch (`L72M, E8K, R100*`).
+    pub mutation: String,
+    /// Codon-usage species used for the new residue; `None` = minimal-change codon.
+    pub species: Option<CodonSpecies>,
+    /// Recently used species codes, most recent first (at most 5).
+    pub recent_species: Vec<String>,
+    /// Skip the wild-type residue check.
+    pub ignore_wt: bool,
+    /// Set when species / Ignore WT / recent list changed, so the app can save the settings.
+    pub settings_dirty: bool,
+    pub mut_res: Option<Result<Vec<MutEntry>, String>>,
+}
+
+fn is_protein_feature(f: &genecraft::model::Feature) -> bool {
+    f.is_cds() || f.qualifier("translation").is_some() || f.segments.iter().any(|s| s.translated)
+}
+
+impl PrimerDesignState {
+    pub fn new(open_docs: &[DnaDoc], active: usize) -> Self {
+        let sources = build_sources(open_docs);
+        let active_doc = open_docs.get(active);
+        let active_is_linear_open = active_doc.map(|d| !d.is_circular()).unwrap_or(false);
+        let mut vector_idx = if active < sources.len() { active } else { 0 };
+        if active_is_linear_open {
+            if let Some(i) = open_docs.iter().position(|d| d.is_circular()) {
+                vector_idx = i;
+            }
+        }
+        let mut insert_idxs = Vec::new();
+        let preferred = if active_is_linear_open && active != vector_idx && active < sources.len() {
+            Some(active)
+        } else {
+            sources
+                .iter()
+                .enumerate()
+                .find(|(i, s)| *i != vector_idx && s.is_open && !s.doc.is_circular())
+                .or_else(|| sources.iter().enumerate().find(|(i, s)| *i != vector_idx && !s.doc.is_circular()))
+                .map(|(i, _)| i)
+        };
+        if let Some(i) = preferred {
+            insert_idxs.push(i);
+        }
+        let (features, doc_id) = match active_doc {
+            Some(d) => (protein_features(d), d.doc_id),
+            None => (Vec::new(), 0),
+        };
+        PrimerDesignState {
+            tab: 0,
+            sources,
+            strategy: 0,
+            vector_idx,
+            insert_idxs,
+            enzyme: "BsaI".to_string(),
+            dirty: true,
+            asm: None,
+            doc_id,
+            features,
+            feature_sel: 0,
+            mutation: String::new(),
+            species: Some(CodonSpecies::Ecoli),
+            recent_species: Vec::new(),
+            ignore_wt: false,
+            settings_dirty: false,
+            mut_res: None,
+        }
+    }
+
+    /// Apply the remembered codon-usage species and Ignore WT setting (from the settings file).
+    pub fn apply_preferences(&mut self, species_code: &str, recent: &[String], ignore_wt: bool) {
+        self.species = if species_code.eq_ignore_ascii_case("minimal") || species_code.is_empty() { None } else { CodonSpecies::from_code(species_code).or(Some(CodonSpecies::Ecoli)) };
+        self.recent_species = recent.iter().filter(|c| CodonSpecies::from_code(c).is_some()).cloned().collect();
+        self.recent_species.truncate(5);
+        self.ignore_wt = ignore_wt;
+        self.settings_dirty = false;
+    }
+
+    pub fn options(&self) -> MutagenesisOptions {
+        MutagenesisOptions { species: self.species, ignore_wt: self.ignore_wt }
+    }
+
+    /// True once after the species / Ignore WT setting changed (for saving the settings).
+    pub fn take_settings_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.settings_dirty)
+    }
+
+    /// Recompute the assembly primer design from the current substrates.
+    pub fn refresh_assembly(&mut self) {
+        self.dirty = false;
+        if self.sources.is_empty() {
+            self.asm = Some(Err(vec![t("Open a vector and an insert first.").to_string()]));
+            return;
+        }
+        if self.vector_idx >= self.sources.len() {
+            self.vector_idx = 0;
+        }
+        self.insert_idxs.retain(|&i| i != self.vector_idx && i < self.sources.len());
+        let vector = &self.sources[self.vector_idx].doc;
+        let inserts: Vec<&DnaDoc> = self.insert_idxs.iter().map(|&i| &self.sources[i].doc).collect();
+        if self.strategy == 0 {
+            let opts = HomologyOptions::default();
+            let ev = homology::evaluate_homology(vector, &inserts, opts);
+            if !ev.ok || ev.product.is_none() {
+                let msg = if ev.messages.is_empty() { vec![t("The assembly could not be evaluated.").to_string()] } else { ev.messages.clone() };
+                self.asm = Some(Err(msg));
+            } else {
+                self.asm = Some(Ok(primer_design::design_gibson_primers(&ev, vector, &inserts, opts)));
+            }
+        } else {
+            let mut parts: Vec<&DnaDoc> = vec![vector];
+            parts.extend(inserts.iter().copied());
+            let ev = cloning::evaluate_golden_gate(&parts, &self.enzyme);
+            if !ev.ok || ev.product.is_none() {
+                let msg = if ev.messages.is_empty() { vec![t("The assembly could not be evaluated.").to_string()] } else { ev.messages.clone() };
+                self.asm = Some(Err(msg));
+            } else {
+                self.asm = Some(Ok(primer_design::design_gg_primers(&ev, &parts, &self.enzyme)));
+            }
+        }
+    }
+
+    /// Design mutagenesis primers for every change in the input (one or a batch) on the chosen
+    /// feature of the active doc.
+    pub fn run_mutagenesis(&mut self, docs: &[DnaDoc], active: usize) {
+        let Some(doc) = docs.get(active) else {
+            self.mut_res = Some(Err(t("Open a DNA document first.").to_string()));
+            return;
+        };
+        let Some((fid, _)) = self.features.get(self.feature_sel).cloned() else {
+            self.mut_res = Some(Err(t("This document has no protein-coding (CDS) feature to mutate.").to_string()));
+            return;
+        };
+        let Some(f) = doc.feature(fid) else {
+            self.mut_res = Some(Err(t("The selected feature no longer exists.").to_string()));
+            return;
+        };
+        let changes = match primer_design::parse_mutation_list(&self.mutation) {
+            Ok(v) => v,
+            Err(e) => {
+                self.mut_res = Some(Err(e));
+                return;
+            }
+        };
+        let opts = self.options();
+        let mut entries: Vec<MutEntry> = Vec::new();
+        for pm in &changes {
+            let label = pm.label();
+            let outcome = primer_design::design_mutagenesis_opts(doc, f, &label, opts);
+            entries.push(MutEntry { input: label, outcome });
+        }
+        if let Some(sp) = self.species {
+            let code = sp.code().to_string();
+            self.recent_species.retain(|c| *c != code);
+            self.recent_species.insert(0, code);
+            self.recent_species.truncate(5);
+            self.settings_dirty = true;
+        }
+        self.mut_res = Some(Ok(entries));
+    }
+
+    /// Every design result shown in the active tab (for the PDF / Word export).
+    pub fn current_results(&self) -> Vec<DesignResult> {
+        if self.tab == 0 {
+            match &self.asm {
+                Some(Ok(r)) => vec![r.clone()],
+                _ => Vec::new(),
+            }
+        } else {
+            match &self.mut_res {
+                Some(Ok(entries)) => entries.iter().filter_map(|e| e.outcome.as_ref().ok()).flatten().cloned().collect(),
+                _ => Vec::new(),
+            }
+        }
+    }
+}
+
+fn protein_features(doc: &DnaDoc) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    for f in &doc.features {
+        if !is_protein_feature(f) {
+            continue;
+        }
+        let dna = genecraft::mutations::feature_dna(f, &doc.seq, doc.seq.len());
+        let aa = genecraft::mutations::translate_feature(f, &dna);
+        let len = aa.trim_end_matches('*').chars().count();
+        let label = if len > 0 { format!("{} ({} aa, {})", f.name, len, f.ftype) } else { format!("{} ({})", f.name, f.ftype) };
+        out.push((f.id, label));
+    }
+    out
+}
+
+fn status_pill(ui: &mut Ui, res: &DesignResult) {
+    if res.ok {
+        theme::badge(ui, t("Validated"), theme::GREEN_SOFT(), theme::GREEN());
+    } else {
+        theme::badge(ui, t("Incomplete"), theme::RED_SOFT(), theme::RED());
+    }
+}
+
+fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>) {
+    ui.horizontal(|ui| {
+        status_pill(ui, res);
+        ui.label(egui::RichText::new(&res.title).font(theme::bold(13.0)).color(theme::TEXT()));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::soft_button(ui, t("Copy Protocol")).clicked() {
+                actions.push(Action::CopyText { text: res.protocol_text(), label: t("primer design protocol").to_string() });
+            }
+        });
+    });
+    for m in &res.messages {
+        ui.label(egui::RichText::new(format!("• {}", m)).size(11.5).color(if res.ok { theme::TEXT_MUTED() } else { theme::RED() }));
+    }
+    if !res.primers.is_empty() {
+        ui.add_space(4.0);
+        field_label(ui, t("Primers (5' → 3')"));
+        for p in &res.primers {
+            egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(&p.name).font(theme::bold(12.0)).color(theme::ACCENT_DARK()));
+                    ui.label(egui::RichText::new(tf("{} nt · annealing {} nt · Tm {} °C · GC {}%", &[&p.len().to_string(), &p.anneal_len.to_string(), &format!("{:.1}", p.tm), &format!("{:.0}", p.gc)])).size(11.0).color(theme::TEXT_MUTED()));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.small_button(t("Copy")).clicked() {
+                            actions.push(Action::CopyText { text: p.sequence.clone(), label: format!("{} sequence", p.name) });
+                        }
+                    });
+                });
+                ui.add(egui::Label::new(egui::RichText::new(&p.sequence).font(theme::mono(12.0)).color(theme::TEXT())).wrap());
+                if !p.note.is_empty() {
+                    ui.label(egui::RichText::new(&p.note).size(11.0).color(theme::TEXT_MUTED()));
+                }
+            });
+            ui.add_space(4.0);
+        }
+    }
+    if !res.programs.is_empty() {
+        ui.add_space(4.0);
+        field_label(ui, t("PCR programmes"));
+        for (name, prog) in &res.programs {
+            ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", name, prog.text())).font(theme::mono(11.0)).color(theme::TEXT())).wrap());
+        }
+    }
+    if !res.steps.is_empty() {
+        ui.add_space(4.0);
+        field_label(ui, t("Workflow"));
+        for (i, step) in res.steps.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(format!("{}.", i + 1)).font(theme::bold(11.5)).color(theme::ACCENT_DARK()));
+                ui.add(egui::Label::new(egui::RichText::new(step).size(11.5).color(theme::TEXT())).wrap());
+            });
+        }
+    }
+    if !res.validations.is_empty() {
+        ui.add_space(4.0);
+        field_label(ui, t("In-silico validation"));
+        for v in &res.validations {
+            ui.horizontal_wrapped(|ui| {
+                if v.ok {
+                    ui.label(egui::RichText::new("[OK]").font(theme::mono_bold(10.5)).color(theme::GREEN()));
+                } else {
+                    ui.label(egui::RichText::new("[FAILED]").font(theme::mono_bold(10.5)).color(theme::RED()));
+                }
+                ui.label(egui::RichText::new(&v.label).font(theme::bold(11.5)).color(theme::TEXT()));
+                ui.add(egui::Label::new(egui::RichText::new(&v.detail).size(11.5).color(theme::TEXT_MUTED())).wrap());
+            });
+        }
+    }
+}
+
+fn error_lines(ui: &mut Ui, lines: &[String]) {
+    egui::Frame::NONE.fill(theme::RED_SOFT()).stroke(Stroke::new(1.0, theme::RED())).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(egui::RichText::new(t("Cannot design primers yet")).font(theme::bold(12.0)).color(theme::RED()));
+        for m in lines {
+            ui.add(egui::Label::new(egui::RichText::new(format!("• {}", m)).size(11.5).color(theme::TEXT())).wrap());
+        }
+    });
+}
+
+fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, actions: &mut Vec<Action>) {
+    if st.dirty || st.asm.is_none() {
+        st.refresh_assembly();
+    }
+    ui.horizontal_top(|ui| {
+        // left: designed protocol
+        ui.vertical(|ui| {
+            ui.set_width(560.0);
+            egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(8).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                ui.set_width(540.0);
+                egui::ScrollArea::vertical().id_salt("primer_design_asm_scroll").max_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
+                    match &st.asm {
+                        Some(Ok(res)) => result_card(ui, res, actions),
+                        Some(Err(lines)) => error_lines(ui, lines),
+                        None => {
+                            ui.label(egui::RichText::new(t("Choose the substrates on the right.")).size(11.5).color(theme::TEXT_FAINT()));
+                        }
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(t(
+                        "Primers are designed from the evaluated assembly: inserts get 5' tails homologous to their neighbours (Gibson) or Type IIS sites with 4-nt overhangs (Golden Gate), the vector is opened by PCR, and every design is checked by in-silico PCR and re-assembly before it is shown.",
+                    ))
+                    .size(11.5)
+                    .color(theme::TEXT_MUTED()),
+                )
+                .wrap(),
+            );
+        });
+        ui.add_space(14.0);
+        // right: substrates
+        ui.vertical(|ui| {
+            ui.set_width(320.0);
+            field_label(ui, t("Strategy"));
+            ui.horizontal(|ui| {
+                if ui.selectable_label(st.strategy == 0, egui::RichText::new(t("Gibson Assembly")).size(11.5)).clicked() && st.strategy != 0 {
+                    st.strategy = 0;
+                    st.dirty = true;
+                }
+                if ui.selectable_label(st.strategy == 1, egui::RichText::new(t("Golden Gate")).size(11.5)).clicked() && st.strategy != 1 {
+                    st.strategy = 1;
+                    st.dirty = true;
+                }
+            });
+            ui.add_space(6.0);
+            field_label(ui, t("Vector (backbone)"));
+            let vidx = st.vector_idx;
+            egui::ComboBox::from_id_salt("primer_design_vector_combo")
+                .width(320.0)
+                .selected_text(egui::RichText::new(st.sources.get(vidx).map(|s| s.label.clone()).unwrap_or_default()).size(11.5))
+                .show_ui(ui, |ui| {
+                    for (i, s) in st.sources.iter().enumerate() {
+                        if ui.selectable_value(&mut st.vector_idx, i, egui::RichText::new(s.label.clone()).size(11.5)).changed() {
+                            st.vector_idx = i;
+                            st.insert_idxs.retain(|&x| x != i);
+                            st.dirty = true;
+                        }
+                    }
+                });
+            ui.add_space(6.0);
+            field_label(ui, t("Inserts (in assembly order)"));
+            let mut remove: Option<usize> = None;
+            let ins_len = st.insert_idxs.len();
+            for (k, &idx) in st.insert_idxs.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("{}.", k + 1)).font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+                    ui.label(egui::RichText::new(st.sources.get(idx).map(|s| s.label.clone()).unwrap_or_default()).size(11.5));
+                    if ui.small_button("×").clicked() {
+                        remove = Some(idx);
+                    }
+                });
+            }
+            if ins_len == 0 {
+                ui.label(egui::RichText::new(t("No inserts added yet.")).size(11.5).color(theme::TEXT_FAINT()));
+            }
+            if let Some(r) = remove {
+                st.insert_idxs.retain(|&x| x != r);
+                st.dirty = true;
+            }
+            let mut add_idx: Option<usize> = None;
+            egui::ComboBox::from_id_salt("primer_design_add_insert_combo")
+                .width(320.0)
+                .selected_text(egui::RichText::new(t("+ Add insert…")).size(11.5))
+                .show_ui(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                        for (i, s) in st.sources.iter().enumerate() {
+                            if i == st.vector_idx || st.insert_idxs.contains(&i) {
+                                continue;
+                            }
+                            if ui.selectable_label(false, egui::RichText::new(s.label.clone()).size(11.5)).clicked() {
+                                add_idx = Some(i);
+                            }
+                        }
+                    });
+                });
+            if let Some(i) = add_idx {
+                st.insert_idxs.push(i);
+                st.dirty = true;
+            }
+            if st.strategy == 1 {
+                ui.add_space(8.0);
+                field_label(ui, t("Type IIS enzyme"));
+                egui::ComboBox::from_id_salt("primer_design_enzyme_combo")
+                    .width(320.0)
+                    .selected_text(egui::RichText::new(st.enzyme.clone()).size(11.5))
+                    .show_ui(ui, |ui| {
+                        for e in GG_ENZYMES {
+                            if ui.selectable_value(&mut st.enzyme, e.to_string(), egui::RichText::new(*e).size(11.5)).changed() {
+                                st.dirty = true;
+                            }
+                        }
+                    });
+            }
+            ui.add_space(8.0);
+            let info = match &st.asm {
+                Some(Ok(res)) if res.ok => (
+                    true,
+                    t("Design ready").to_string(),
+                    vec![tf("{} primer(s) · {} PCR programme(s) · product {} bp", &[&res.primers.len().to_string(), &res.programs.len().to_string(), &res.product_len.to_string()])],
+                ),
+                Some(Ok(res)) => (false, t("Design incomplete").to_string(), if res.messages.is_empty() { vec![t("See the notes on the left.").to_string()] } else { res.messages.clone() }),
+                Some(Err(lines)) => (false, t("Cannot design primers yet").to_string(), lines.clone()),
+                None => (false, t("Cannot design primers yet").to_string(), Vec::new()),
+            };
+            egui::Frame::NONE.fill(if info.0 { theme::GREEN_SOFT() } else { theme::AMBER_SOFT() }).stroke(Stroke::new(1.0, if info.0 { theme::GREEN_BORDER() } else { theme::AMBER_BORDER() })).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+                ui.set_width(300.0);
+                ui.label(egui::RichText::new(&info.1).font(theme::bold(12.0)).color(if info.0 { theme::GREEN() } else { theme::AMBER() }));
+                for l in &info.2 {
+                    ui.add(egui::Label::new(egui::RichText::new(l).size(11.0).color(theme::TEXT())).wrap());
+                }
+            });
+        });
+    });
+}
+
+fn species_label(sp: Option<CodonSpecies>) -> String {
+    match sp {
+        Some(s) => s.label().to_string(),
+        None => t("Minimal change (closest codon)").to_string(),
+    }
+}
+
+fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], active: usize, actions: &mut Vec<Action>) {
+    ui.horizontal_top(|ui| {
+        // left: results
+        ui.vertical(|ui| {
+            ui.set_width(560.0);
+            egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(8).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                ui.set_width(540.0);
+                egui::ScrollArea::vertical().id_salt("primer_design_mut_scroll").max_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
+                    match &st.mut_res {
+                        Some(Ok(entries)) if entries.len() == 1 => {
+                            let e = &entries[0];
+                            match &e.outcome {
+                                Ok(results) if !results.is_empty() => {
+                                    for (k, res) in results.iter().enumerate() {
+                                        if k > 0 {
+                                            ui.add_space(8.0);
+                                            theme::hline(ui, theme::BORDER_SOFT());
+                                            ui.add_space(8.0);
+                                        }
+                                        result_card(ui, res, actions);
+                                    }
+                                }
+                                Ok(_) => {
+                                    ui.label(egui::RichText::new(t("No primers could be designed.")).size(11.5).color(theme::TEXT_MUTED()));
+                                }
+                                Err(err) => error_lines(ui, &[err.clone()]),
+                            }
+                        }
+                        Some(Ok(entries)) if !entries.is_empty() => {
+                            // batch: one collapsible section per change
+                            for e in entries {
+                                match &e.outcome {
+                                    Ok(results) => {
+                                        let n_ok = results.iter().filter(|r| r.ok).count();
+                                        let total = results.len();
+                                        let head = if n_ok == total && total > 0 {
+                                            format!("{}  ·  {} ({}/{})", e.input, t("Validated"), n_ok, total)
+                                        } else {
+                                            format!("{}  ·  {} ({}/{})", e.input, t("Incomplete"), n_ok, total)
+                                        };
+                                        let col = if n_ok == total && total > 0 { theme::GREEN() } else { theme::RED() };
+                                        egui::CollapsingHeader::new(egui::RichText::new(head).font(theme::bold(12.5)).color(col))
+                                            .id_salt(format!("mut_batch_{}", e.input))
+                                            .default_open(n_ok != total)
+                                            .show(ui, |ui| {
+                                                for (k, res) in results.iter().enumerate() {
+                                                    if k > 0 {
+                                                        ui.add_space(8.0);
+                                                        theme::hline(ui, theme::BORDER_SOFT());
+                                                        ui.add_space(8.0);
+                                                    }
+                                                    result_card(ui, res, actions);
+                                                }
+                                            });
+                                    }
+                                    Err(err) => {
+                                        ui.label(egui::RichText::new(format!("{}  ·  {}", e.input, t("Incomplete"))).font(theme::bold(12.5)).color(theme::RED()));
+                                        error_lines(ui, &[err.clone()]);
+                                    }
+                                }
+                                ui.add_space(4.0);
+                            }
+                        }
+                        Some(Ok(_)) => {
+                            ui.label(egui::RichText::new(t("No primers could be designed.")).size(11.5).color(theme::TEXT_MUTED()));
+                        }
+                        Some(Err(e)) => error_lines(ui, &[e.clone()]),
+                        None => {
+                            ui.label(egui::RichText::new(t("Pick a protein feature, enter a change such as L72M and press Design Primers.")).size(11.5).color(theme::TEXT_FAINT()));
+                        }
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(t(
+                        "Enter one change (L72M, R100*, *10Q) or a batch separated by commas or spaces (L72M, E8K, R100*). With a species selected the new residue gets that organism's most frequent codon; Minimal change picks the codon closest to the original. Every design is checked by in-silico PCR and assembly and must rebuild the mutated plasmid exactly.",
+                    ))
+                    .size(11.5)
+                    .color(theme::TEXT_MUTED()),
+                )
+                .wrap(),
+            );
+        });
+        ui.add_space(14.0);
+        // right: inputs
+        ui.vertical(|ui| {
+            ui.set_width(320.0);
+            field_label(ui, t("Protein feature (CDS)"));
+            if st.features.is_empty() {
+                ui.label(egui::RichText::new(t("This document has no protein-coding (CDS) feature to mutate.")).size(11.5).color(theme::TEXT_FAINT()));
+            } else {
+                if st.feature_sel >= st.features.len() {
+                    st.feature_sel = 0;
+                }
+                let sel_label = st.features.get(st.feature_sel).map(|(_, l)| l.clone()).unwrap_or_default();
+                egui::ComboBox::from_id_salt("primer_design_feature_combo")
+                    .width(320.0)
+                    .selected_text(egui::RichText::new(sel_label).size(11.5))
+                    .show_ui(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                            for (i, (_, l)) in st.features.iter().enumerate() {
+                                if ui.selectable_value(&mut st.feature_sel, i, egui::RichText::new(l.clone()).size(11.5)).changed() {
+                                    st.mut_res = None;
+                                }
+                            }
+                        });
+                    });
+            }
+            ui.add_space(6.0);
+            field_label(ui, t("Protein change(s)"));
+            egui::Frame::NONE.fill(theme::lit(255, 255, 255)).stroke(Stroke::new(1.0, theme::BORDER())).corner_radius(5).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
+                ui.set_width(304.0);
+                if egui::TextEdit::multiline(&mut st.mutation)
+                    .font(theme::mono(12.0))
+                    .desired_width(304.0)
+                    .desired_rows(2)
+                    .frame(false)
+                    .hint_text(t("e.g. L72M, E8K"))
+                    .show(ui)
+                    .response
+                    .changed()
+                {
+                    st.mut_res = None;
+                }
+            });
+            ui.label(egui::RichText::new(t("Reference residue, position, new residue (one-letter code); separate several changes with commas or spaces.")).size(10.5).color(theme::TEXT_MUTED()));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                field_label(ui, t("Codon usage"));
+                let mut sel = st.species;
+                egui::ComboBox::from_id_salt("primer_design_species_combo")
+                    .width(180.0)
+                    .selected_text(egui::RichText::new(species_label(sel)).size(11.5))
+                    .show_ui(ui, |ui| {
+                        // recent species first (most recent at the top, up to five remembered)
+                        let recent: Vec<CodonSpecies> = st.recent_species.iter().filter_map(|c| CodonSpecies::from_code(c)).collect();
+                        if !recent.is_empty() {
+                            ui.label(egui::RichText::new(t("Recent")).size(10.5).color(theme::TEXT_FAINT()));
+                            for sp in &recent {
+                                if ui.selectable_value(&mut sel, Some(*sp), egui::RichText::new(format!("{}  ·  {}", sp.label(), t("recent"))).size(11.5)).changed() {
+                                    st.mut_res = None;
+                                }
+                            }
+                            ui.separator();
+                        }
+                        for sp in CodonSpecies::ALL {
+                            if ui.selectable_value(&mut sel, Some(sp), egui::RichText::new(sp.label()).size(11.5)).changed() {
+                                st.mut_res = None;
+                            }
+                        }
+                        ui.separator();
+                        if ui.selectable_value(&mut sel, None, egui::RichText::new(species_label(None)).size(11.5)).changed() {
+                            st.mut_res = None;
+                        }
+                    });
+                if sel != st.species {
+                    st.species = sel;
+                    st.settings_dirty = true;
+                    st.mut_res = None;
+                }
+            });
+            if ui.checkbox(&mut st.ignore_wt, egui::RichText::new(t("Ignore WT")).size(11.5)).on_hover_text(t("Skip the check that the stated reference residue matches the sequence: mutate this position whatever residue is there.")).changed() {
+                st.settings_dirty = true;
+                st.mut_res = None;
+            }
+            ui.add_space(6.0);
+            let can_run = !st.features.is_empty();
+            let clicked = ui
+                .add_enabled(
+                    can_run,
+                    egui::Button::new(egui::RichText::new(t("Design Primers")).color(Color32::WHITE).font(theme::bold(12.5)))
+                        .fill(if can_run { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })
+                        .stroke(Stroke::new(1.0, if can_run { theme::ACCENT_DARK() } else { theme::lit(0xb9, 0xc6, 0xd6) }))
+                        .corner_radius(6)
+                        .min_size(Vec2::new(150.0, 28.0)),
+                )
+                .clicked();
+            let enter = can_run && ui.input(|i| i.key_pressed(egui::Key::Enter) && !st.mutation.trim().is_empty());
+            if clicked || enter {
+                let active = active.min(docs.len().saturating_sub(1));
+                st.run_mutagenesis(docs, active);
+            }
+            if let Some(Ok(entries)) = &st.mut_res {
+                let total = entries.len();
+                let all_ok = entries.iter().all(|e| matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok)));
+                let ok_count = entries.iter().filter(|e| matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok))).count();
+                ui.add_space(8.0);
+                let (title, lines): (String, Vec<String>) = if total == 1 {
+                    let e = &entries[0];
+                    match &e.outcome {
+                        Ok(results) if all_ok => (t("Validated designs").to_string(), results.iter().map(|r| r.title.clone()).collect()),
+                        Ok(results) => (
+                            t("Design incomplete").to_string(),
+                            results.iter().filter(|r| !r.ok).flat_map(|r| if r.messages.is_empty() { vec![r.title.clone()] } else { r.messages.clone() }).collect(),
+                        ),
+                        Err(err) => (t("Design incomplete").to_string(), vec![err.clone()]),
+                    }
+                } else if all_ok {
+                    (t("Batch validated").to_string(), vec![tf("{} of {} changes validated", &[&ok_count.to_string(), &total.to_string()])])
+                } else {
+                    let bad: Vec<String> = entries.iter().filter(|e| !matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok))).map(|e| e.input.clone()).collect();
+                    (t("Batch incomplete").to_string(), vec![tf("{} of {} changes validated", &[&ok_count.to_string(), &total.to_string()]), bad.join(", ")])
+                };
+                egui::Frame::NONE.fill(if all_ok { theme::GREEN_SOFT() } else { theme::AMBER_SOFT() }).stroke(Stroke::new(1.0, if all_ok { theme::GREEN_BORDER() } else { theme::AMBER_BORDER() })).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+                    ui.set_width(300.0);
+                    ui.label(egui::RichText::new(title).font(theme::bold(12.0)).color(if all_ok { theme::GREEN() } else { theme::AMBER() }));
+                    for l in &lines {
+                        ui.add(egui::Label::new(egui::RichText::new(l).size(11.0).color(theme::TEXT())).wrap());
+                    }
+                });
+            }
+        });
+    });
+}
+
+/// Modal dialog. Returns `false` when the dialog should close.
+pub fn primer_design_dialog(ctx: &egui::Context, st: &mut PrimerDesignState, docs: &[DnaDoc], active: usize, actions: &mut Vec<Action>) -> bool {
+    let active = active.min(docs.len().saturating_sub(1));
+    // keep the feature list in step with the active document
+    let cur_id = docs.get(active).map(|d| d.doc_id).unwrap_or(0);
+    if cur_id != st.doc_id {
+        st.doc_id = cur_id;
+        st.features = docs.get(active).map(protein_features).unwrap_or_default();
+        st.feature_sel = 0;
+        st.mut_res = None;
+    }
+    let mut closed = false;
+    let (_, xclosed) = modal(ctx, "primer_design_dialog", t("Auto Primer Design"), 940.0, |ui| {
+        // tabs
+        ui.horizontal(|ui| {
+            if ui.selectable_label(st.tab == 0, egui::RichText::new(t("Assembly (Gibson / Golden Gate)")).font(theme::bold(12.5))).clicked() {
+                st.tab = 0;
+            }
+            ui.add_space(4.0);
+            if ui.selectable_label(st.tab == 1, egui::RichText::new(t("Mutagenesis (protein change)")).font(theme::bold(12.5))).clicked() {
+                st.tab = 1;
+            }
+        });
+        ui.add_space(6.0);
+        theme::hline(ui, theme::BORDER_SOFT());
+        ui.add_space(8.0);
+        if st.tab == 0 {
+            assembly_tab(ui, st, actions);
+        } else {
+            mutagenesis_tab(ui, st, docs, active, actions);
+        }
+        ui.add_space(8.0);
+        theme::hline(ui, theme::BORDER_SOFT());
+        ui.add_space(6.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::soft_button(ui, t("Close")).clicked() {
+                closed = true;
+            }
+            let has_results = !st.current_results().is_empty();
+            ui.add_space(6.0);
+            if ui.add_enabled(has_results, egui::Button::new(egui::RichText::new(t("Export Word (.docx)…")).size(11.5))).clicked() {
+                actions.push(Action::ExportProtocolDocx);
+            }
+            ui.add_space(6.0);
+            if ui.add_enabled(has_results, egui::Button::new(egui::RichText::new(t("Export PDF…")).size(11.5))).clicked() {
+                actions.push(Action::ExportProtocolPdf);
+            }
+        });
+    });
+    !(closed || xclosed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use genecraft::model::{Feature, Topology};
+
+    fn test_plasmid() -> DnaDoc {
+        // 240 bp circular plasmid with a 60 bp CDS (M + 19 A + stop) starting at base 30
+        let seq = b"ACGTACGTACGTACGTACGTACGTACGTACATGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGGCGTAAAAAACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT".to_vec();
+        let mut d = DnaDoc::new(7, "pTest", seq);
+        d.topology = Topology::Circular;
+        let f = Feature::new(0, "testCDS", "CDS", 30, 90, 1, "#2563eb");
+        d.add_feature(f);
+        d
+    }
+
+    #[test]
+    fn state_lists_protein_features_and_designs_mutagenesis() {
+        let mut doc = test_plasmid();
+        doc.features[0].name = "testCDS".into();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        assert_eq!(st.features.len(), 1, "features: {:?}", st.features);
+        assert_eq!(st.species, Some(CodonSpecies::Ecoli), "E. coli codon usage is the default");
+        assert!(!st.ignore_wt);
+        st.feature_sel = 0;
+        st.mutation = "A2V".into();
+        st.run_mutagenesis(&[doc], 0);
+        match &st.mut_res {
+            Some(Ok(entries)) => {
+                assert_eq!(entries.len(), 1);
+                let v = entries[0].outcome.as_ref().expect("designs");
+                assert_eq!(v.len(), 2);
+                assert!(v.iter().all(|r| !r.primers.is_empty()), "results: {:?}", v.iter().map(|r| (&r.title, &r.messages)).collect::<Vec<_>>());
+            }
+            other => panic!("expected designs, got {:?}", other.as_ref().and_then(|r| r.as_ref().err().cloned())),
+        }
+        assert!(st.settings_dirty && st.take_settings_dirty(), "using a species records it as recent");
+        assert_eq!(st.recent_species, vec!["ecoli".to_string()]);
+        assert!(!st.take_settings_dirty());
+    }
+
+    #[test]
+    fn batch_design_handles_several_changes_and_reports_bad_ones() {
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.mutation = "A2V, A5G; A9L".into();
+        st.run_mutagenesis(&[doc.clone()], 0);
+        match &st.mut_res {
+            Some(Ok(entries)) => {
+                assert_eq!(entries.len(), 3);
+                for e in entries {
+                    assert!(e.outcome.is_ok(), "{} failed: {:?}", e.input, e.outcome.as_ref().err());
+                    assert!(e.outcome.as_ref().unwrap().iter().all(|r| r.title.contains(&e.input)));
+                }
+            }
+            _ => panic!("expected a batch"),
+        }
+        // a bad entry in the list is reported as a list error
+        st.mutation = "A2V, nonsense".into();
+        st.run_mutagenesis(&[doc.clone()], 0);
+        assert!(matches!(st.mut_res, Some(Err(_))));
+        // a wrong wild-type residue is an error by default and allowed with Ignore WT
+        st.mutation = "G3V".into(); // residue 3 is A in the test CDS
+        st.ignore_wt = false;
+        st.run_mutagenesis(&[doc.clone()], 0);
+        let err = match &st.mut_res {
+            Some(Ok(entries)) => entries[0].outcome.as_ref().err().cloned(),
+            _ => None,
+        };
+        assert!(err.as_deref().unwrap_or("").contains("Ignore WT"), "{:?}", err);
+        st.ignore_wt = true;
+        st.run_mutagenesis(&[doc], 0);
+        match &st.mut_res {
+            Some(Ok(entries)) => {
+                let v = entries[0].outcome.as_ref().expect("design with Ignore WT");
+                assert!(v.iter().all(|r| r.title.contains("A3V")), "the label uses the residue actually found: {:?}", v.iter().map(|r| &r.title).collect::<Vec<_>>());
+            }
+            _ => panic!("expected a design"),
+        }
+    }
+
+    #[test]
+    fn species_preferences_and_recent_list_are_remembered() {
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.apply_preferences("human", &["yeast".to_string(), "fly".to_string()], true);
+        assert_eq!(st.species, Some(CodonSpecies::Human));
+        assert_eq!(st.recent_species, vec!["yeast".to_string(), "fly".to_string()]);
+        assert!(st.ignore_wt);
+        st.mutation = "A2V".into();
+        for code in ["ecoli", "mouse", "rat", "human", "fly", "worm"] {
+            st.species = CodonSpecies::from_code(code);
+            st.run_mutagenesis(&[doc.clone()], 0);
+        }
+        // newest first, at most five
+        assert_eq!(st.recent_species, vec!["worm", "fly", "human", "rat", "mouse"]);
+        assert_eq!(st.recent_species.len(), 5);
+        st.species = None; // minimal change
+        st.mutation = "A2V".into();
+        st.tab = 1;
+        st.run_mutagenesis(&[doc], 0);
+        assert_eq!(st.recent_species[0], "worm", "minimal change does not add a species");
+        // current_results gathers designs for the export
+        assert!(!st.current_results().is_empty());
+        st.tab = 0;
+        st.insert_idxs.clear();
+        st.refresh_assembly();
+        assert!(st.current_results().is_empty());
+    }
+
+    #[test]
+    fn bad_mutation_input_is_reported_not_panicked() {
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.mutation = "nonsense".into();
+        st.run_mutagenesis(&[doc], 0);
+        assert!(matches!(st.mut_res, Some(Err(_))));
+    }
+
+    #[test]
+    fn assembly_tab_requires_evaluable_assembly() {
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc], 0);
+        st.insert_idxs.clear();
+        st.refresh_assembly();
+        assert!(matches!(st.asm, Some(Err(_))), "an assembly without inserts must explain what is missing");
+    }
+}

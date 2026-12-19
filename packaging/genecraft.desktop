@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GeneCraft
+GenericName=DNA Analysis Workbench
+Comment=View, annotate, simulate cloning and share DNA sequences
+Exec=genecraft %F
+Icon=genecraft
+Terminal=false
+Categories=Science;Biology;Education;
+Keywords=DNA;RNA;sequence;plasmid;cloning;PCR;primer;
+StartupNotify=true

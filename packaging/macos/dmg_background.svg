@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="420" viewBox="0 0 660 420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f9fbff"/>
+      <stop offset="0.55" stop-color="#e9f1ff"/>
+      <stop offset="1" stop-color="#d3e2ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.46" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="258" y1="0" x2="404" y2="0">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2563eb" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#2563eb" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#2563eb" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- background wash and soft bokeh -->
+  <rect width="660" height="420" fill="url(#bg)"/>
+  <circle cx="70" cy="360" r="150" fill="#2563eb" fill-opacity="0.06"/>
+  <circle cx="612" cy="54" r="165" fill="#0ea5e9" fill-opacity="0.08"/>
+  <circle cx="330" cy="214" r="190" fill="#2563eb" fill-opacity="0.05"/>
+  <rect width="660" height="420" fill="url(#glow)"/>
+
+  <!-- header -->
+  <text x="330" y="70" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="0.5" fill="#0f172a">GeneCraft</text>
+  <text x="330" y="98" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" fill="#475569">Native DNA analysis and cloning workbench</text>
+  <rect x="240" y="116" width="180" height="3" rx="1.5" fill="url(#rule)"/>
+
+  <!-- drag arrow between the app icon slot (165, 215) and the Applications slot (495, 215) -->
+  <text x="330" y="191" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" letter-spacing="0.4" fill="#1d4ed8">DRAG TO INSTALL</text>
+  <path d="M262 215 H 388" fill="none" stroke="url(#arrow)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="10 9"/>
+  <path d="M382 201 L 404 215 L 382 229 Z" fill="url(#arrow)" stroke="url(#arrow)" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- subtle slot rings under the two icons -->
+  <circle cx="165" cy="215" r="80" fill="#ffffff" fill-opacity="0.55" stroke="#2563eb" stroke-opacity="0.16" stroke-width="1.5"/>
+  <circle cx="495" cy="215" r="80" fill="#ffffff" fill-opacity="0.55" stroke="#2563eb" stroke-opacity="0.16" stroke-width="1.5"/>
+
+  <!-- footer -->
+  <text x="330" y="390" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" fill="#64748b">Open source · MIT License · Universal binary for Apple silicon and Intel</text>
+</svg>

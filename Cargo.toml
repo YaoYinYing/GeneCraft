@@ -1,0 +1,60 @@
+[package]
+name = "genecraft"
+version = "1.10.0"
+edition = "2021"
+description = "GeneCraft - a native, cross-platform molecular biology sequence viewer and cloning simulator"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/YaoYinYing/GeneCraft"
+keywords = ["dna", "bioinformatics", "cloning", "plasmid", "egui"]
+categories = ["science", "gui"]
+
+[lib]
+name = "genecraft"
+path = "src/lib.rs"
+
+[[bin]]
+name = "genecraft"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "x11"] }
+egui = "=0.31.1"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "tiff", "bmp"] }
+ab_glyph = "=0.2.32"
+flate2 = "=1.1.10"
+crc32fast = "=1.5.4"
+quick-xml = "=0.41.0"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 2
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06"] }
+
+[package.metadata.deb]
+name = "genecraft"
+maintainer = "GeneCraft contributors <genecraft@users.noreply.github.com>"
+copyright = "2026 GeneCraft contributors"
+license-file = ["LICENSE", "0"]
+extended-description = """GeneCraft is a native DNA analysis and cloning workbench. It opens SnapGene
+.dna, GenBank, FASTA and SCF trace files, draws plasmid maps and annotated sequences, simulates
+restriction cloning, PCR, Golden Gate assembly and agarose gels, aligns sequences, finds ORFs,
+reports codon usage and can share a folder of sequence files with collaborators through a built-in
+team web portal."""
+depends = "$auto"
+section = "science"
+priority = "optional"
+assets = [
+    ["target/release/genecraft", "usr/bin/", "755"],
+    ["packaging/genecraft.desktop", "usr/share/applications/genecraft.desktop", "644"],
+    ["assets/genecraft.svg", "usr/share/icons/hicolor/scalable/apps/genecraft.svg", "644"],
+    ["README.md", "usr/share/doc/genecraft/README.md", "644"],
+    ["LICENSE", "usr/share/doc/genecraft/copyright", "644"],
+]

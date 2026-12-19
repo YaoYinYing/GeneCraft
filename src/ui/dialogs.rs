@@ -1,0 +1,1196 @@
+//! Modal dialogs: state structs, shared modal helpers, feature/primer editors,
+//! common-feature detection and small utility dialogs.
+
+use genecraft::i18n::{t as tr, tf};
+use super::theme;
+use super::{
+    Action, BaseEditData, FeatureDraft, LinearizeData, NewDocData, PrimerDraft,
+};
+use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, ScrollArea, Sense, Stroke, Ui, Vec2};
+use genecraft::features_db::{self, Detection};
+use genecraft::model::{self, DnaDoc, Feature};
+use genecraft::sequtil;
+
+// =====================================================================
+// Dialog enum & state structs
+// =====================================================================
+
+pub enum Dialog {
+    None,
+    Feature(FeatureEditState),
+    Primer(PrimerEditState),
+    Detect(DetectState),
+    Cloning(super::cloning_dialogs::CloningState),
+    Pcr(super::cloning_dialogs::PcrState),
+    GoldenGate(super::cloning_dialogs::GgState),
+    Gibson(super::homology_dialog::GibsonState),
+    PrimerDesign(Box<super::primer_design_dialog::PrimerDesignState>),
+    PrimerOrder(Box<super::order_dialog::OrderState>),
+    ProteinTools(Box<super::protein_tools_dialog::ProteinToolsState>),
+    Gateway(super::gateway_dialog::GatewayState),
+    RevTrans(super::revtrans_dialog::RevTransState),
+    Props(super::props_dialog::PropsState),
+    Crispr(super::crispr_dialog::CrisprState),
+    PrimerDb(Box<super::primer_db_dialog::PrimerDbState>),
+    Online(Box<super::online_dialog::OnlineState>),
+    MapExport(Box<super::map_export_dialog::MapExportState>),
+    Gel(super::cloning_dialogs::GelDialogState),
+    Align(super::align_dialog::AlignState),
+    Orf(super::analysis_dialogs::OrfState),
+    Codon(super::analysis_dialogs::CodonState),
+    Fold(super::analysis_dialogs::FoldState),
+    MolView(Box<super::molview::MolViewState>),
+    Portal(super::portal_dialog::PortalState),
+    Upgrade(super::upgrade_dialog::UpgradeState),
+    Assemble(super::assemble_dialog::AssembleState),
+    Prefs,
+    IconSheet,
+    BaseEdit(BaseEditState),
+    NewDoc(NewDocState),
+    Linearize(LinearizeState),
+    About,
+    Shortcuts,
+    Unsaved(UnsavedState),
+}
+
+/// What to do once the unsaved-changes question has been answered.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UnsavedAfter {
+    CloseDoc(u64),
+    CloseOtherDocs(u64),
+    CloseAll,
+    Exit,
+}
+
+/// "Save changes?" question shown before a modified document is closed or GeneCraft quits.
+#[derive(Clone, Debug)]
+pub struct UnsavedState {
+    pub doc_id: u64,
+    pub name: String,
+    pub after: UnsavedAfter,
+}
+
+/// Modal question for a document with unsaved changes. Buttons push [`Action::UnsavedSave`] or
+/// [`Action::UnsavedDiscard`]; closing the dialog keeps everything as it is.
+pub fn unsaved_dialog(ctx: &egui::Context, st: &UnsavedState, actions: &mut Vec<Action>) -> bool {
+    let mut closed = false;
+    let (_, xclosed) = modal_icon(ctx, "unsaved_dialog", Some(super::icons::Icon::Warning), tr("Unsaved Changes"), 500.0, |ui| {
+        ui.label(egui::RichText::new(tf("Do you want to save the changes you made to {}?", &[&st.name])).font(theme::bold(13.0)).color(theme::TEXT()));
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(tr("Your changes will be lost if you don't save them.")).size(12.0).color(theme::TEXT_MUTED()));
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            if theme::primary_button(ui, tr("Save")).clicked() {
+                actions.push(Action::UnsavedSave);
+                closed = true;
+            }
+            ui.add_space(6.0);
+            if theme::soft_button(ui, tr("Don't Save")).clicked() {
+                actions.push(Action::UnsavedDiscard);
+                closed = true;
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if theme::soft_button(ui, tr("Cancel")).clicked() {
+                    closed = true;
+                }
+            });
+        });
+    });
+    !(closed || xclosed)
+}
+
+pub struct FeatureEditState {
+    pub id: Option<u32>,
+    pub name: String,
+    pub ftype: String,
+    pub start: String,
+    pub end: String,
+    pub dir: u8,
+    pub color: String,
+    pub note: String,
+    pub gene: String,
+    pub product: String,
+    pub translate: bool,
+    pub error: String,
+}
+
+impl FeatureEditState {
+    pub fn new(doc: &DnaDoc, id: Option<u32>) -> Self {
+        let len = doc.len().max(1);
+        if let Some(fid) = id {
+            if let Some(f) = doc.feature(fid) {
+                let (s, e) = f.span();
+                let end = if e > len { e - len } else { e };
+                return FeatureEditState {
+                    id: Some(fid),
+                    name: f.name.clone(),
+                    ftype: f.ftype.clone(),
+                    start: (s + 1).to_string(),
+                    end: end.max(1).to_string(),
+                    dir: f.directionality,
+                    color: f.color(),
+                    note: f.note(),
+                    gene: f.qualifier("gene").map(sequtil::html_to_text).unwrap_or_default(),
+                    product: f.product(),
+                    translate: f.is_cds(),
+                    error: String::new(),
+                };
+            }
+        }
+        let (s, e) = doc.selection.unwrap_or((0, len));
+        let s = s.min(len.saturating_sub(1));
+        let e = e.clamp(s + 1, len);
+        FeatureEditState {
+            id: None,
+            name: String::new(),
+            ftype: "CDS".to_string(),
+            start: (s + 1).to_string(),
+            end: e.to_string(),
+            dir: 1,
+            color: model::default_color_for_type("CDS").to_string(),
+            note: String::new(),
+            gene: String::new(),
+            product: String::new(),
+            translate: true,
+            error: String::new(),
+        }
+    }
+}
+
+pub struct PrimerEditState {
+    pub id: Option<u32>,
+    pub name: String,
+    pub sequence: String,
+    pub description: String,
+    pub error: String,
+}
+
+impl PrimerEditState {
+    pub fn new(doc: &DnaDoc, id: Option<u32>) -> Self {
+        if let Some(pid) = id {
+            if let Some(p) = doc.primers.iter().find(|p| p.id == pid) {
+                return PrimerEditState {
+                    id: Some(pid),
+                    name: p.name.clone(),
+                    sequence: p.sequence.clone(),
+                    description: p.description.clone(),
+                    error: String::new(),
+                };
+            }
+        }
+        let seq = doc
+            .selection
+            .map(|(s, e)| {
+                let (s, e) = (s.min(doc.len()), e.min(doc.len()));
+                // respect the sequence view's strand: when the reverse complement is displayed,
+                // the selected fragment reads 5'->3' on the bottom strand
+                let bases = if doc.seq_show_rc { sequtil::revcomp(&doc.seq[s..e]) } else { doc.seq[s..e].to_vec() };
+                String::from_utf8_lossy(&bases).to_string()
+            })
+            .unwrap_or_default();
+        PrimerEditState {
+            id: None,
+            name: String::new(),
+            sequence: if seq.len() >= 8 && seq.len() <= 60 { seq } else { String::new() },
+            description: String::new(),
+            error: String::new(),
+        }
+    }
+}
+
+impl PrimerEditState {
+    /// Add-primer state for the "New Primer from Selection" flow: the dragged sequence fragment is
+    /// loaded as the primer (whatever its length) together with a free default name. When the
+    /// sequence view shows the reverse complement (bottom strand 5'->3'), the fragment is loaded in
+    /// that orientation, so it anneals to the top strand and is used as a reverse primer.
+    pub fn new_from_selection(doc: &DnaDoc) -> Self {
+        let len = doc.len();
+        let seq = doc
+            .selection
+            .map(|(s, e)| {
+                let (s, e) = (s.min(len), e.min(len));
+                let bases = if doc.seq_show_rc { sequtil::revcomp(&doc.seq[s..e]) } else { doc.seq[s..e].to_vec() };
+                String::from_utf8_lossy(&bases).to_string()
+            })
+            .unwrap_or_default();
+        let mut n = doc.primers.len() + 1;
+        loop {
+            let candidate = format!("Primer {}", n);
+            if !doc.primers.iter().any(|p| p.name == candidate) {
+                break;
+            }
+            n += 1;
+        }
+        PrimerEditState {
+            id: None,
+            name: format!("Primer {}", n),
+            sequence: seq,
+            description: String::new(),
+            error: String::new(),
+        }
+    }
+}
+
+pub struct DetectState {
+    pub threshold_pct: f64,
+    pub results: Vec<Detection>,
+    pub selected: Vec<bool>,
+    pub dirty: bool,
+}
+
+impl DetectState {
+    pub fn new() -> Self {
+        DetectState {
+            threshold_pct: 90.0,
+            results: Vec::new(),
+            selected: Vec::new(),
+            dirty: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum BaseMode {
+    Insert { pos: usize },
+    Replace { start: usize, end: usize },
+}
+
+pub struct BaseEditState {
+    pub mode: BaseMode,
+    pub text: String,
+    pub error: String,
+}
+
+pub struct NewDocState {
+    pub name: String,
+    pub rna: bool,
+    pub circular: bool,
+    pub single: bool,
+    pub sequence: String,
+    pub error: String,
+}
+
+pub struct LinearizeState {
+    pub pos: String,
+    pub error: String,
+}
+
+// =====================================================================
+// Modal window helpers
+// =====================================================================
+
+/// Draws a dimmed backdrop and a centred, borderless-title modal window with a custom header.
+/// `add` receives the body area; the returned bool is true when the dialog asked to close.
+///
+/// Uses egui's own [`egui::Modal`] layer (foreground, with a modal input barrier) so the
+/// dialog itself always receives clicks while everything behind it is blocked.
+pub fn modal<R>(ctx: &egui::Context, id: &str, title: &str, width: f32, add: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
+    modal_icon(ctx, id, None, title, width, add)
+}
+
+/// Like [`modal`], with an optional SVG icon shown before the title.
+pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::Icon>, title: &str, width: f32, add: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
+    let mut out: Option<R> = None;
+    let mut closed = false;
+    let modal = egui::Modal::new(egui::Id::new(("modal_win", id)))
+        .backdrop_color(Color32::from_black_alpha(80))
+        .frame(
+            egui::Frame::NONE
+                .fill(theme::BG_PANEL())
+                .corner_radius(12)
+                .stroke(Stroke::new(1.0, theme::BORDER()))
+                .shadow(ctx.style().visuals.window_shadow),
+        );
+    modal.show(ctx, |ui| {
+        ui.set_width(width);
+        // header
+        egui::Frame::NONE
+            .fill(theme::lit(0xf1, 0xf5, 0xfa))
+            .corner_radius(egui::CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 })
+            .inner_margin(egui::Margin::symmetric(16, 11))
+            .show(ui, |ui| {
+                ui.set_width(width - 32.0);
+                ui.horizontal(|ui| {
+                    if let Some(ic) = icon {
+                        let (ir, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
+                        super::icons::paint(ui.painter(), egui::Rect::from_center_size(ir.center(), Vec2::splat(17.0)), ic, theme::ACCENT());
+                        ui.add_space(1.0);
+                    }
+                    ui.label(egui::RichText::new(title).font(theme::bold(14.5)).color(theme::TEXT()));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let close = egui::Button::new(egui::RichText::new("✕").size(13.0).color(theme::TEXT_MUTED()))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(6);
+                        if ui.add(close).on_hover_text(tr("Close")).clicked() {
+                            closed = true;
+                        }
+                    });
+                });
+            });
+        // body
+        egui::Frame::NONE
+            .inner_margin(theme::margin(16, 14, 16, 14))
+            .show(ui, |ui| {
+                ui.set_width(width - 32.0);
+                out = Some(add(ui));
+            });
+    });
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        closed = true;
+    }
+    (out.unwrap_or_else(|| unreachable!()), closed)
+}
+
+pub fn field_label(ui: &mut Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(12.0).color(theme::TEXT_MUTED()));
+}
+
+pub fn footer_row(ui: &mut Ui, cancel: &mut bool, ok_label: &str, ok_enabled: bool, ok_clicked: &mut bool) {
+    ui.add_space(10.0);
+    theme::hline(ui, theme::BORDER_SOFT());
+    ui.add_space(8.0);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let btn = egui::Button::new(egui::RichText::new(ok_label).color(Color32::WHITE).font(theme::bold(12.5)))
+            .fill(if ok_enabled { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })
+            .stroke(Stroke::new(1.0, if ok_enabled { theme::ACCENT_DARK() } else { theme::lit(0xb9, 0xc6, 0xd6) }))
+            .corner_radius(6)
+            .min_size(Vec2::new(96.0, 28.0));
+        if ui.add_enabled(ok_enabled, btn).clicked() {
+            *ok_clicked = true;
+        }
+        ui.add_space(6.0);
+        if theme::soft_button(ui, tr("Cancel")).clicked() {
+            *cancel = true;
+        }
+    });
+}
+
+pub fn status_box(ui: &mut Ui, ready: bool, title: &str, lines: &[String]) {
+    let (bg, border, fg) = if ready {
+        (theme::GREEN_SOFT(), theme::GREEN_BORDER(), theme::lit(0x1c, 0x5e, 0x37))
+    } else {
+        (theme::AMBER_SOFT(), theme::AMBER_BORDER(), theme::lit(0x5c, 0x44, 0x00))
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(Stroke::new(1.0, border))
+        .corner_radius(7)
+        .inner_margin(egui::Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(title).font(theme::bold(12.5)).color(fg));
+            for l in lines {
+                ui.add(egui::Label::new(egui::RichText::new(l).size(11.0).color(fg)).wrap());
+            }
+        });
+}
+
+// =====================================================================
+// Feature dialog
+// =====================================================================
+
+pub fn feature_dialog(ctx: &egui::Context, st: &mut FeatureEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+    let title = if st.id.is_some() { "Edit Feature" } else { "Add Feature" };
+    let mut closed = false;
+    let mut save = false;
+    let mut cancel = false;
+    let (_, xclosed) = modal(ctx, "feature_dialog", title, 520.0, |ui| {
+        ui.horizontal(|ui| {
+            field_label(ui, "Name");
+            ui.add_space(70.0);
+            theme::text_edit(ui, &mut st.name, "e.g. mEGFP, AmpR, T7 promoter", 330.0);
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Type");
+            ui.add_space(74.0);
+            egui::ComboBox::from_id_salt("feat_type_combo")
+                .width(180.0)
+                .selected_text(egui::RichText::new(st.ftype.clone()).size(12.5))
+                .show_ui(ui, |ui| {
+                    for t in model::FEATURE_TYPES {
+                        if ui.selectable_value(&mut st.ftype, t.to_string(), egui::RichText::new(*t).size(12.5)).changed() {
+                            st.color = model::default_color_for_type(t).to_string();
+                            st.dir = match *t {
+                                "CDS" | "gene" | "mRNA" | "promoter" | "terminator" | "rep_origin" | "primer_bind" => 1,
+                                _ => 0,
+                            };
+                            st.translate = *t == "CDS";
+                        }
+                    }
+                });
+            ui.add_space(8.0);
+            ui.checkbox(&mut st.translate, egui::RichText::new("Translate CDS").size(12.0));
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Color");
+            ui.add_space(58.0);
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for c in model::FEATURE_PALETTE {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::click());
+                    let col = model::parse_hex_color(c);
+                    ui.painter().rect_filled(r, 3.0, col);
+                    let sel = st.color.eq_ignore_ascii_case(c);
+                    ui.painter().rect_stroke(
+                        r,
+                        3.0,
+                        Stroke::new(if sel { 2.0 } else { 1.0 }, if sel { theme::ACCENT() } else { theme::lit(0x8a, 0x95, 0xa3) }),
+                        egui::StrokeKind::Inside,
+                    );
+                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        st.color = c.to_string();
+                    }
+                }
+            });
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Location");
+            ui.add_space(46.0);
+            theme::text_edit(ui, &mut st.start, "start", 60.0);
+            ui.label(egui::RichText::new("to").size(12.0).color(theme::TEXT_MUTED()));
+            theme::text_edit(ui, &mut st.end, "end", 60.0);
+            ui.label(egui::RichText::new(format!("1–{} bp", doc.len())).size(11.0).color(theme::TEXT_FAINT()));
+            ui.add_space(4.0);
+            egui::ComboBox::from_id_salt("feat_dir_combo")
+                .width(96.0)
+                .selected_text(egui::RichText::new(match st.dir { 1 => "→ Forward", 2 => "← Reverse", 3 => "↔ Both", _ => "• None" }).size(12.0))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut st.dir, 1, "→ Forward");
+                    ui.selectable_value(&mut st.dir, 2, "← Reverse");
+                    ui.selectable_value(&mut st.dir, 3, "↔ Both");
+                    ui.selectable_value(&mut st.dir, 0, "• None");
+                });
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Gene");
+            ui.add_space(68.0);
+            theme::text_edit(ui, &mut st.gene, "optional gene name", 330.0);
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Product");
+            ui.add_space(56.0);
+            theme::text_edit(ui, &mut st.product, "optional product description", 330.0);
+        });
+        ui.add_space(6.0);
+        ui.horizontal_top(|ui| {
+            field_label(ui, "Note");
+            ui.add_space(68.0);
+            ui.add(
+                egui::TextEdit::multiline(&mut st.note)
+                    .hint_text("description shown in tooltips and the feature table")
+                    .desired_width(330.0)
+                    .desired_rows(2)
+                    .font(FontId::proportional(12.0)),
+            );
+        });
+        if !st.error.is_empty() {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
+        }
+        footer_row(ui, &mut cancel, if st.id.is_some() { "Save Changes" } else { "Add Feature" }, true, &mut save);
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if save {
+        let name = st.name.trim().to_string();
+        let s: Result<usize, _> = st.start.trim().parse::<usize>();
+        let e: Result<usize, _> = st.end.trim().parse::<usize>();
+        let len = doc.len();
+        match (s, e) {
+            (Ok(sv), Ok(ev)) if sv >= 1 && ev >= 1 && sv <= len && ev <= len => {
+                if sv > ev && !doc.is_circular() {
+                    st.error = "Start must not be greater than end on a linear sequence".to_string();
+                } else if name.is_empty() {
+                    st.error = "Please enter a name for the feature".to_string();
+                } else {
+                    let (start, end) = if sv <= ev { (sv - 1, ev) } else { (sv - 1, len + ev) };
+                    actions.push(Action::SaveFeature(FeatureDraft {
+                        id: st.id,
+                        name,
+                        ftype: st.ftype.clone(),
+                        start,
+                        end,
+                        dir: st.dir,
+                        color: st.color.clone(),
+                        note: st.note.trim().to_string(),
+                        gene: st.gene.trim().to_string(),
+                        product: st.product.trim().to_string(),
+                        translate: st.translate && st.ftype == "CDS",
+                    }));
+                    closed = true;
+                }
+            }
+            _ => {
+                st.error = format!("Please enter valid 1-based coordinates between 1 and {}", len);
+            }
+        }
+    }
+    !closed
+}
+
+// =====================================================================
+// Primer dialog
+// =====================================================================
+
+fn stat_tile(ui: &mut Ui, caption: &str, value: &str, color: Color32) {
+    egui::Frame::NONE
+        .fill(theme::lit(255, 255, 255))
+        .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(7, 5))
+        .show(ui, |ui| {
+            ui.set_width(70.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(egui::RichText::new(value).font(theme::bold(13.5)).color(color));
+                ui.label(egui::RichText::new(caption).size(10.0).color(theme::TEXT_MUTED()));
+            });
+        });
+}
+
+pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+    let title = if st.id.is_some() { "Edit Primer" } else { "Add Primer" };
+    let mut closed = false;
+    let clean = sequtil::clean_seq_text(&st.sequence);
+    let invalid = st.sequence.chars().any(|c| !c.is_whitespace() && !"ACGTUacgtu".contains(c));
+    let valid = !clean.is_empty() && !invalid;
+    let bindings = if clean.len() >= 4 && clean.len() <= doc.len() && !invalid {
+        model::compute_primer_bindings(&String::from_utf8_lossy(&clean), &doc.seq, doc.is_circular())
+    } else {
+        Vec::new()
+    };
+    let has_selection = doc.selection.map(|(s, e)| e > s && e <= doc.len()).unwrap_or(false);
+    let ctrl_enter = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
+    let mut save = false;
+    let mut cancel = false;
+    let (_, xclosed) = modal(ctx, "primer_dialog", title, 690.0, |ui| {
+        ui.set_width(650.0);
+        // ---- name (full width) ----
+        ui.horizontal(|ui| {
+            ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Name").size(12.0).color(theme::TEXT_MUTED())));
+            theme::text_edit(ui, &mut st.name, "e.g. GFP_FOR", 572.0);
+        });
+        ui.add_space(8.0);
+        ui.horizontal_top(|ui| {
+            // ================= left column: sequence, tools, description =================
+            ui.vertical(|ui| {
+                ui.set_width(340.0);
+                ui.label(egui::RichText::new("Sequence (5'→3')").font(theme::bold(12.0)).color(theme::TEXT()));
+                ui.add_space(3.0);
+                ui.add(
+                    egui::TextEdit::multiline(&mut st.sequence)
+                        .hint_text("5'→3' primer sequence, e.g. ATGGTGAGCAAGGGCGAGGAG")
+                        .desired_width(336.0)
+                        .desired_rows(4)
+                        .font(theme::mono(12.5)),
+                );
+                ui.add_space(5.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let rc_btn = ui.add_enabled(!clean.is_empty() && !invalid, egui::Button::new(egui::RichText::new("⇄ Reverse Complement").size(11.5)));
+                    if rc_btn.on_hover_text("Replace the sequence with its reverse complement").clicked() {
+                        st.sequence = sequtil::revcomp_str(&String::from_utf8_lossy(&clean));
+                    }
+                    let sel_btn = ui.add_enabled(has_selection, egui::Button::new(egui::RichText::new(tr("From Selection")).size(11.5)));
+                    if sel_btn
+                        .on_hover_text(if doc.seq_show_rc {
+                            "Use the bases currently selected in the Sequence view (reverse-complemented, as the bottom strand is shown)"
+                        } else {
+                            "Use the bases currently selected in the Sequence view"
+                        })
+                        .clicked()
+                    {
+                        if let Some((s, e)) = doc.selection {
+                            let (s, e) = (s.min(doc.len()), e.min(doc.len()));
+                            let bases = if doc.seq_show_rc { sequtil::revcomp(&doc.seq[s..e]) } else { doc.seq[s..e].to_vec() };
+                            st.sequence = String::from_utf8_lossy(&bases).to_string();
+                        }
+                    }
+                    if ui.add_enabled(!st.sequence.is_empty(), egui::Button::new(egui::RichText::new(tr("Clear")).size(11.5))).clicked() {
+                        st.sequence.clear();
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Spaces and numbers in the sequence are ignored.").size(10.5).color(theme::TEXT_FAINT()));
+                ui.add_space(10.0);
+                ui.label(egui::RichText::new("Description").font(theme::bold(12.0)).color(theme::TEXT()));
+                ui.add_space(3.0);
+                ui.add(
+                    egui::TextEdit::multiline(&mut st.description)
+                        .hint_text("optional — purpose, target, notes")
+                        .desired_width(336.0)
+                        .desired_rows(2)
+                        .font(FontId::proportional(12.0)),
+                );
+                ui.add_space(8.0);
+                // role hint derived from where the primer binds (shown for new primers too)
+                if valid && !bindings.is_empty() {
+                    let fwd = bindings[0].bound_strand == 1;
+                    let role = if fwd {
+                        "Anneals to the bottom strand and extends rightward — a Forward primer."
+                    } else {
+                        "Anneals to the top strand and extends leftward — a Reverse primer."
+                    };
+                    let pid = st.id;
+                    egui::Frame::NONE
+                        .fill(theme::ACCENT_SOFT2())
+                        .stroke(Stroke::new(1.0, theme::lit(0xc9, 0xdc, 0xf5)))
+                        .corner_radius(6)
+                        .inner_margin(egui::Margin::symmetric(9, 6))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(egui::Label::new(egui::RichText::new(role).size(11.0).color(theme::ACCENT_DARK())).wrap());
+                            ui.add_space(3.0);
+                            if let Some(pid) = pid {
+                                let label = if fwd { "Use in PCR as Forward Primer…" } else { "Use in PCR as Reverse Primer…" };
+                                if ui.add(egui::Button::new(egui::RichText::new(label).size(11.0))).on_hover_text("Opens the PCR dialog with the saved primer loaded").clicked() {
+                                    actions.push(Action::OpenPcrDialogWith {
+                                        fwd: if fwd { Some(pid) } else { None },
+                                        rev: if fwd { None } else { Some(pid) },
+                                    });
+                                }
+                            } else {
+                                ui.label(egui::RichText::new("Save it to use it directly from the PCR dialog.").size(10.5).color(theme::TEXT_MUTED()));
+                            }
+                        });
+                }
+            });
+            ui.add_space(14.0);
+            // ================= right column: live properties + binding map =================
+            ui.vertical(|ui| {
+                ui.set_width(292.0);
+                // --- properties card ---
+                egui::Frame::NONE
+                    .fill(theme::BG_SOFT())
+                    .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
+                    .corner_radius(8)
+                    .inner_margin(egui::Margin::symmetric(11, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(egui::RichText::new("Properties").font(theme::bold(12.0)).color(theme::TEXT()));
+                        ui.add_space(6.0);
+                        if !valid {
+                            let (msg, col) = if clean.is_empty() {
+                                ("Enter a primer sequence to see its length, Tm, GC content and binding sites.", theme::TEXT_MUTED())
+                            } else {
+                                ("Primer sequence may only contain A, C, G and T.", theme::RED())
+                            };
+                            ui.add(egui::Label::new(egui::RichText::new(msg).size(11.5).color(col)).wrap());
+                            ui.add_space(38.0);
+                        } else {
+                            let tm = sequtil::tm_default(&clean);
+                            let gc = sequtil::gc_content(&clean);
+                            let n = clean.len();
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                let tm_col = if tm < 50.0 || tm > 68.0 { theme::lit(0x9a, 0x5b, 0x00) } else { theme::TEXT() };
+                                stat_tile(ui, "Length", &format!("{} nt", n), theme::TEXT());
+                                stat_tile(ui, "Tm (NN)", &format!("{:.1}°C", tm), tm_col);
+                                stat_tile(ui, "GC content", &format!("{:.0}%", gc), theme::TEXT());
+                            });
+                            ui.add_space(7.0);
+                            let last = clean.last().map(|b| (*b as char).to_ascii_uppercase()).unwrap_or(' ');
+                            let gc_clamp = last == 'G' || last == 'C';
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(egui::RichText::new("3' base").size(11.0).color(theme::TEXT_MUTED()));
+                                ui.label(egui::RichText::new(last.to_string()).font(theme::mono_bold(11.5)).color(theme::TEXT()));
+                                if gc_clamp {
+                                    theme::badge(ui, "G/C clamp", theme::lit(0xdd, 0xf3, 0xe4), theme::lit(0x1c, 0x6b, 0x3f));
+                                } else {
+                                    theme::badge(ui, "A/T end", theme::lit(0xfb, 0xf0, 0xd5), theme::lit(0x8a, 0x5a, 0x00));
+                                }
+                            });
+                            ui.add_space(5.0);
+                            let mut notes: Vec<(&str, Color32)> = Vec::new();
+                            if tm < 50.0 {
+                                notes.push(("Tm below 50 °C — lengthen the primer or add G/C bases at the 3' end.", theme::AMBER()));
+                            } else if tm > 68.0 {
+                                notes.push(("Tm above 68 °C — the primer may form secondary structures.", theme::AMBER()));
+                            } else {
+                                notes.push(("Tm is within the typical 50–68 °C PCR annealing range.", theme::lit(0x1c, 0x6b, 0x3f)));
+                            }
+                            if !gc_clamp {
+                                notes.push(("Ends in A/T — a 3' G or C (GC clamp) gives stronger priming.", theme::TEXT_MUTED()));
+                            }
+                            if n < 18 {
+                                notes.push(("Short primer (under 18 nt) — check specificity on the template.", theme::TEXT_MUTED()));
+                            }
+                            for (t, c) in notes {
+                                ui.horizontal_top(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 5.0;
+                                    ui.label(egui::RichText::new("•").size(11.0).color(c));
+                                    ui.add(egui::Label::new(egui::RichText::new(t).size(11.0).color(c)).wrap());
+                                });
+                            }
+                        }
+                    });
+                ui.add_space(8.0);
+                // --- binding card ---
+                egui::Frame::NONE
+                    .fill(theme::BG_SOFT())
+                    .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
+                    .corner_radius(8)
+                    .inner_margin(egui::Margin::symmetric(11, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(egui::RichText::new(format!("Binding to {}", doc.display_name())).font(theme::bold(12.0)).color(theme::TEXT()));
+                        ui.add_space(5.0);
+                        if !valid {
+                            ui.add(egui::Label::new(egui::RichText::new("Binding sites on the template appear here once a valid sequence is entered.").size(11.0).color(theme::TEXT_MUTED())).wrap());
+                        } else if clean.len() < 4 {
+                            ui.label(egui::RichText::new("Enter at least 4 bases.").size(11.0).color(theme::TEXT_MUTED()));
+                        } else if bindings.is_empty() {
+                            ui.add(egui::Label::new(egui::RichText::new("No exact binding site on this template.").size(11.5).color(theme::AMBER())).wrap());
+                            ui.add_space(2.0);
+                            ui.add(egui::Label::new(egui::RichText::new("A primer binds where its 3' end matches the template for at least 8 nt.").size(10.5).color(theme::TEXT_MUTED())).wrap());
+                            ui.add_space(14.0);
+                        } else {
+                            let full = String::from_utf8_lossy(&clean).to_uppercase();
+                            for (bi, b) in bindings.iter().take(4).enumerate() {
+                                if bi > 0 {
+                                    ui.add_space(4.0);
+                                    theme::hline(ui, theme::BORDER_SOFT());
+                                    ui.add_space(4.0);
+                                }
+                                ui.horizontal(|ui| {
+                                    let (txt, col) = if b.bound_strand == 1 {
+                                        ("→ forward · top strand", theme::lit(0x1c, 0x6b, 0x3f))
+                                    } else {
+                                        ("← reverse · bottom strand", theme::PURPLE())
+                                    };
+                                    ui.label(egui::RichText::new(txt).font(theme::bold(11.0)).color(col));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.label(egui::RichText::new(format!("{}–{}", b.start + 1, b.end.min(doc.len()))).font(theme::mono(11.0)).color(theme::TEXT()));
+                                    });
+                                });
+                                let tail = clean.len().saturating_sub(b.annealed.len());
+                                let mut info = format!("anneals {} nt · Tm {:.1}°C", b.annealed.len(), b.tm);
+                                if tail > 0 {
+                                    info.push_str(&format!(" · 5' tail {} nt", tail));
+                                }
+                                ui.label(egui::RichText::new(info).size(11.0).color(theme::TEXT_MUTED()));
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 0.0;
+                                    ui.spacing_mut().item_spacing.y = 0.0;
+                                    if tail > 0 && tail < full.len() {
+                                        let (t, a) = full.split_at(tail);
+                                        ui.label(egui::RichText::new(t).font(theme::mono(10.5)).color(theme::TEXT_FAINT()));
+                                        ui.label(egui::RichText::new(a).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
+                                    } else {
+                                        ui.label(egui::RichText::new(full.clone()).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
+                                    }
+                                });
+                            }
+                            if bindings.len() > 4 {
+                                ui.add_space(2.0);
+                                ui.label(egui::RichText::new(format!("+ {} more binding site(s)", bindings.len() - 4)).size(10.5).color(theme::TEXT_FAINT()));
+                            }
+                        }
+                    });
+            });
+        });
+        if !st.error.is_empty() {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
+        }
+        let ok = !clean.is_empty() && !invalid && !st.name.trim().is_empty();
+        if ctrl_enter && ok {
+            save = true;
+        }
+        footer_row(ui, &mut cancel, if st.id.is_some() { "Save Changes" } else { "Add Primer" }, ok, &mut save);
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if save && !closed {
+        if st.name.trim().is_empty() {
+            st.error = "Please enter a name for the primer".to_string();
+            return true;
+        }
+        if clean.len() < 4 {
+            st.error = "Primer sequence is too short".to_string();
+            return true;
+        }
+        actions.push(Action::SavePrimer(PrimerDraft {
+            id: st.id,
+            name: st.name.trim().to_string(),
+            sequence: String::from_utf8_lossy(&clean).to_string(),
+            description: st.description.trim().to_string(),
+        }));
+        closed = true;
+    }
+    !closed
+}
+
+// =====================================================================
+// Detect common features dialog
+// =====================================================================
+
+pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+    let mut closed = false;
+    let mut add = false;
+    let mut cancel = false;
+    if st.dirty {
+        st.results = features_db::detect_common_features(&doc.seq, doc.is_circular(), st.threshold_pct / 100.0);
+        st.selected = vec![true; st.results.len()];
+        st.dirty = false;
+    }
+    let len = doc.len();
+    let (_, xclosed) = modal(ctx, "detect_dialog", tr("Detect Common Features"), 760.0, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Threshold for feature detection by DNA match:").size(12.5).color(theme::TEXT()));
+            if ui.add(egui::Slider::new(&mut st.threshold_pct, 70.0..=100.0).suffix("%").fixed_decimals(0)).changed() {
+                st.dirty = true;
+            }
+        });
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(format!("Add detected features to {} ({} bp):", doc.display_name(), sequtil::fmt_int(len))).font(theme::bold(12.5)).color(theme::TEXT()));
+        ui.add_space(4.0);
+        let selected_count = st.selected.iter().filter(|s| **s).count();
+        egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(7).show(ui, |ui| {
+            egui::Frame::NONE.fill(theme::lit(0xe9, 0xf5, 0xec)).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    egui::RichText::new(format!("{} common feature{} detected in this sequence", st.results.len(), if st.results.len() == 1 { "" } else { "s" }))
+                        .font(theme::bold(12.0))
+                        .color(theme::lit(0x1c, 0x5e, 0x37)),
+                );
+            });
+            ScrollArea::vertical().id_salt("detect_scroll").max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
+                for (i, d) in st.results.iter().enumerate() {
+                    let row_bg = if i % 2 == 0 { theme::lit(255, 255, 255) } else { theme::lit(0xf6, 0xf8, 0xfa) };
+                    egui::Frame::NONE.fill(row_bg).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut st.selected[i], "");
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
+                            ui.painter().rect_filled(r, 3.0, model::parse_hex_color(&d.color));
+                            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, theme::lit(0x70, 0x7b, 0x89)), egui::StrokeKind::Inside);
+                            ui.allocate_ui_with_layout(Vec2::new(190.0, 20.0), Layout::left_to_right(Align::Center), |ui| {
+                                ui.label(egui::RichText::new(&d.name).font(theme::bold(12.5)).color(theme::TEXT()));
+                            });
+                            theme::badge(ui, &d.ftype, theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c));
+                            let end_disp = if d.end > len { d.end - len } else { d.end };
+                            ui.label(
+                                egui::RichText::new(if d.end > len { format!("{}–{} ↻", d.start + 1, end_disp) } else { format!("{}–{}", d.start + 1, end_disp) })
+                                    .monospace()
+                                    .size(11.5)
+                                    .color(theme::TEXT_MUTED()),
+                            );
+                            ui.label(egui::RichText::new(if d.reverse { "←" } else { "→" }).font(theme::bold(13.0)).color(if d.reverse { theme::RED() } else { theme::GREEN() }));
+                            ui.label(egui::RichText::new(format!("{} bp", d.end - d.start)).size(11.5).color(theme::TEXT_MUTED()));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(
+                                    egui::RichText::new(format!("{:.1}%", d.identity * 100.0))
+                                        .font(theme::bold(11.5))
+                                        .color(if d.identity >= 0.999 { theme::GREEN() } else { theme::AMBER() }),
+                                );
+                            });
+                        });
+                        if d.ftype == "CDS" && !d.translation.is_empty() {
+                            ui.horizontal(|ui| {
+                                ui.add_space(26.0);
+                                let tr: String = d.translation.chars().take(70).collect();
+                                ui.label(egui::RichText::new(format!("{}…", tr)).font(theme::mono(10.0)).color(theme::TEXT_FAINT()));
+                            });
+                        }
+                    });
+                }
+                if st.results.is_empty() {
+                    ui.add_space(24.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(egui::RichText::new("No common features detected at this threshold.").size(12.5).color(theme::TEXT_MUTED()));
+                        ui.label(egui::RichText::new("Try lowering the threshold.").size(11.5).color(theme::TEXT_FAINT()));
+                    });
+                    ui.add_space(24.0);
+                }
+            });
+        });
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let ok = selected_count > 0;
+            let label = format!("Add {} Feature{}", selected_count, if selected_count == 1 { "" } else { "s" });
+            let btn = egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).font(theme::bold(12.5)))
+                .fill(if ok { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })
+                .stroke(Stroke::new(1.0, if ok { theme::ACCENT_DARK() } else { theme::lit(0xb9, 0xc6, 0xd6) }))
+                .corner_radius(6)
+                .min_size(Vec2::new(140.0, 28.0));
+            if ui.add_enabled(ok, btn).clicked() {
+                add = true;
+            }
+            ui.add_space(6.0);
+            if theme::soft_button(ui, tr("Cancel")).clicked() {
+                cancel = true;
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.label(egui::RichText::new(format!("{} of {} selected", selected_count, st.results.len())).size(11.5).color(theme::TEXT_MUTED()));
+            });
+        });
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if add && !closed {
+        let mut feats: Vec<Feature> = Vec::new();
+        for (i, d) in st.results.iter().enumerate() {
+            if st.selected[i] {
+                feats.push(d.to_feature(&doc.seq, len));
+            }
+        }
+        if !feats.is_empty() {
+            actions.push(Action::AddDetected(feats));
+        }
+        closed = true;
+    }
+    !closed
+}
+
+// =====================================================================
+// Base edit dialog (insert / replace)
+// =====================================================================
+
+pub fn base_dialog(ctx: &egui::Context, st: &mut BaseEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+    let mut closed = false;
+    let mut ok = false;
+    let mut cancel = false;
+    let (title, info) = match st.mode {
+        BaseMode::Insert { pos } => ("Insert Bases", format!("Insert bases before position {} of {} ({} bp).", pos + 1, doc.display_name(), doc.len())),
+        BaseMode::Replace { start, end } => ("Replace Bases", format!("Replace bases {}–{} ({} bp) of {}.", start + 1, end, end - start, doc.display_name())),
+    };
+    let clean = sequtil::clean_seq_text(&st.text);
+    let (_, xclosed) = modal(ctx, "base_dialog", title, 520.0, |ui| {
+        ui.label(egui::RichText::new(&info).size(12.0).color(theme::TEXT_MUTED()));
+        ui.add_space(6.0);
+        ui.add(
+            egui::TextEdit::multiline(&mut st.text)
+                .hint_text("Enter bases, e.g. ATGGTGAGCAAGGGCGAGGAG — spaces and numbers are ignored")
+                .desired_width(480.0)
+                .desired_rows(4)
+                .font(theme::mono(12.5)),
+        );
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(format!("{} bases entered  ·  GC {:.1}%", clean.len(), sequtil::gc_content(&clean))).size(11.5).color(theme::TEXT_MUTED()));
+        if !st.error.is_empty() {
+            ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
+        }
+        let enabled = !clean.is_empty();
+        let label = match st.mode { BaseMode::Insert { .. } => "Insert", BaseMode::Replace { .. } => "Replace" };
+        footer_row(ui, &mut cancel, label, enabled, &mut ok);
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if ok && !closed {
+        let s = String::from_utf8_lossy(&clean).to_string();
+        actions.push(Action::BaseEdit(BaseEditData { mode: st.mode.clone(), bases: s }));
+        closed = true;
+    }
+    !closed
+}
+
+// =====================================================================
+// New document dialog
+// =====================================================================
+
+pub fn new_doc_dialog(ctx: &egui::Context, st: &mut NewDocState, actions: &mut Vec<Action>) -> bool {
+    let mut closed = false;
+    let mut create = false;
+    let mut cancel = false;
+    let clean = sequtil::clean_seq_text(&st.sequence);
+    let (_, xclosed) = modal(ctx, "new_doc_dialog", tr("New DNA or RNA File"), 560.0, |ui| {
+        ui.horizontal(|ui| {
+            field_label(ui, "File name");
+            ui.add_space(52.0);
+            theme::text_edit(ui, &mut st.name, "e.g. my_construct.dna", 340.0);
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Molecule");
+            ui.add_space(58.0);
+            ui.radio_value(&mut st.rna, false, egui::RichText::new("DNA").size(12.5));
+            ui.radio_value(&mut st.rna, true, egui::RichText::new("RNA").size(12.5));
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "Topology");
+            ui.add_space(56.0);
+            ui.radio_value(&mut st.circular, true, egui::RichText::new("Circular").size(12.5));
+            ui.radio_value(&mut st.circular, false, egui::RichText::new("Linear").size(12.5));
+            ui.add_space(14.0);
+            field_label(ui, "Strands");
+            ui.radio_value(&mut st.single, false, egui::RichText::new("Double-stranded").size(12.5));
+            ui.radio_value(&mut st.single, true, egui::RichText::new("Single-stranded").size(12.5));
+        });
+        ui.add_space(6.0);
+        field_label(ui, "Sequence (optional — can also be typed or pasted later)");
+        ui.add(
+            egui::TextEdit::multiline(&mut st.sequence)
+                .hint_text("ATGGTGAGCAAG…")
+                .desired_width(520.0)
+                .desired_rows(5)
+                .font(theme::mono(12.0)),
+        );
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(format!("{} bases  ·  GC {:.1}%", clean.len(), sequtil::gc_content(&clean))).size(11.5).color(theme::TEXT_MUTED()));
+        if !st.error.is_empty() {
+            ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
+        }
+        footer_row(ui, &mut cancel, "Create", true, &mut create);
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if create && !closed {
+        let mut name = st.name.trim().to_string();
+        if name.is_empty() {
+            name = "Untitled.dna".to_string();
+        } else if !name.contains('.') {
+            name.push_str(".dna");
+        }
+        actions.push(Action::NewDoc(NewDocData {
+            name,
+            seq: String::from_utf8_lossy(&clean).to_string(),
+            circular: st.circular,
+            single: st.single,
+            rna: st.rna,
+        }));
+        closed = true;
+    }
+    !closed
+}
+
+// =====================================================================
+// Linearize dialog
+// =====================================================================
+
+pub fn linearize_dialog(ctx: &egui::Context, st: &mut LinearizeState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+    let mut closed = false;
+    let mut go = false;
+    let mut cancel = false;
+    let len = doc.len();
+    let (_, xclosed) = modal(ctx, "linearize_dialog", tr("Linearize Circular DNA"), 460.0, |ui| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(format!(
+                    "{} is circular ({} bp). Choose the base that should become the new position 1 of the linear molecule.",
+                    doc.display_name(),
+                    sequtil::fmt_int(len)
+                ))
+                .size(12.0)
+                .color(theme::TEXT_MUTED()),
+            )
+            .wrap(),
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            field_label(ui, "New position 1 (base)");
+            theme::text_edit(ui, &mut st.pos, "1", 90.0);
+        });
+        if !st.error.is_empty() {
+            ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
+        }
+        let ok = matches!(st.pos.trim().parse::<usize>(), Ok(v) if v >= 1 && v <= len);
+        footer_row(ui, &mut cancel, "Linearize", ok, &mut go);
+    });
+    if xclosed || cancel {
+        closed = true;
+    }
+    if go && !closed {
+        if let Ok(v) = st.pos.trim().parse::<usize>() {
+            actions.push(Action::Linearize(LinearizeData { pos0: v.saturating_sub(1) }));
+            closed = true;
+        }
+    }
+    !closed
+}
+
+// =====================================================================
+// About & shortcuts
+// =====================================================================
+
+/// About box. Returns `(keep_open, open_upgrade_dialog)`.
+pub fn about_dialog(ctx: &egui::Context) -> (bool, bool) {
+    let mut closed = false;
+    let mut upgrade = false;
+    let version = env!("CARGO_PKG_VERSION");
+    let (_, xclosed) = modal(ctx, "about_dialog", tr("About GeneCraft"), 500.0, |ui| {
+        ui.label(egui::RichText::new("GeneCraft").font(theme::bold(22.0)).color(theme::TEXT()));
+        ui.label(egui::RichText::new(tf("Version {}  ·  native cross-platform DNA analysis and cloning workbench", &[version])).size(12.0).color(theme::TEXT_MUTED()));
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(tr(
+                    "GeneCraft is a desktop application for viewing, annotating, editing and cloning DNA sequences. It opens native .dna documents, GenBank and FASTA files, draws plasmid maps and base-level sequence views, finds restriction sites, translates CDS features, detects common features, and simulates restriction cloning, PCR, Golden Gate assembly and agarose gels. It also finds ORFs, reports codon usage, assembles sequencing reads into contigs, predicts RNA secondary structure with a 3D molecule viewer, and can upgrade itself from GitHub Releases.",
+                ))
+                .size(12.5),
+            )
+            .wrap(),
+        );
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(tr("Built with Rust and egui/eframe. Runs on Linux, Windows and macOS.")).size(12.0).color(theme::TEXT_MUTED()));
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new(tr(
+                "Restriction enzyme recognition sites and common feature sequences are standard published biological reference data. Bundled sample plasmids are provided for demonstration and testing.",
+            ))
+            .size(11.0)
+            .color(theme::TEXT_FAINT()),
+        );
+        ui.add_space(10.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::primary_button(ui, tr("Close")).clicked() {
+                closed = true;
+            }
+            ui.add_space(6.0);
+            if theme::soft_button(ui, tr("Check for Updates…")).clicked() {
+                upgrade = true;
+            }
+        });
+    });
+    (!(closed || xclosed), upgrade)
+}
+
+pub fn shortcuts_dialog(ctx: &egui::Context) -> bool {
+    let mut closed = false;
+    let rows = [
+        ("Ctrl+N", "New DNA or RNA file"),
+        ("Ctrl+O", "Open file"),
+        ("Ctrl+S", "Save"),
+        ("Ctrl+W / ⌘W", "Close the active tab (asks before discarding changes)"),
+        ("Ctrl+Z / Ctrl+Y", "Undo / Redo"),
+        ("Ctrl+C / Ctrl+V", "Copy selected bases / paste bases at selection"),
+        ("Ctrl+F", "Find DNA sequence"),
+        ("F3 / Shift+F3", "Find next / previous match"),
+        ("Ctrl+1 … Ctrl+6", "Switch view: Map, Sequence, Enzymes, Features, Primers, History"),
+        ("Ctrl+A", "Select all bases"),
+        ("Delete", "Delete selected bases"),
+        ("Ctrl++ / Ctrl+-", "Zoom in / out"),
+        ("Double-click", "Edit a feature, primer or band under the cursor"),
+        ("Esc", "Close dialog / clear selection"),
+    ];
+    let (_, xclosed) = modal(ctx, "shortcuts_dialog", tr("Keyboard Shortcuts"), 480.0, |ui| {
+        for (k, d) in rows {
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(150.0, 20.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(egui::RichText::new(k).font(theme::mono_bold(11.5)).color(theme::ACCENT_DARK()));
+                });
+                ui.label(egui::RichText::new(tr(d)).size(12.0).color(theme::TEXT()));
+            });
+        }
+        ui.add_space(10.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::primary_button(ui, tr("Close")).clicked() {
+                closed = true;
+            }
+        });
+    });
+    !(closed || xclosed)
+}

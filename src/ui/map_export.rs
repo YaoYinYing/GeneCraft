@@ -1,0 +1,1039 @@
+//! Map image export: renders the map canvas off-screen with the export options —
+//! image format (PNG, JPEG, TIFF, BMP, or vector PDF / SVG), colour or grayscale, resolution in
+//! ppi, background colour (white, transparent or a custom colour), aspect ratio and an optional
+//! watermark ([logo] + text, on by default).
+//!
+//! The map is drawn by the ordinary egui map view into a private, headless egui context at the
+//! requested pixels-per-point, tessellated to triangle meshes, and rasterised in software here
+//! (premultiplied-alpha "over" compositing with the font atlas texture, the same maths as the
+//! egui GL shader). That gives a real vector re-render at any ppi — text and lines stay crisp at
+//! 300 ppi — with true transparency and without depending on the window or the screen.
+
+use super::{map_view, theme};
+use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
+use genecraft::enzymes::{self, EnzymeRow};
+use genecraft::i18n::tf;
+use genecraft::model::DnaDoc;
+use image::{ExtendedColorType, ImageEncoder, RgbaImage};
+use std::path::Path;
+
+/// Pixels per point at the "Screen" resolution (96 ppi = 1 pixel per egui point).
+pub const BASE_PPI: f32 = 96.0;
+/// Bounds for the custom ("Other") resolution.
+pub const MIN_PPI: u32 = 48;
+pub const MAX_PPI: u32 = 600;
+/// Largest accepted output image.
+pub const MAX_SIDE_PX: u32 = 8000;
+pub const MAX_PIXELS: u64 = 40_000_000;
+/// Logical side (in points at 96 ppi) used for the non-"Auto" aspect ratios.
+pub const SHORT_SIDE_PT: f32 = 800.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MapExportFormat {
+    Png,
+    Jpeg,
+    Tiff,
+    Bmp,
+    Pdf,
+    Svg,
+}
+
+impl MapExportFormat {
+    pub const ALL: [MapExportFormat; 6] = [MapExportFormat::Png, MapExportFormat::Jpeg, MapExportFormat::Tiff, MapExportFormat::Bmp, MapExportFormat::Pdf, MapExportFormat::Svg];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            MapExportFormat::Png => "png",
+            MapExportFormat::Jpeg => "jpg",
+            MapExportFormat::Tiff => "tif",
+            MapExportFormat::Bmp => "bmp",
+            MapExportFormat::Pdf => "pdf",
+            MapExportFormat::Svg => "svg",
+        }
+    }
+    /// File extension written when the chosen name has none.
+    pub fn extension(self) -> &'static str {
+        match self {
+            MapExportFormat::Png => "png",
+            MapExportFormat::Jpeg => "jpg",
+            MapExportFormat::Tiff => "tif",
+            MapExportFormat::Bmp => "bmp",
+            MapExportFormat::Pdf => "pdf",
+            MapExportFormat::Svg => "svg",
+        }
+    }
+    pub fn from_extension(path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+        match ext.as_str() {
+            "png" => Some(MapExportFormat::Png),
+            "jpg" | "jpeg" => Some(MapExportFormat::Jpeg),
+            "tif" | "tiff" => Some(MapExportFormat::Tiff),
+            "bmp" => Some(MapExportFormat::Bmp),
+            "pdf" => Some(MapExportFormat::Pdf),
+            "svg" => Some(MapExportFormat::Svg),
+            _ => None,
+        }
+    }
+    /// Whether the format stores an alpha channel (needed for a transparent background).
+    pub fn supports_alpha(self) -> bool {
+        matches!(self, MapExportFormat::Png | MapExportFormat::Tiff | MapExportFormat::Pdf | MapExportFormat::Svg)
+    }
+    /// Vector formats (PDF, SVG) are drawn from the map geometry, not from pixels: they are
+    /// resolution independent and have no pixel-size limit.
+    pub fn is_vector(self) -> bool {
+        matches!(self, MapExportFormat::Pdf | MapExportFormat::Svg)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportImageType {
+    Color,
+    Grayscale,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ResolutionPreset {
+    Screen,
+    Medium,
+    High,
+    Other,
+}
+
+impl ResolutionPreset {
+    pub const ALL: [ResolutionPreset; 4] = [ResolutionPreset::Screen, ResolutionPreset::Medium, ResolutionPreset::High, ResolutionPreset::Other];
+    /// Pixels per inch for the three presets (`None` for "Other", which uses the custom value).
+    pub fn ppi(self) -> Option<u32> {
+        match self {
+            ResolutionPreset::Screen => Some(96),
+            ResolutionPreset::Medium => Some(150),
+            ResolutionPreset::High => Some(300),
+            ResolutionPreset::Other => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportBackground {
+    White,
+    Transparent,
+    Custom,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportRatio {
+    Auto,
+    Square,
+    FourThree,
+    ThreeTwo,
+    SixteenNine,
+}
+
+impl ExportRatio {
+    pub const ALL: [ExportRatio; 5] = [ExportRatio::Auto, ExportRatio::Square, ExportRatio::FourThree, ExportRatio::ThreeTwo, ExportRatio::SixteenNine];
+}
+
+/// Text of the default watermark: the GeneCraft logo followed by this line.
+pub const DEFAULT_WATERMARK_TEXT: &str = "Generated by GeneCraft";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapExportOptions {
+    pub format: MapExportFormat,
+    pub image_type: ExportImageType,
+    pub resolution: ResolutionPreset,
+    pub custom_ppi: u32,
+    pub background: ExportBackground,
+    pub custom_color: Color32,
+    pub ratio: ExportRatio,
+    pub jpeg_quality: u8,
+    /// Draw the watermark (logo + text) in the bottom-right corner.
+    pub watermark: bool,
+    /// Watermark text after the logo; empty shows the logo alone.
+    pub watermark_text: String,
+}
+
+impl Default for MapExportOptions {
+    fn default() -> Self {
+        MapExportOptions {
+            format: MapExportFormat::Png,
+            image_type: ExportImageType::Color,
+            resolution: ResolutionPreset::High,
+            custom_ppi: 300,
+            background: ExportBackground::White,
+            custom_color: Color32::from_rgb(0xff, 0xff, 0xff),
+            ratio: ExportRatio::Auto,
+            jpeg_quality: 90,
+            watermark: true,
+            watermark_text: DEFAULT_WATERMARK_TEXT.to_string(),
+        }
+    }
+}
+
+impl MapExportOptions {
+    /// Effective resolution in ppi (48..=600).
+    pub fn ppi(&self) -> u32 {
+        match self.resolution.ppi() {
+            Some(p) => p,
+            None => self.custom_ppi.clamp(MIN_PPI, MAX_PPI),
+        }
+    }
+
+    /// Background colour of the image; `None` means transparent. Formats without an alpha
+    /// channel (JPEG, BMP) always get an opaque background.
+    pub fn background_color(&self) -> Option<Color32> {
+        match self.background {
+            ExportBackground::White => Some(Color32::WHITE),
+            ExportBackground::Custom => Some(Color32::from_rgb(self.custom_color.r(), self.custom_color.g(), self.custom_color.b())),
+            ExportBackground::Transparent => {
+                if self.format.supports_alpha() {
+                    None
+                } else {
+                    Some(Color32::WHITE)
+                }
+            }
+        }
+    }
+
+    /// Suggested file name for a document with the given stem (e.g. `pUC19_map.png`).
+    pub fn file_name(&self, stem: &str) -> String {
+        format!("{}_map.{}", stem, self.format.extension())
+    }
+}
+
+/// Logical canvas size in points (96 ppi) for a map and aspect ratio.
+pub fn logical_size(circular: bool, ratio: ExportRatio) -> (f32, f32) {
+    let s = SHORT_SIDE_PT;
+    match ratio {
+        ExportRatio::Auto => {
+            if circular {
+                (s, s)
+            } else {
+                (1000.0, 560.0)
+            }
+        }
+        ExportRatio::Square => (s, s),
+        ExportRatio::FourThree => (s * 4.0 / 3.0, s),
+        ExportRatio::ThreeTwo => (s * 3.0 / 2.0, s),
+        ExportRatio::SixteenNine => (s * 16.0 / 9.0, s),
+    }
+}
+
+/// Pixel dimensions of the exported image.
+pub fn pixel_size(circular: bool, ratio: ExportRatio, ppi: u32) -> (u32, u32) {
+    let (w, h) = logical_size(circular, ratio);
+    let k = ppi as f32 / BASE_PPI;
+    (((w * k).round() as u32).max(1), ((h * k).round() as u32).max(1))
+}
+
+/// Why an image of this size cannot be exported (`None` when it is fine).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SizeProblem {
+    TooManyPixels,
+    SideTooLong,
+}
+
+/// Check the pixel size against the export limits.
+pub fn check_size(w: u32, h: u32) -> Result<(), SizeProblem> {
+    if w as u64 * h as u64 > MAX_PIXELS {
+        return Err(SizeProblem::TooManyPixels);
+    }
+    if w > MAX_SIDE_PX || h > MAX_SIDE_PX {
+        return Err(SizeProblem::SideTooLong);
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------
+// Off-screen rendering
+// ---------------------------------------------------------------------
+
+/// A premultiplied sRGBA texture in 0..=1 floats (the font atlas, or any other mesh texture).
+struct Atlas {
+    w: usize,
+    h: usize,
+    px: Vec<[f32; 4]>,
+}
+
+impl Atlas {
+    fn new(w: usize, h: usize) -> Self {
+        Atlas { w, h, px: vec![[0.0; 4]; w * h] }
+    }
+
+    /// Apply a texture delta (a whole image when `pos` is `None`, otherwise a patch).
+    fn apply(&mut self, delta: &egui::epaint::ImageDelta) {
+        let (iw, ih, texels): (usize, usize, Vec<[f32; 4]>) = match &delta.image {
+            egui::epaint::ImageData::Font(font) => {
+                // epaint::FontImage::srgba_pixels: coverage^(0.55) as premultiplied grey
+                let px = font
+                    .pixels
+                    .iter()
+                    .map(|&coverage| {
+                        let a = coverage.clamp(0.0, 1.0).powf(0.55);
+                        let a = (a * 255.0).round() / 255.0;
+                        [a, a, a, a]
+                    })
+                    .collect();
+                (font.size[0], font.size[1], px)
+            }
+            egui::epaint::ImageData::Color(img) => {
+                let px = img.pixels.iter().map(|c| [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0, c.a() as f32 / 255.0]).collect();
+                (img.size[0], img.size[1], px)
+            }
+        };
+        match delta.pos {
+            None => {
+                self.w = iw;
+                self.h = ih;
+                self.px = texels;
+            }
+            Some([x0, y0]) => {
+                for y in 0..ih {
+                    for x in 0..iw {
+                        let (tx, ty) = (x0 + x, y0 + y);
+                        if tx < self.w && ty < self.h {
+                            self.px[ty * self.w + tx] = texels[y * iw + x];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Bilinear sample (clamped), premultiplied sRGBA.
+    #[inline]
+    fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        if self.w == 0 || self.h == 0 {
+            return [1.0; 4];
+        }
+        let x = u * self.w as f32 - 0.5;
+        let y = v * self.h as f32 - 0.5;
+        let x0 = x.floor() as i64;
+        let y0 = y.floor() as i64;
+        let fx = x - x0 as f32;
+        let fy = y - y0 as f32;
+        let cl = |v: i64, n: i64| -> usize { v.clamp(0, n - 1) as usize };
+        let (xa, xb) = (cl(x0, self.w as i64), cl(x0 + 1, self.w as i64));
+        let (ya, yb) = (cl(y0, self.h as i64), cl(y0 + 1, self.h as i64));
+        let p00 = self.px[ya * self.w + xa];
+        let p10 = self.px[ya * self.w + xb];
+        let p01 = self.px[yb * self.w + xa];
+        let p11 = self.px[yb * self.w + xb];
+        let mut out = [0.0f32; 4];
+        for i in 0..4 {
+            let top = p00[i] * (1.0 - fx) + p10[i] * fx;
+            let bot = p01[i] * (1.0 - fx) + p11[i] * fx;
+            out[i] = top * (1.0 - fy) + bot * fy;
+        }
+        out
+    }
+}
+
+/// Render the map canvas to premultiplied RGBA pixels (`pw * ph * 4` bytes), straight from a
+/// headless egui pass at `ppp` pixels per point.
+pub(crate) fn render_premultiplied(doc: &DnaDoc, w_pt: f32, h_pt: f32, ppp: f32, bg: Option<Color32>, watermark: Option<&str>) -> Result<(usize, usize, Vec<u8>), String> {
+    let pw = ((w_pt * ppp).round() as usize).max(1);
+    let ph = ((h_pt * ppp).round() as usize).max(1);
+    let was_dark = theme::is_dark();
+    // The picture always uses the light palette, whatever the application theme is.
+    theme::set_dark(false);
+    let result = render_with_light_palette(doc, w_pt, h_pt, ppp, pw, ph, bg, watermark);
+    theme::set_dark(was_dark);
+    result
+}
+
+fn render_with_light_palette(doc: &DnaDoc, w_pt: f32, h_pt: f32, ppp: f32, pw: usize, ph: usize, bg: Option<Color32>, watermark: Option<&str>) -> Result<(usize, usize, Vec<u8>), String> {
+    let (ctx, full) = headless_pass(doc, w_pt, h_pt, ppp, pw, ph, bg, watermark);
+
+    // Collect the font atlas (and any other texture the meshes use).
+    let mut textures: std::collections::HashMap<egui::TextureId, Atlas> = std::collections::HashMap::new();
+    for (id, delta) in &full.textures_delta.set {
+        let w = delta.image.size()[0].max(1);
+        let h = delta.image.size()[1].max(1);
+        let atlas = textures.entry(*id).or_insert_with(|| Atlas::new(w, h));
+        atlas.apply(delta);
+    }
+    let prims = ctx.tessellate(full.shapes, full.pixels_per_point);
+
+    let mut buf = vec![0u8; pw * ph * 4];
+    match bg {
+        Some(c) => {
+            let px = [c.r(), c.g(), c.b(), 255];
+            for chunk in buf.chunks_exact_mut(4) {
+                chunk.copy_from_slice(&px);
+            }
+        }
+        None => { /* premultiplied transparent black: already zeroed */ }
+    }
+
+    let white_tex = Atlas { w: 1, h: 1, px: vec![[1.0, 1.0, 1.0, 1.0]] };
+    for prim in &prims {
+        if let egui::epaint::Primitive::Mesh(mesh) = &prim.primitive {
+            let atlas = textures.get(&mesh.texture_id).unwrap_or(&white_tex);
+            rasterize_mesh(&mut buf, pw, ph, prim.clip_rect, full.pixels_per_point, mesh, atlas);
+        }
+    }
+    Ok((pw, ph, buf))
+}
+
+/// Rasterise one tessellated mesh into the premultiplied RGBA buffer. Mirrors the egui GL
+/// shader: fragment colour = vertex colour * texture texel (in gamma space), blended with
+/// premultiplied "over".
+fn rasterize_mesh(buf: &mut [u8], w: usize, h: usize, clip: Rect, ppp: f32, mesh: &egui::epaint::Mesh, atlas: &Atlas) {
+    let clip_x0 = (clip.min.x * ppp).floor().max(0.0) as i64;
+    let clip_y0 = (clip.min.y * ppp).floor().max(0.0) as i64;
+    let clip_x1 = (clip.max.x * ppp).ceil().min(w as f32) as i64;
+    let clip_y1 = (clip.max.y * ppp).ceil().min(h as f32) as i64;
+    if clip_x1 <= clip_x0 || clip_y1 <= clip_y0 {
+        return;
+    }
+    struct V {
+        x: f32,
+        y: f32,
+        u: f32,
+        v: f32,
+        ca: u8,
+        c: [f32; 4],
+    }
+    let verts: Vec<V> = mesh
+        .vertices
+        .iter()
+        .map(|v| {
+            let a = v.color.to_array();
+            V { x: v.pos.x * ppp, y: v.pos.y * ppp, u: v.uv.x, v: v.uv.y, ca: a[3], c: [a[0] as f32 / 255.0, a[1] as f32 / 255.0, a[2] as f32 / 255.0, a[3] as f32 / 255.0] }
+        })
+        .collect();
+    for tri in mesh.indices.chunks_exact(3) {
+        let (ia, ib, ic) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        if ia >= verts.len() || ib >= verts.len() || ic >= verts.len() {
+            continue;
+        }
+        let (a, b, c) = (&verts[ia], &verts[ib], &verts[ic]);
+        // skip fully transparent triangles (the big transparent canvas fill and empty rects)
+        if a.ca == 0 && b.ca == 0 && c.ca == 0 {
+            continue;
+        }
+        let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if area.abs() < 1e-6 {
+            continue;
+        }
+        let min_x = a.x.min(b.x).min(c.x).floor().max(clip_x0 as f32) as i64;
+        let max_x = a.x.max(b.x).max(c.x).ceil().min(clip_x1 as f32) as i64;
+        let min_y = a.y.min(b.y).min(c.y).floor().max(clip_y0 as f32) as i64;
+        let max_y = a.y.max(b.y).max(c.y).ceil().min(clip_y1 as f32) as i64;
+        if max_x < min_x || max_y < min_y {
+            continue;
+        }
+        let inv_area = 1.0 / area;
+        for y in min_y..=max_y.min(h as i64 - 1) {
+            let py = y as f32 + 0.5;
+            for x in min_x..=max_x.min(w as i64 - 1) {
+                let px = x as f32 + 0.5;
+                // barycentric weights: w0 for a, w1 for b, w2 for c (sign follows the winding)
+                let w0 = ((b.x - px) * (c.y - py) - (c.x - px) * (b.y - py)) * inv_area;
+                let w1 = ((c.x - px) * (a.y - py) - (a.x - px) * (c.y - py)) * inv_area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                    continue;
+                }
+                let u = w0 * a.u + w1 * b.u + w2 * c.u;
+                let v = w0 * a.v + w1 * b.v + w2 * c.v;
+                let tex = atlas.sample(u, v);
+                let col = [w0 * a.c[0] + w1 * b.c[0] + w2 * c.c[0], w0 * a.c[1] + w1 * b.c[1] + w2 * c.c[1], w0 * a.c[2] + w1 * b.c[2] + w2 * c.c[2], w0 * a.c[3] + w1 * b.c[3] + w2 * c.c[3]];
+                let sr = col[0] * tex[0];
+                let sg = col[1] * tex[1];
+                let sb = col[2] * tex[2];
+                let sa = col[3] * tex[3];
+                if sa <= 0.0 && sr <= 0.0 && sg <= 0.0 && sb <= 0.0 {
+                    continue;
+                }
+                let i = (y as usize * w + x as usize) * 4;
+                let inv = 1.0 - sa;
+                buf[i] = ((sr + buf[i] as f32 / 255.0 * inv) * 255.0 + 0.5).min(255.0) as u8;
+                buf[i + 1] = ((sg + buf[i + 1] as f32 / 255.0 * inv) * 255.0 + 0.5).min(255.0) as u8;
+                buf[i + 2] = ((sb + buf[i + 2] as f32 / 255.0 * inv) * 255.0 + 0.5).min(255.0) as u8;
+                let da = buf[i + 3] as f32 / 255.0;
+                buf[i + 3] = ((sa * (1.0 - da) + da) * 255.0 + 0.5).min(255.0) as u8;
+            }
+        }
+    }
+}
+
+/// Convert a premultiplied RGBA buffer to straight (non-premultiplied) RGBA pixels.
+pub(crate) fn unpremultiply(buf: &[u8]) -> Vec<u8> {
+    let mut out = vec![0u8; buf.len()];
+    for (src, dst) in buf.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+        let a = src[3];
+        if a == 0 {
+            continue;
+        }
+        if a == 255 {
+            dst.copy_from_slice(src);
+        } else {
+            let k = 255.0 / a as f32;
+            dst[0] = ((src[0] as f32 * k) + 0.5).min(255.0) as u8;
+            dst[1] = ((src[1] as f32 * k) + 0.5).min(255.0) as u8;
+            dst[2] = ((src[2] as f32 * k) + 0.5).min(255.0) as u8;
+            dst[3] = a;
+        }
+    }
+    out
+}
+
+/// Rec. 601 luma of an RGB pixel (integer approximation).
+#[inline]
+pub(crate) fn luma(r: u8, g: u8, b: u8) -> u8 {
+    ((299 * r as u32 + 587 * g as u32 + 114 * b as u32 + 500) / 1000).min(255) as u8
+}
+
+/// Watermark in the bottom-right corner: the GeneCraft logo (rounded blue square with the
+/// double-helix mark) followed by `text` in the muted text colour. Drawn with ordinary egui
+/// shapes so it ends up in raster and vector exports alike.
+fn draw_watermark(painter: &egui::Painter, canvas: Rect, text: &str) {
+    let logo_s = 14.0_f32;
+    let gap = 5.0_f32;
+    let margin = 12.0_f32;
+    let color = theme::TEXT_MUTED().gamma_multiply(0.9);
+    let galley = if text.trim().is_empty() { None } else { Some(painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(10.0), color)) };
+    let tw = galley.as_ref().map(|g| g.size().x).unwrap_or(0.0);
+    let total = logo_s + if tw > 0.0 { gap + tw } else { 0.0 };
+    let x0 = (canvas.right() - margin - total).max(canvas.left() + 2.0);
+    let cy = canvas.bottom() - margin - logo_s * 0.5;
+    let logo = Rect::from_min_size(Pos2::new(x0, cy - logo_s * 0.5), Vec2::splat(logo_s));
+    draw_logo(painter, logo);
+    if let Some(g) = galley {
+        painter.galley(Pos2::new(x0 + logo_s + gap, cy - g.size().y * 0.5), g, color);
+    }
+}
+
+/// The GeneCraft logo mark (same geometry as `assets/genecraft.svg`, viewBox 0 0 64 64).
+pub(crate) fn draw_logo(painter: &egui::Painter, r: Rect) {
+    let s = r.width() / 64.0;
+    let p = |x: f32, y: f32| Pos2::new(r.min.x + x * s, r.min.y + y * s);
+    painter.rect_filled(r, egui::CornerRadius::from((2.0 * s).round() as u8), Color32::from_rgb(0x25, 0x63, 0xeb));
+    let stroke = egui::Stroke::new(4.0 * s, Color32::WHITE);
+    let bez = |pts: [Pos2; 4]| {
+        egui::Shape::CubicBezier(egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, stroke))
+    };
+    painter.add(bez([p(22.0, 12.0), p(22.0, 22.0), p(42.0, 22.0), p(42.0, 32.0)]));
+    painter.add(bez([p(42.0, 32.0), p(42.0, 42.0), p(22.0, 42.0), p(22.0, 52.0)]));
+    painter.add(bez([p(42.0, 12.0), p(42.0, 22.0), p(22.0, 22.0), p(22.0, 32.0)]));
+    painter.add(bez([p(22.0, 32.0), p(22.0, 42.0), p(42.0, 42.0), p(42.0, 52.0)]));
+    for (x1, x2, y) in [(25.0, 39.0, 20.0), (25.0, 39.0, 44.0), (23.0, 41.0, 32.0)] {
+        painter.line_segment([p(x1, y), p(x2, y)], stroke);
+    }
+}
+
+/// Build the off-screen pass for a map picture and return the egui output (shapes, textures
+/// and the tessellated-ready state). `ppp` is pixels per point.
+fn headless_pass(doc: &DnaDoc, w_pt: f32, h_pt: f32, ppp: f32, pw: usize, ph: usize, bg: Option<Color32>, watermark: Option<&str>) -> (egui::Context, egui::FullOutput) {
+    let ctx = egui::Context::default();
+    ctx.set_theme(egui::Theme::Light);
+    ctx.set_fonts(theme::fonts());
+
+    // A clean copy: no pan or zoom, no selection highlight, no overlay controls.
+    let mut doc_copy = doc.clone();
+    doc_copy.map_view.pan = Vec2::ZERO;
+    doc_copy.map_view.zoom = 1.0;
+    doc_copy.map_view.options_minimized = false;
+    doc_copy.selected_feature = None;
+    doc_copy.selected_primer = None;
+    let rows: Vec<EnzymeRow> = enzymes::analyze_all(&doc_copy.seq, doc_copy.is_circular());
+
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w_pt, h_pt));
+    let mut raw = egui::RawInput { screen_rect: Some(screen), max_texture_side: Some(8192), ..Default::default() };
+    raw.viewports.insert(
+        egui::ViewportId::ROOT,
+        egui::ViewportInfo {
+            native_pixels_per_point: Some(ppp),
+            inner_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(pw as f32, ph as f32))),
+            outer_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(pw as f32, ph as f32))),
+            ..Default::default()
+        },
+    );
+    let bg_col = bg.unwrap_or(Color32::TRANSPARENT);
+    let full = ctx.run(raw, |ctx| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+            map_view::show_export(ui, &mut doc_copy, &rows, bg_col);
+            if let Some(text) = watermark {
+                draw_watermark(ui.painter(), screen, text);
+            }
+        });
+    });
+    (ctx, full)
+}
+
+/// Render the map as a vector document (PDF or SVG). Returns the file bytes and the logical
+/// canvas size in points.
+pub fn render_vector(doc: &DnaDoc, opts: &MapExportOptions) -> Result<(Vec<u8>, u32, u32), String> {
+    let (w_pt, h_pt) = logical_size(doc.is_circular(), opts.ratio);
+    let bg = opts.background_color();
+    let gray = opts.image_type == ExportImageType::Grayscale;
+    let watermark = opts.watermark.then(|| opts.watermark_text.as_str());
+    let was_dark = theme::is_dark();
+    theme::set_dark(false);
+    let (_ctx, full) = headless_pass(doc, w_pt, h_pt, 1.0, w_pt.round() as usize, h_pt.round() as usize, bg, watermark);
+    theme::set_dark(was_dark);
+    let title = format!("{} – GeneCraft map", doc.display_name());
+    let bytes = match opts.format {
+        MapExportFormat::Svg => super::vector_export::svg(&full.shapes, w_pt, h_pt, gray, &title, 1.0).into_bytes(),
+        MapExportFormat::Pdf => super::vector_export::pdf(&full.shapes, w_pt, h_pt, gray, &title, 1.0),
+        _ => return Err("Not a vector format".to_string()),
+    };
+    Ok((bytes, w_pt.round() as u32, h_pt.round() as u32))
+}
+
+/// Render the map for `doc` with `opts` into an RGBA image (straight alpha).
+pub fn render_rgba(doc: &DnaDoc, opts: &MapExportOptions) -> Result<RgbaImage, String> {
+    if opts.format.is_vector() {
+        return Err("Vector formats are written with render_vector.".to_string());
+    }
+    let ppi = opts.ppi();
+    let (w_pt, h_pt) = logical_size(doc.is_circular(), opts.ratio);
+    let (pw, ph) = pixel_size(doc.is_circular(), opts.ratio, ppi);
+    check_size(pw, ph).map_err(|_| tf("The image would be too large ({} × {} px).", &[&pw.to_string(), &ph.to_string()]))?;
+    let ppp = ppi as f32 / BASE_PPI;
+    let watermark = opts.watermark.then(|| opts.watermark_text.as_str());
+    let (pw, ph, premul) = render_premultiplied(doc, w_pt, h_pt, ppp, opts.background_color(), watermark)?;
+    let mut straight = unpremultiply(&premul);
+    if opts.image_type == ExportImageType::Grayscale {
+        for px in straight.chunks_exact_mut(4) {
+            let y = luma(px[0], px[1], px[2]);
+            px[0] = y;
+            px[1] = y;
+            px[2] = y;
+        }
+    }
+    RgbaImage::from_raw(pw as u32, ph as u32, straight).ok_or_else(|| "Could not create the map image.".to_string())
+}
+
+/// Encode an RGBA image in the chosen format. JPEG and BMP get RGB (no alpha channel).
+pub fn encode(rgba: &RgbaImage, format: MapExportFormat, jpeg_quality: u8) -> Result<Vec<u8>, String> {
+    let (w, h) = rgba.dimensions();
+    let mut out: Vec<u8> = Vec::new();
+    let err = |e: image::ImageError| tf("Could not encode the image: {}", &[&e.to_string()]);
+    match format {
+        MapExportFormat::Png => {
+            image::codecs::png::PngEncoder::new(&mut out).write_image(rgba.as_raw(), w, h, ExtendedColorType::Rgba8).map_err(err)?;
+        }
+        MapExportFormat::Jpeg => {
+            let rgb = to_rgb(rgba);
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_quality.clamp(1, 100))
+                .encode(&rgb, w, h, ExtendedColorType::Rgb8)
+                .map_err(err)?;
+        }
+        MapExportFormat::Tiff => {
+            let mut cur = std::io::Cursor::new(&mut out);
+            image::codecs::tiff::TiffEncoder::new(&mut cur).encode(rgba.as_raw(), w, h, ExtendedColorType::Rgba8).map_err(err)?;
+        }
+        MapExportFormat::Bmp => {
+            let rgb = to_rgb(rgba);
+            image::codecs::bmp::BmpEncoder::new(&mut out).encode(&rgb, w, h, ExtendedColorType::Rgb8).map_err(err)?;
+        }
+        MapExportFormat::Pdf | MapExportFormat::Svg => return Err(tf("Not a raster format: {}", &[format!("{:?}", format).as_str()])),
+    }
+    Ok(out)
+}
+
+fn to_rgb(rgba: &RgbaImage) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity((rgba.width() * rgba.height() * 3) as usize);
+    for px in rgba.as_raw().chunks_exact(4) {
+        rgb.extend_from_slice(&px[..3]);
+    }
+    rgb
+}
+
+/// Render the map for `doc` with `opts` and write it to `path`. Returns the size written:
+/// pixels for raster formats, canvas points for vector formats.
+pub fn export_to_file(doc: &DnaDoc, opts: &MapExportOptions, path: &Path) -> Result<(u32, u32), String> {
+    let (bytes, size) = if opts.format.is_vector() {
+        let (bytes, w, h) = render_vector(doc, opts)?;
+        (bytes, (w, h))
+    } else {
+        let img = render_rgba(doc, opts)?;
+        (encode(&img, opts.format, opts.jpeg_quality)?, img.dimensions())
+    };
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    std::fs::write(path, &bytes).map_err(|e| tf("Could not write {}: {}", &[&path.display().to_string(), &e.to_string()]))?;
+    Ok(size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The light/dark palette is one process-wide switch; tests that render must not overlap.
+    static DARK_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    fn dark_guard() -> std::sync::MutexGuard<'static, ()> {
+        DARK_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn doc(circular: bool) -> DnaDoc {
+        // a small plasmid-like sequence with two features
+        let mut seq = Vec::new();
+        let unit = b"ATGGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGC";
+        for _ in 0..8 {
+            seq.extend_from_slice(unit);
+        }
+        let mut d = DnaDoc::new(1, "pTest.dna", seq);
+        d.topology = if circular { genecraft::model::Topology::Circular } else { genecraft::model::Topology::Linear };
+        d.add_feature(genecraft::model::Feature::new(0, "testA", "CDS", 0, 80, 1, "#2b8f54"));
+        d.add_feature(genecraft::model::Feature::new(0, "testB", "promoter", 120, 200, 1, "#2d74d4"));
+        d
+    }
+
+    fn at(img: &RgbaImage, x: u32, y: u32) -> [u8; 4] {
+        img.get_pixel(x, y).0
+    }
+
+
+    #[test]
+    fn sizes_follow_ratio_and_ppi() {
+        let _dark = dark_guard();
+        assert_eq!(logical_size(true, ExportRatio::Auto), (800.0, 800.0));
+        assert_eq!(logical_size(false, ExportRatio::Auto), (1000.0, 560.0));
+        assert_eq!(logical_size(true, ExportRatio::FourThree), (800.0 * 4.0 / 3.0, 800.0));
+        assert_eq!(pixel_size(true, ExportRatio::Auto, 96), (800, 800));
+        assert_eq!(pixel_size(true, ExportRatio::Auto, 150), (1250, 1250));
+        assert_eq!(pixel_size(true, ExportRatio::Auto, 300), (2500, 2500));
+        assert_eq!(pixel_size(false, ExportRatio::Auto, 96), (1000, 560));
+        assert_eq!(pixel_size(true, ExportRatio::SixteenNine, 96), (1422, 800));
+        assert_eq!(pixel_size(true, ExportRatio::ThreeTwo, 96), (1200, 800));
+        // ppi presets and the custom value with clamping
+        assert_eq!(ResolutionPreset::Screen.ppi(), Some(96));
+        assert_eq!(ResolutionPreset::Medium.ppi(), Some(150));
+        assert_eq!(ResolutionPreset::High.ppi(), Some(300));
+        assert_eq!(ResolutionPreset::Other.ppi(), None);
+        let mut o = MapExportOptions::default();
+        assert_eq!(o.ppi(), 300);
+        o.resolution = ResolutionPreset::Other;
+        o.custom_ppi = 10;
+        assert_eq!(o.ppi(), MIN_PPI);
+        o.custom_ppi = 5000;
+        assert_eq!(o.ppi(), MAX_PPI);
+        o.custom_ppi = 200;
+        assert_eq!(o.ppi(), 200);
+        // size limits
+        assert!(check_size(2500, 2500).is_ok());
+        assert!(check_size(8000, 8000).is_err());
+        assert!(check_size(7000, 6000).is_err()); // 42 MP > 40 MP
+        assert!(check_size(9000, 10).is_err());
+        // formats
+        assert_eq!(MapExportFormat::from_extension(Path::new("a/b/map.JPEG")), Some(MapExportFormat::Jpeg));
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.tiff")), Some(MapExportFormat::Tiff));
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.bmp")), Some(MapExportFormat::Bmp));
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.png")), Some(MapExportFormat::Png));
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.dna")), None);
+        assert!(MapExportFormat::Png.supports_alpha() && MapExportFormat::Tiff.supports_alpha());
+        assert!(!MapExportFormat::Jpeg.supports_alpha() && !MapExportFormat::Bmp.supports_alpha());
+        // background resolution per format
+        let mut o = MapExportOptions::default();
+        o.background = ExportBackground::Transparent;
+        o.format = MapExportFormat::Png;
+        assert_eq!(o.background_color(), None);
+        o.format = MapExportFormat::Jpeg;
+        assert_eq!(o.background_color(), Some(Color32::WHITE));
+        o.background = ExportBackground::Custom;
+        o.custom_color = Color32::from_rgb(0x11, 0x22, 0x33);
+        assert_eq!(o.background_color(), Some(Color32::from_rgb(0x11, 0x22, 0x33)));
+        assert_eq!(o.file_name("pUC19"), "pUC19_map.jpg");
+        assert_eq!(MapExportOptions::default().file_name("GFP"), "GFP_map.png");
+        // luma
+        assert_eq!(luma(255, 255, 255), 255);
+        assert_eq!(luma(0, 0, 0), 0);
+        assert_eq!(luma(255, 0, 0), 76);
+        assert_eq!(unpremultiply(&[64, 0, 0, 128, 10, 20, 30, 0]), vec![128, 0, 0, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn white_png_render_draws_the_map_at_screen_resolution() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        o.format = MapExportFormat::Png;
+        o.resolution = ResolutionPreset::Screen;
+        let img = render_rgba(&d, &o).unwrap();
+        assert_eq!(img.dimensions(), (800, 800));
+        // the corners are the opaque white background
+        assert_eq!(at(&img, 0, 0), [255, 255, 255, 255]);
+        assert_eq!(at(&img, 799, 799), [255, 255, 255, 255]);
+        // something was drawn: count pixels that are not white
+        let drawn = img.pixels().filter(|p| p.0 != [255, 255, 255, 255]).count();
+        assert!(drawn > 5000, "map drawn pixels: {}", drawn);
+        // the picture is rendered on the light palette even if the app is in dark mode
+        theme::set_dark(true);
+        let img2 = render_rgba(&d, &o).unwrap();
+        theme::set_dark(false);
+        assert_eq!(at(&img2, 0, 0), [255, 255, 255, 255]);
+        assert_eq!(img2.as_raw(), img.as_raw(), "theme does not change the exported picture");
+        // and the global flag is restored afterwards
+        theme::set_dark(true);
+        let _ = render_rgba(&d, &o).unwrap();
+        assert!(theme::is_dark());
+        theme::set_dark(false);
+    }
+
+    #[test]
+    fn transparent_grayscale_high_resolution_and_custom_background() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        // transparent background: corners have zero alpha, the drawing stays
+        let mut o = MapExportOptions::default();
+        o.resolution = ResolutionPreset::Screen;
+        o.background = ExportBackground::Transparent;
+        let img = render_rgba(&d, &o).unwrap();
+        assert_eq!(at(&img, 0, 0)[3], 0, "corner must be transparent");
+        let opaque = img.pixels().filter(|p| p.0[3] == 255).count();
+        let semi = img.pixels().filter(|p| p.0[3] > 0 && p.0[3] < 255).count();
+        assert!(opaque > 5000, "opaque pixels: {}", opaque);
+        assert!(semi > 50, "antialiased edge pixels: {}", semi);
+
+        // grayscale: every pixel has r == g == b, alpha preserved
+        o.background = ExportBackground::White;
+        o.image_type = ExportImageType::Grayscale;
+        let g = render_rgba(&d, &o).unwrap();
+        assert!(g.pixels().all(|p| p.0[0] == p.0[1] && p.0[1] == p.0[2] && p.0[3] == 255));
+        assert!(g.pixels().any(|p| p.0[0] < 120));
+
+        // custom background colour
+        o.image_type = ExportImageType::Color;
+        o.background = ExportBackground::Custom;
+        o.custom_color = Color32::from_rgb(0xf0, 0xe8, 0xd8);
+        let c = render_rgba(&d, &o).unwrap();
+        assert_eq!(at(&c, 2, 2), [0xf0, 0xe8, 0xd8, 255]);
+
+        // high resolution: 300 ppi → 2500 × 2500 pixels, really re-rendered (not blank)
+        o.background = ExportBackground::White;
+        o.resolution = ResolutionPreset::High;
+        let h = render_rgba(&d, &o).unwrap();
+        assert_eq!(h.dimensions(), (2500, 2500));
+        assert_eq!(at(&h, 0, 0), [255, 255, 255, 255]);
+        let drawn = h.pixels().filter(|p| p.0 != [255, 255, 255, 255]).count();
+        assert!(drawn > 40000, "high-res drawn pixels: {}", drawn);
+
+        // 16:9 ratio at Screen: wide canvas, the map is centred on it
+        o.resolution = ResolutionPreset::Screen;
+        o.ratio = ExportRatio::SixteenNine;
+        let w = render_rgba(&d, &o).unwrap();
+        assert_eq!(w.dimensions(), (1422, 800));
+        assert_eq!(at(&w, 0, 0), [255, 255, 255, 255]);
+        let left = w.pixels().filter(|p| p.0 != [255, 255, 255, 255]).count();
+        assert!(left > 5000);
+    }
+
+    #[test]
+    fn linear_map_fits_the_wide_auto_canvas() {
+        let _dark = dark_guard();
+        let d = doc(false);
+        let mut o = MapExportOptions::default();
+        o.resolution = ResolutionPreset::Screen;
+        let img = render_rgba(&d, &o).unwrap();
+        assert_eq!(img.dimensions(), (1000, 560));
+        assert_eq!(at(&img, 0, 0), [255, 255, 255, 255]);
+        let drawn = img.pixels().filter(|p| p.0 != [255, 255, 255, 255]).count();
+        assert!(drawn > 3000, "linear map drawn pixels: {}", drawn);
+    }
+
+    #[test]
+    fn every_format_encodes_and_decodes_back() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        o.resolution = ResolutionPreset::Screen;
+        let img = render_rgba(&d, &o).unwrap();
+        // PNG
+        let png = encode(&img, MapExportFormat::Png, 90).unwrap();
+        assert_eq!(&png[..4], b"\x89PNG");
+        let back = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(back.dimensions(), (800, 800));
+        assert_eq!(back.get_pixel(0, 0).0, [255, 255, 255, 255]);
+        // JPEG: starts with the SOI marker; samples come back close to the original
+        let jpg = encode(&img, MapExportFormat::Jpeg, 90).unwrap();
+        assert_eq!(&jpg[..2], &[0xff, 0xd8]);
+        let back = image::load_from_memory(&jpg).unwrap().to_rgb8();
+        assert_eq!(back.dimensions(), (800, 800));
+        let c = back.get_pixel(0, 0).0;
+        assert!(c.iter().all(|&v| v > 245), "jpeg corner {:?}", c);
+        // a lower quality gives a smaller file
+        let small = encode(&img, MapExportFormat::Jpeg, 40).unwrap();
+        assert!(small.len() < jpg.len(), "q40 {} vs q90 {}", small.len(), jpg.len());
+        // TIFF: keeps the alpha channel
+        o.background = ExportBackground::Transparent;
+        let timg = render_rgba(&d, &o).unwrap();
+        let tif = encode(&timg, MapExportFormat::Tiff, 90).unwrap();
+        assert_eq!(&tif[..4], &[0x49, 0x49, 0x2a, 0x00], "little-endian TIFF header");
+        let back = image::load_from_memory(&tif).unwrap().to_rgba8();
+        assert_eq!(back.dimensions(), (800, 800));
+        assert_eq!(back.get_pixel(0, 0).0[3], 0);
+        // BMP: 2-byte "BM" header
+        let bmp = encode(&img, MapExportFormat::Bmp, 90).unwrap();
+        assert_eq!(&bmp[..2], b"BM");
+        let back = image::load_from_memory(&bmp).unwrap().to_rgb8();
+        assert_eq!(back.dimensions(), (800, 800));
+        assert_eq!(back.get_pixel(0, 0).0, [255, 255, 255]);
+    }
+
+    #[test]
+    fn export_to_file_writes_the_chosen_format() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        o.resolution = ResolutionPreset::Screen;
+        o.format = MapExportFormat::Jpeg;
+        let dir = std::env::temp_dir().join(format!("gc_mapexport_test_{}", std::process::id()));
+        let path = dir.join("nested").join(o.file_name("pTest"));
+        let dims = export_to_file(&d, &o, &path).unwrap();
+        assert_eq!(dims, (800, 800));
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+        let _ = std::fs::remove_dir_all(&dir);
+        // an impossible size is refused before rendering
+        o.resolution = ResolutionPreset::Other;
+        o.custom_ppi = 600;
+        o.ratio = ExportRatio::SixteenNine;
+        let err = export_to_file(&d, &o, &path).unwrap_err();
+        assert!(err.contains("too large"), "{}", err);
+    }
+
+    #[test]
+    fn vector_svg_and_pdf_are_real_vectors_with_glyph_outlines() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        o.watermark = false;
+        o.format = MapExportFormat::Svg;
+        let (svg, w, h) = render_vector(&d, &o).unwrap();
+        assert_eq!((w, h), (800, 800));
+        let s = String::from_utf8(svg).unwrap();
+        assert!(s.starts_with("<?xml") && s.contains("<svg "), "{}", &s[..200]);
+        assert!(s.contains(r#"width="600pt" height="600pt" viewBox="0 0 800 800""#), "{}", &s[..400]);
+        assert!(s.contains("</svg>"));
+        assert!(!s.contains("<image"), "pure vector output has no raster images");
+        let paths = s.matches("<path ").count();
+        assert!(paths > 20, "expected drawn geometry and glyph outlines, got {} paths", paths);
+        // glyph outlines are Bézier curves, and the map supplies fills and strokes
+        assert!(s.contains("C") && s.contains("Q"), "curved glyph outlines");
+        assert!(s.contains("stroke-width=") && s.contains("fill=\"#"), "strokes and fills");
+        assert!(s.contains(r##"fill="#ffffff""##), "white background rect");
+        // transparent background: no full-canvas white rect
+        o.background = ExportBackground::Transparent;
+        let s2 = String::from_utf8(render_vector(&d, &o).unwrap().0).unwrap();
+        assert!(!s2.contains(r##"fill="#ffffff""##), "transparent SVG has no background rect");
+        // grayscale: every colour attribute is grey
+        o.background = ExportBackground::White;
+        o.image_type = ExportImageType::Grayscale;
+        let s3 = String::from_utf8(render_vector(&d, &o).unwrap().0).unwrap();
+        for tok in s3.match_indices("fill=\"#").filter_map(|(i, _)| s3.get(i + 7..i + 13)) {
+            let (r, g, b) = (&tok[0..2], &tok[2..4], &tok[4..6]);
+            assert!(r == g && g == b, "grey fill expected, got #{}", tok);
+        }
+        // 16:9 canvas
+        o.image_type = ExportImageType::Color;
+        o.ratio = ExportRatio::SixteenNine;
+        let (_, w, h) = render_vector(&d, &o).unwrap();
+        assert_eq!((w, h), (1422, 800));
+
+        // PDF
+        o.ratio = ExportRatio::Auto;
+        o.format = MapExportFormat::Pdf;
+        let (pdf, w, h) = render_vector(&d, &o).unwrap();
+        assert_eq!((w, h), (800, 800));
+        assert!(pdf.starts_with(b"%PDF-1.4\n"));
+        assert!(pdf.ends_with(b"%%EOF\n"));
+        let txt = String::from_utf8_lossy(&pdf);
+        assert!(txt.contains("/MediaBox [0 0 600 600]"), "page is the printed size");
+        assert!(txt.contains("/Type /Page") && txt.contains("/Contents 4 0 R"));
+        assert!(txt.contains("0.75 0 0 -0.75 0 600 cm"));
+        assert!(txt.contains(" c\n") && txt.contains(" l\n") && txt.contains(" m\n"), "path operators incl. curves");
+        assert!(txt.matches("f\n").count() > 15, "filled paths and glyphs");
+        assert!(txt.matches("S\n").count() > 5, "stroked paths");
+        // the xref offsets really point at the objects
+        let start = txt.rfind("startxref\n").unwrap() + "startxref\n".len();
+        let xref_at: usize = txt[start..].lines().next().unwrap().trim().parse().unwrap();
+        assert!(pdf[xref_at..].starts_with(b"xref"));
+        let table = String::from_utf8_lossy(&pdf[xref_at..]).lines().skip(3).take(5).map(|l| l.trim().to_string()).collect::<Vec<_>>();
+        for (i, line) in table.iter().enumerate() {
+            let off: usize = line.split(' ').next().unwrap().parse().unwrap();
+            assert!(pdf[off..].starts_with(format!("{} 0 obj", i + 1).as_bytes()), "object {} at {}", i + 1, off);
+        }
+    }
+
+    #[test]
+    fn watermark_is_optional_editable_and_uses_the_logo() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        assert!(o.watermark && o.watermark_text == "Generated by GeneCraft", "default watermark on");
+        o.resolution = ResolutionPreset::Screen;
+        // watermark on (default): something is drawn in the bottom-right corner
+        let on = render_rgba(&d, &o).unwrap();
+        let px = |img: &RgbaImage, x: u32, y: u32| img.get_pixel(x, y).0;
+        let region_diff = |a: &RgbaImage, b: &RgbaImage| -> usize {
+            let mut n = 0;
+            for y in 770..800u32 {
+                for x in 600..800u32 {
+                    if px(a, x, y) != px(b, x, y) {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        o.watermark = false;
+        let off = render_rgba(&d, &o).unwrap();
+        let n = region_diff(&on, &off);
+        assert!(n > 200, "watermark draws in the bottom-right corner: {} px", n);
+        // the logo is the blue rounded square: bluish pixels appear in the corner
+        let bluish = (770..800u32).any(|y| (600..800u32).any(|x| { let p = px(&on, x, y); p[2] > 180 && p[2] as i32 > p[0] as i32 + 80 }));
+        assert!(bluish, "the blue GeneCraft logo is part of the watermark");
+        // editable text changes the picture
+        o.watermark = true;
+        o.watermark_text = "Plasmid pUC19 — lab notebook 42".to_string();
+        let custom = render_rgba(&d, &o).unwrap();
+        assert!(region_diff(&on, &custom) > 100, "different text paints differently");
+        // logo alone (empty text) still draws
+        o.watermark_text = String::new();
+        let logo_only = render_rgba(&d, &o).unwrap();
+        let n_logo = region_diff(&logo_only, &off);
+        assert!(n_logo > 80 && n_logo < n, "logo alone smaller than logo + text: {} vs {}", n_logo, n);
+        // transparency is kept around the watermark
+        o.background = ExportBackground::Transparent;
+        let tr = render_rgba(&d, &o).unwrap();
+        assert!((770..800u32).any(|y| (600..800u32).any(|x| px(&tr, x, y)[3] > 128)), "opaque watermark pixels");
+        assert_eq!(px(&tr, 799, 799)[3], 0, "margin stays transparent");
+        // vector output carries the watermark too: with text (glyph paths) vs without
+        o.background = ExportBackground::White;
+        o.watermark = false;
+        o.format = MapExportFormat::Svg;
+        let bare = String::from_utf8(render_vector(&d, &o).unwrap().0).unwrap();
+        o.watermark = true;
+        o.watermark_text = "Generated by GeneCraft".to_string();
+        let marked = String::from_utf8(render_vector(&d, &o).unwrap().0).unwrap();
+        assert!(marked.matches("<path ").count() > bare.matches("<path ").count() + 6, "logo + text glyph outlines added");
+        assert!(!marked.contains("<image"), "vector watermark is vector too");
+    }
+
+    #[test]
+    fn vector_formats_have_no_pixel_size_limit() {
+        let _dark = dark_guard();
+        let d = doc(true);
+        let mut o = MapExportOptions::default();
+        o.resolution = ResolutionPreset::Other;
+        o.custom_ppi = 600;
+        o.ratio = ExportRatio::SixteenNine;
+        assert!(render_rgba(&d, &o).is_err(), "raster is refused at 8889 × 5000 px");
+        o.format = MapExportFormat::Pdf;
+        let (pdf, w, h) = render_vector(&d, &o).unwrap();
+        assert_eq!((w, h), (1422, 800));
+        assert!(pdf.starts_with(b"%PDF-1.4"));
+        // extension decides the format
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.svg")), Some(MapExportFormat::Svg));
+        assert_eq!(MapExportFormat::from_extension(Path::new("map.PDF")), Some(MapExportFormat::Pdf));
+        assert!(MapExportFormat::Pdf.is_vector() && MapExportFormat::Svg.is_vector() && !MapExportFormat::Png.is_vector());
+        assert!(MapExportFormat::Pdf.supports_alpha() && MapExportFormat::Svg.supports_alpha());
+        assert_eq!(MapExportFormat::Pdf.extension(), "pdf");
+    }
+
+}
