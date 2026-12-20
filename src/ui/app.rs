@@ -2157,9 +2157,14 @@ impl App {
             Dialog::Unsaved(st) => dialogs::unsaved_dialog(ctx, st, &mut dacts),
         };
         let was_unsaved = matches!(dlg, Dialog::Unsaved(_));
-        if keep {
+        // An answered "Save changes?" question is carried out by the queued UnsavedSave /
+        // UnsavedDiscard action, which reads the document and the pending close from the dialog
+        // state. The dialog closes as soon as a button is clicked, so keep that state around
+        // until the action has been applied.
+        let answered_unsaved = was_unsaved && dacts.iter().any(|a| matches!(a, Action::UnsavedSave | Action::UnsavedDiscard));
+        if keep || answered_unsaved {
             self.dialog = dlg;
-        } else if was_unsaved && !dacts.iter().any(|a| matches!(a, Action::UnsavedSave | Action::UnsavedDiscard)) {
+        } else if was_unsaved {
             // the question was cancelled: forget which documents were already marked "Don't Save"
             self.unsaved_discarded.clear();
         }
@@ -2481,4 +2486,149 @@ fn welcome_screen(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         });
     });
     let _ = rect;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::dialogs::Dialog;
+
+    /// Find the on-screen rectangle of a piece of text emitted during a pass.
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    /// One frame of `App::update` reduced to the dialog step: draw the dialog and apply the
+    /// actions it queued, in the same order the real frame loop uses.
+    fn dialog_frame(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            let mut actions: Vec<Action> = Vec::new();
+            app.dialogs(ctx, &mut actions);
+            for a in actions {
+                app.apply(a, ctx);
+            }
+        })
+    }
+
+    fn pointer(pos: Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    fn asked_to_close(out: &egui::FullOutput) -> bool {
+        out.viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.commands.contains(&egui::ViewportCommand::Close))
+            .unwrap_or(false)
+    }
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    fn sample_doc() -> DnaDoc {
+        let path = format!("{}/assets/samples/3. Sequence library/Reporter genes/RepA.dna", env!("CARGO_MANIFEST_DIR"));
+        crate::samples::load_file(std::path::Path::new(&path), 1).expect("load sample")
+    }
+
+    #[test]
+    fn dont_save_button_discards_changes_and_lets_the_window_close() {
+        let ctx = test_ctx();
+        let mut app = App::headless(vec![sample_doc()]);
+        app.docs[0].modified = true;
+        app.apply(Action::Exit, &ctx);
+        assert!(matches!(app.dialog, Dialog::Unsaved(_)), "quitting a modified document asks first");
+
+        // lay the question out and click "Don't Save" like a person would
+        let _ = dialog_frame(&ctx, &mut app, Vec::new());
+        let out = dialog_frame(&ctx, &mut app, Vec::new());
+        let pos = text_rect(&out.shapes, "Don't Save").expect("the question shows a Don't Save button").center();
+        let _ = dialog_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let out = dialog_frame(&ctx, &mut app, vec![pointer(pos, false)]);
+
+        assert!(matches!(app.dialog, Dialog::None), "the answered question is gone");
+        assert!(!app.docs[0].modified, "the changes were discarded");
+        assert!(asked_to_close(&out), "the exit goes on and asks the window to close");
+    }
+
+    #[test]
+    fn dont_save_answers_each_unsaved_document_then_closes() {
+        let ctx = test_ctx();
+        let mut doc_a = sample_doc();
+        doc_a.doc_id = 101;
+        let mut doc_b = sample_doc();
+        doc_b.doc_id = 102;
+        let mut app = App::headless(vec![doc_a, doc_b]);
+        app.docs[0].modified = true;
+        app.docs[1].modified = true;
+        app.apply(Action::Exit, &ctx);
+        assert!(matches!(&app.dialog, Dialog::Unsaved(st) if st.doc_id == 101));
+
+        let _ = dialog_frame(&ctx, &mut app, Vec::new());
+        let out = dialog_frame(&ctx, &mut app, Vec::new());
+        let pos = text_rect(&out.shapes, "Don't Save").expect("Don't Save button").center();
+        let _ = dialog_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let out = dialog_frame(&ctx, &mut app, vec![pointer(pos, false)]);
+        assert!(matches!(&app.dialog, Dialog::Unsaved(st) if st.doc_id == 102), "the second document is asked about next");
+        assert!(!asked_to_close(&out), "the window stays open until every question is answered");
+
+        let _ = dialog_frame(&ctx, &mut app, Vec::new());
+        let out = dialog_frame(&ctx, &mut app, Vec::new());
+        let pos = text_rect(&out.shapes, "Don't Save").expect("Don't Save button").center();
+        let _ = dialog_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let out = dialog_frame(&ctx, &mut app, vec![pointer(pos, false)]);
+        assert!(matches!(app.dialog, Dialog::None));
+        assert!(app.docs.iter().all(|d| !d.modified));
+        assert!(asked_to_close(&out), "after the last answer the window closes");
+    }
+
+    #[test]
+    fn save_button_in_the_question_saves_then_closes() {
+        let ctx = test_ctx();
+        let mut app = App::headless(vec![sample_doc()]);
+        let tmp = std::env::temp_dir().join(format!("genecraft_ui_unsaved_save_{}.dna", std::process::id()));
+        let _ = std::fs::remove_file(&tmp);
+        app.docs[0].path = Some(tmp.clone());
+        app.docs[0].modified = true;
+        app.apply(Action::Exit, &ctx);
+        assert!(matches!(app.dialog, Dialog::Unsaved(_)));
+
+        let _ = dialog_frame(&ctx, &mut app, Vec::new());
+        let out = dialog_frame(&ctx, &mut app, Vec::new());
+        let pos = text_rect(&out.shapes, "Save").expect("the question shows a Save button").center();
+        let _ = dialog_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let out = dialog_frame(&ctx, &mut app, vec![pointer(pos, false)]);
+
+        assert!(matches!(app.dialog, Dialog::None));
+        assert!(!app.docs[0].modified, "the document was saved");
+        assert!(tmp.exists(), "the file was written");
+        assert!(asked_to_close(&out), "after saving the window closes");
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

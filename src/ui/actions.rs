@@ -597,6 +597,7 @@ impl App {
                         // the dialog was cancelled: forget what was waiting for a successful save
                         if self.pending_after_save.is_some() {
                             self.pending_after_save = None;
+                            self.unsaved_discarded.clear();
                         }
                     }
                 }
