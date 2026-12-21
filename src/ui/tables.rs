@@ -1,6 +1,6 @@
 //! Tabular views: Enzymes, Features, Primers, History, Gel.
 
-use genecraft::i18n::t as tr;
+use genecraft::i18n::{t as tr, tf};
 use super::theme;
 use super::Action;
 use eframe::egui::{self, Align, Align2, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2};
@@ -554,6 +554,9 @@ pub fn features_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, s
                             // minimal CDS checks: internal stop codon, join() reading frame
                             for w in genecraft::mutations::cds_warnings(f, &doc.seq, len) {
                                 ui.add(egui::Label::new(RichText::new(w).size(11.5).color(theme::AMBER())).wrap());
+                            }
+                            if let Some(v) = f.transl_table() {
+                                ui.add(egui::Label::new(RichText::new(tf("transl_table={} is recorded but not applied — translations use the standard genetic code (table 1)", &[v])).size(11.5).color(theme::TEXT_MUTED())).wrap());
                             }
                             if !note.is_empty() {
                                 ui.add(egui::Label::new(RichText::new(note).size(12.0).color(theme::TEXT())).wrap());

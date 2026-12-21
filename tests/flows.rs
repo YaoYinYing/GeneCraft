@@ -2662,3 +2662,22 @@ fn cds_checks_flag_an_internal_stop_and_the_join_frame() {
     assert!(mutations::cds_warnings(&jf, &seq_ok, seq_ok.len()).iter().all(|m| !m.contains("join()")));
 }
 
+#[test]
+fn transl_table_is_recorded_but_not_applied() {
+    use genecraft::io_seq;
+    use genecraft::mutations;
+    let gb = "LOCUS       Test                    12 bp    DNA     linear   UNK 01-JAN-2026\nDEFINITION  transl_table label fixture.\nFEATURES             Location/Qualifiers\n     CDS             1..12\n                     /transl_table=11\n                     /translation=\"M\"\nORIGIN\n        1 atg tga gct gct taa\n//\n";
+    let doc = io_seq::read_any(gb.as_bytes(), "tt.gb").expect("GenBank import");
+    let f = doc.features.iter().find(|f| f.is_cds()).expect("imported CDS");
+    // the qualifier is recorded and round-trips through GenBank export...
+    assert_eq!(f.transl_table(), Some("11"));
+    assert!(io_seq::write_genbank(&doc).contains("/transl_table=11"));
+    // ...but translation stays on the standard genetic code (table 1): TGA is a stop codon,
+    // not Trp as it would be in table 11, so the translation stops after the second codon
+    let dna = mutations::feature_dna(f, &doc.seq, doc.len());
+    assert_eq!(mutations::translate_feature(f, &dna), "M*");
+    assert_eq!(f.compute_translation(&doc.seq, doc.len()), "M*");
+    // a feature without the qualifier has nothing to label
+    let plain = genecraft::model::Feature::new(0, "plain", "CDS", 0, 12, 1, "#2b8f54");
+    assert_eq!(plain.transl_table(), None);
+}

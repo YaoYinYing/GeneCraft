@@ -152,6 +152,13 @@ impl Feature {
         self.ftype == "CDS"
     }
 
+    /// The `transl_table` qualifier value, when the feature carries one. The value is recorded
+    /// with the feature and written back on export, but GeneCraft always translates with the
+    /// standard genetic code (table 1); the UI therefore labels it as recorded, not applied.
+    pub fn transl_table(&self) -> Option<&str> {
+        self.qualifier("transl_table").map(str::trim).filter(|v| !v.is_empty())
+    }
+
     /// Human readable direction label.
     pub fn direction_label(&self) -> &'static str {
         match self.directionality {

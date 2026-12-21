@@ -221,6 +221,13 @@ pub fn revtrans_dialog(ctx: &egui::Context, st: &mut RevTransState, actions: &mu
                 egui::Checkbox::new(&mut st.doc_table, egui::RichText::new(cb_label).size(11.5)),
             );
         });
+        if st.doc_table && st.doc_usage.is_some() {
+            ui.label(
+                egui::RichText::new(t("Document codon usage: whole sequence, frame 1 — includes non-coding bases"))
+                    .size(10.5)
+                    .color(theme::TEXT_FAINT()),
+            );
+        }
         ui.add_space(8.0);
         // status
         match &st.result {

@@ -357,6 +357,10 @@ pub fn codon_dialog(ctx: &egui::Context, st: &mut CodonState, doc: &DnaDoc, _act
                 );
             });
         });
+        if st.source == 0 {
+            // the numbers below are counted from every base of the whole sequence, not from a CDS
+            ui.label(RichText::new(tr("Whole sequence, frame 1 — includes non-coding bases")).size(11.0).color(theme::TEXT_MUTED()));
+        }
         ui.add_space(8.0);
         egui::Frame::NONE
             .fill(theme::BG_SOFT())
@@ -678,4 +682,64 @@ pub fn fold_dialog(ctx: &egui::Context, st: &mut FoldState, doc: &DnaDoc, action
         actions.push(Action::OpenMolView(Box::new(mol)));
     }
     !(xclosed || close)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Collect the text of every text shape emitted during a pass.
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn codon_dialog_says_when_it_counts_the_whole_sequence_in_frame_1() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        doc.features.push(Feature::new(99, "test CDS", "CDS", 0, 30, 1, "#2b8f54"));
+        let mut st = CodonState::new(&doc);
+        assert_eq!(st.source, 0);
+        let mut actions: Vec<Action> = Vec::new();
+        // egui needs one pass to lay the modal out before its text shapes appear
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            codon_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            codon_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let all = texts(&out.shapes);
+        let wording = "Whole sequence, frame 1 — includes non-coding bases";
+        assert!(all.iter().any(|t| t == wording), "frame-1 wording is shown: {:?}", all.iter().filter(|t| t.contains("frame") || t.contains("Whole")).collect::<Vec<_>>());
+        // the TSV export is unchanged: header + 64 codons, no extra note line
+        assert_eq!(usage_tsv(&st.usage).lines().count(), 65, "header + 64 codons");
+        // switching to a CDS feature replaces the note: the numbers then describe that feature only
+        st.source = 1;
+        st.refresh(&doc);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            codon_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            codon_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let all = texts(&out.shapes);
+        assert!(all.iter().all(|t| t != wording), "the whole-sequence note is gone for a CDS source");
+    }
 }
