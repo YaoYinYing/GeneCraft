@@ -147,31 +147,49 @@ pub enum NaChange {
 }
 
 impl NaChange {
-    /// HGVS-like coding label, e.g. `c.123A>G`, `c.45_47del`, `c.60_61insT`, `c.45_47delinsAA`.
+    /// HGVS-like coding label, e.g. `c.123A>G`, `c.45_47del`, `c.60_61insT`, `c.45_47delinsAA`,
+    /// numbered with c.1 at the first base of the feature DNA.
     pub fn label(&self) -> String {
+        self.label_with_offset(0)
+    }
+
+    /// The same label with the numbering of a coding DNA reference sequence: `offset` is the
+    /// number of leading feature bases before c.1 (the `codon_start` offset, 0 for a feature
+    /// without `codon_start`). Bases before c.1 are numbered c.-1, c.-2, ... so that c.1 is the
+    /// first base of the first complete codon, the same reading frame the protein labels use.
+    pub fn label_with_offset(&self, offset: usize) -> String {
+        // c. coordinate of the 0-based feature-DNA base `pos` (pos may be -1: the base just 5' of the feature)
+        let c = |pos: i64| -> String {
+            let n = pos + 1 - offset as i64;
+            if n >= 1 {
+                n.to_string()
+            } else {
+                (n - 1).to_string()
+            }
+        };
         match self {
-            NaChange::Sub { pos, from, to } => format!("c.{}{}>{}", pos + 1, *from as char, *to as char),
+            NaChange::Sub { pos, from, to } => format!("c.{}{}>{}", c(*pos as i64), *from as char, *to as char),
             NaChange::Del { pos, len } => {
                 if *len <= 1 {
-                    format!("c.{}del", pos + 1)
+                    format!("c.{}del", c(*pos as i64))
                 } else {
-                    format!("c.{}_{}del", pos + 1, pos + len)
+                    format!("c.{}_{}del", c(*pos as i64), c((pos + len - 1) as i64))
                 }
             }
             NaChange::Ins { pos, seq } => {
                 let s = String::from_utf8_lossy(seq);
-                if *pos == 0 {
+                if *pos == 0 && offset == 0 {
                     format!("c.1ins{}", s)
                 } else {
-                    format!("c.{}_{}ins{}", pos, pos + 1, s)
+                    format!("c.{}_{}ins{}", c(*pos as i64 - 1), c(*pos as i64), s)
                 }
             }
             NaChange::Delins { pos, del, ins } => {
                 let s = String::from_utf8_lossy(ins);
                 if del.len() <= 1 {
-                    format!("c.{}delins{}", pos + 1, s)
+                    format!("c.{}delins{}", c(*pos as i64), s)
                 } else {
-                    format!("c.{}_{}delins{}", pos + 1, pos + del.len(), s)
+                    format!("c.{}_{}delins{}", c(*pos as i64), c((pos + del.len() - 1) as i64), s)
                 }
             }
         }
@@ -459,6 +477,10 @@ pub struct FeatureMutations {
     pub aa: Vec<AaChange>,
     /// The coding DNA changed but the protein did not (silent mutation).
     pub silent: bool,
+    /// Leading feature bases before c.1 (the `codon_start` offset; 0 without a `codon_start`
+    /// qualifier). `na_labels` numbers the DNA changes from c.1 so they agree with the protein
+    /// labels of the same reading frame.
+    pub na_offset: usize,
 }
 
 impl FeatureMutations {
@@ -466,7 +488,7 @@ impl FeatureMutations {
         self.na.is_empty() && self.aa.is_empty()
     }
     pub fn na_labels(&self) -> Vec<String> {
-        self.na.iter().map(|c| c.label()).collect()
+        self.na.iter().map(|c| c.label_with_offset(self.na_offset)).collect()
     }
     pub fn protein_labels(&self) -> Vec<String> {
         self.aa.iter().map(|c| c.label()).collect()
@@ -520,7 +542,9 @@ pub fn feature_mutations_for(f: &Feature, seq: &[u8]) -> Option<FeatureMutations
     if na.is_empty() {
         return None;
     }
-    let mut out = FeatureMutations { na, aa: Vec::new(), silent: false };
+    let codon_start = f.qualifier("codon_start").and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1);
+    let na_offset = codon_start_offset(codon_start);
+    let mut out = FeatureMutations { na, aa: Vec::new(), silent: false, na_offset };
     let cds = f.is_cds() || f.qualifier("translation").is_some() || f.segments.iter().any(|s| s.translated);
     if cds {
         let ref_prot = translate_feature(f, baseline);
@@ -572,6 +596,10 @@ mod tests {
         // start at index 6: ATG GCT GCT GAA TTT GGC CAT AAA ACG TAG
         d.add_feature(f);
         d
+    }
+
+    fn mutations_baseline(d: &DnaDoc) -> Vec<u8> {
+        feature_dna(&d.features[0], &d.seq, d.seq.len())
     }
 
     #[test]
@@ -839,5 +867,45 @@ mod tests {
             cds_warnings(&jbad, &seq2, seq2.len()),
             vec!["join() reading frame: 26 coding bases after codon_start 1 are not a multiple of 3 (2 extra base(s))".to_string()]
         );
+    }
+
+    #[test]
+    fn c_labels_are_numbered_from_c1_of_the_codon_start_reading_frame() {
+        // codon_start = 2: feature base 2 is the first base of the first complete codon (c.1)
+        let mut d = doc_with_cds();
+        d.features[0].set_qualifier("codon_start", "2");
+        // the translated frame is TGG CTG CTG AAT TTG GCC ATA AAA CGT AGG GGC CCT (12 codons)
+        let base = mutations_baseline(&d);
+        assert_eq!(&base[..6], b"ATGGCT");
+        // base at feature index 1 (doc index 7, the T of the first codon TGG) T -> A: AGG = R
+        assert_eq!(d.seq[7], b'T');
+        d.seq[7] = b'A';
+        let m = d.feature_mutations(&d.features[0]).expect("mutation detected");
+        // c.1 is the first base of the translated codon, so the DNA and protein labels agree
+        assert_eq!(m.na_labels(), vec!["c.1T>A".to_string()]);
+        assert_eq!(m.protein_labels(), vec!["W1R".to_string()]);
+        assert_eq!(m.summary(), "p.W1R (c.1T>A)");
+        // the base before c.1 (feature base 1) is c.-1; it is outside the reading frame
+        let mut d = doc_with_cds();
+        d.features[0].set_qualifier("codon_start", "2");
+        assert_eq!(d.seq[6], b'A');
+        d.seq[6] = b'G';
+        let m = d.feature_mutations(&d.features[0]).expect("mutation detected");
+        assert_eq!(m.na_labels(), vec!["c.-1A>G".to_string()]);
+        assert!(m.aa.is_empty() && m.silent);
+        // codon_start = 3: c.1 is feature base 3 (doc index 8)
+        let mut d = doc_with_cds();
+        d.features[0].set_qualifier("codon_start", "3");
+        assert_eq!(d.seq[8], b'G');
+        d.seq[8] = b'A';
+        let m = d.feature_mutations(&d.features[0]).expect("mutation detected");
+        assert_eq!(m.na_labels(), vec!["c.1G>A".to_string()]);
+        // GGC -> AGC: glycine 1 becomes serine
+        assert_eq!(m.protein_labels(), vec!["G1S".to_string()]);
+        // without codon_start the numbering starts at the first base of the feature (c.1 = base 1)
+        let mut d = doc_with_cds();
+        d.seq[6] = b'G';
+        let m = d.feature_mutations(&d.features[0]).expect("mutation detected");
+        assert_eq!(m.na_labels(), vec!["c.1A>G".to_string()]);
     }
 }
