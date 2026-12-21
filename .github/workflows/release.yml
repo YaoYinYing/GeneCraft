@@ -16,6 +16,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A tag must not publish binaries or a GitHub Release from a commit whose tests fail.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Use crates.io on the runner
+        run: rm -f .cargo/config.toml
+      - name: Run tests
+        run: cargo test --locked
+
   linux-deb:
     name: Linux .deb
     # Built on the oldest supported Ubuntu runner on purpose: cargo-deb derives the
@@ -173,7 +186,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [linux-deb, windows-exe, macos-dmg]
+    needs: [test, linux-deb, windows-exe, macos-dmg]
     runs-on: ubuntu-latest
     steps:
       # The release body is read from RELEASE_NOTES.md, so the tagged commit must be checked out.

@@ -34,14 +34,15 @@ can be released under the project's MIT License.
 The project is a plain Cargo package in this directory:
 
 ```sh
-cargo build --offline
-cargo test --offline          # unit tests, end-to-end flows, regression tests
-cargo build --release --offline
-cargo run --offline -- --screenshot shots/window.png
+cargo build --locked
+cargo test --locked          # unit tests, end-to-end flows, regression tests
+cargo build --release --locked
+cargo run --locked -- --screenshot shots/window.png
 ```
 
-The dependencies in `Cargo.toml` are pinned to exact versions so the test suite also builds
-without network access. Please keep it that way and add tests for new behaviour.
+The dependencies in `Cargo.toml` are pinned to exact versions and `Cargo.lock` is committed, so
+`--locked` builds always resolve the same versions; CI and the release workflow run
+`cargo test --locked`. Please keep it that way and add tests for new behaviour.
 
 ## Bundled demonstration data
 
@@ -49,7 +50,7 @@ Everything under `assets/samples/` and `assets/common_features.tsv` is generated
 To change a demonstration file, edit `examples/gen_samples.rs` and regenerate:
 
 ```sh
-cargo run --offline --example gen_samples
+cargo run --locked --example gen_samples
 ```
 
 The generator uses fixed seeds, so its output is byte-for-byte reproducible. After regenerating,
@@ -69,5 +70,5 @@ sample files unless their license clearly permits redistribution and they are re
 ## Pull requests
 
 - Keep changes focused and describe what changed and why.
-- Run `cargo test --offline` before submitting.
+- Run `cargo test --locked` before submitting.
 - Do not commit build output, `shots/` screenshots or editor files.
