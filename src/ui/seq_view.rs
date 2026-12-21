@@ -895,6 +895,7 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec
                                 if let Some(tr) = f.translation() {
                                     lines.push(format!("Translation: {}", tr.chars().take(60).collect::<String>()));
                                 }
+                                lines.extend(genecraft::mutations::cds_warnings(f, &doc.seq, len));
                                 if let Some(p) = pointer {
                                     tooltip(&painter, full, p, &f.name, &lines);
                                 }

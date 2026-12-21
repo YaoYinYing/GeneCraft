@@ -10,9 +10,9 @@
 use crate::model::{Feature, DnaDoc};
 use crate::sequtil;
 
-/// DNA of a feature in transcription order (sense strand, 5'→3'): segments in order, reverse
-/// complemented for reverse-strand features.
-pub fn feature_dna(f: &Feature, seq: &[u8], seq_len: usize) -> Vec<u8> {
+/// DNA of a feature in top-strand order: segments concatenated in their listed order (wrapping
+/// at the origin of a circular molecule), without reverse-complementing the reverse strand.
+fn feature_dna_top(f: &Feature, seq: &[u8], seq_len: usize) -> Vec<u8> {
     let mut dna: Vec<u8> = Vec::new();
     for seg in &f.segments {
         for (a, b) in sequtil::range_pieces(seg.start, seg.end, seq_len) {
@@ -23,10 +23,18 @@ pub fn feature_dna(f: &Feature, seq: &[u8], seq_len: usize) -> Vec<u8> {
             }
         }
     }
-    if f.directionality == 2 {
-        dna = sequtil::revcomp(&dna);
-    }
     dna
+}
+
+/// DNA of a feature in transcription order (sense strand, 5'→3'): segments in order, reverse
+/// complemented for reverse-strand features.
+pub fn feature_dna(f: &Feature, seq: &[u8], seq_len: usize) -> Vec<u8> {
+    let dna = feature_dna_top(f, seq, seq_len);
+    if f.directionality == 2 {
+        sequtil::revcomp(&dna)
+    } else {
+        dna
+    }
 }
 
 /// Translation of a feature's DNA, exactly as `Feature::compute_translation` does it: honours
@@ -43,6 +51,80 @@ pub fn translate_feature(f: &Feature, dna: &[u8]) -> String {
         if aa == '*' {
             break;
         }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------
+// Minimal CDS checks (1.11.0): internal stop codon, join() reading frame
+// ---------------------------------------------------------------------
+
+/// Bases to skip at the 5' end of the feature DNA for a `codon_start` qualifier (1-based; 1
+/// when absent), exactly as [`translate_feature`] and `Feature::compute_translation` do.
+fn codon_start_offset(codon_start: usize) -> usize {
+    codon_start.saturating_sub(1) % 3
+}
+
+/// Internal stop codon check: a stop codon in the reading frame that is followed by at least one
+/// more complete codon. `dna` is the feature DNA in top-strand order (segments concatenated),
+/// `codon_start` the GenBank qualifier value (1-based; 1 when absent) and `reverse` whether the
+/// feature is on the reverse strand (the DNA is reverse-complemented first).
+///
+/// Returns `(codon, pos)`: the 0-based codon number counted from c.1 and the 0-based offset of
+/// the stop codon in the transcription-order DNA. `None` when the only stop codon is the
+/// terminal one at the end of the reading frame, or when the CDS has no stop codon at all.
+pub fn cds_internal_stop(dna: &[u8], codon_start: usize, reverse: bool) -> Option<(usize, usize)> {
+    let oriented: Vec<u8> = if reverse { sequtil::revcomp(dna) } else { dna.to_vec() };
+    let mut pos = codon_start_offset(codon_start);
+    let mut codon = 0usize;
+    while pos + 3 <= oriented.len() {
+        let triplet = [oriented[pos].to_ascii_uppercase(), oriented[pos + 1].to_ascii_uppercase(), oriented[pos + 2].to_ascii_uppercase()];
+        if sequtil::codon_aa(triplet) == '*' {
+            // a stop is terminal when it is the last complete codon of the reading frame
+            return if pos + 6 <= oriented.len() { Some((codon, pos)) } else { None };
+        }
+        codon += 1;
+        pos += 3;
+    }
+    None
+}
+
+/// `join()` reading frame check: `true` when the coding sequence is a whole number of codons in
+/// its reading frame, i.e. the bases after the `codon_start` offset are a multiple of 3. `dna` is
+/// the feature DNA in top-strand order (segments concatenated by [`feature_dna`]), `reverse`
+/// whether it is on the reverse strand. Reverse-complementing does not change the length, so the
+/// strand cannot change this check.
+pub fn cds_join_frame_ok(dna: &[u8], codon_start: usize, reverse: bool) -> bool {
+    let _ = reverse;
+    let skip = codon_start_offset(codon_start);
+    dna.len() >= skip && (dna.len() - skip) % 3 == 0
+}
+
+/// The two minimal CDS checks for `feature` in the document sequence, as human-readable warnings
+/// to show beside the translation. Empty for non-CDS features and for a clean CDS:
+/// * an internal stop codon (the translation stops before the end of the CDS);
+/// * a multi-segment (`join()`) feature whose coding length is not a multiple of 3.
+pub fn cds_warnings(f: &Feature, seq: &[u8], seq_len: usize) -> Vec<String> {
+    let cds = f.is_cds() || f.qualifier("translation").is_some() || f.segments.iter().any(|s| s.translated);
+    if !cds || f.segments.is_empty() || seq.is_empty() {
+        return Vec::new();
+    }
+    let dna = feature_dna_top(f, seq, seq_len);
+    let reverse = f.directionality == 2;
+    let codon_start = f.qualifier("codon_start").and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1);
+    let mut out: Vec<String> = Vec::new();
+    if let Some((codon, _pos)) = cds_internal_stop(&dna, codon_start, reverse) {
+        out.push(format!("Internal stop codon at codon {} — the translation stops before the end of the CDS", codon + 1));
+    }
+    if f.segments.len() > 1 && !cds_join_frame_ok(&dna, codon_start, reverse) {
+        let skip = codon_start_offset(codon_start);
+        let coding = dna.len().saturating_sub(skip);
+        out.push(format!(
+            "join() reading frame: {} coding bases after codon_start {} are not a multiple of 3 ({} extra base(s))",
+            coding,
+            codon_start,
+            coding % 3
+        ));
     }
     out
 }
@@ -479,7 +561,7 @@ impl DnaDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Topology;
+    use crate::model::{Segment, Topology};
 
     fn doc_with_cds() -> DnaDoc {
         // ATG GCT ... = M A ... ; 30 bp CDS with a stop-less frame
@@ -639,5 +721,123 @@ mod tests {
         let nf = d.feature(id).unwrap();
         assert!(d.feature_mutations(nf).is_none());
         assert_eq!(d.mutated_feature_count(), 1);
+    }
+
+    #[test]
+    fn internal_stop_codon_check_is_table_driven() {
+        // (feature DNA in top-strand order, codon_start, reverse, expected (0-based codon, offset))
+        let cases: &[(&[u8], usize, bool, Option<(usize, usize)>)] = &[
+            // the stop codon as the last complete codon of the frame is the terminal stop
+            (b"ATGGCTGCTGAATTTGGCCATTAA", 1, false, None),
+            // stop at codon 2 followed by more complete codons: internal
+            (b"ATGTAGGCTGCTGAATTTGGCTAA", 1, false, Some((1, 3))),
+            // only the first internal stop is reported
+            (b"ATGTAGTAGGCTGCTGAATTTTTAA", 1, false, Some((1, 3))),
+            // no stop codon at all: nothing to report
+            (b"ATGGCTGCTGAATTTGGCCATAAA", 1, false, None),
+            // two codons ending in a stop: terminal; no complete codon: no internal stop
+            (b"ATGTAA", 1, false, None),
+            (b"AT", 1, false, None),
+            // a stop at the last complete codon with 1 leftover base is not internal
+            (b"ATGGCTTAAA", 1, false, None),
+            // codon_start = 2: the frame starts at the second base (c.1 is the A of the ATG)
+            (b"CATGGCTGCTGAATTTGGCCATTAA", 2, false, None),
+            (b"CATGTAAGCTGCTTAA", 2, false, Some((1, 4))),
+            // codon_start = 3: the frame starts at the third base
+            (b"CCATGTAGGCTGAATAA", 3, false, Some((1, 5))),
+        ];
+        for &(dna, cs, reverse, want) in cases {
+            assert_eq!(
+                cds_internal_stop(dna, cs, reverse),
+                want,
+                "dna={} codon_start={} reverse={}",
+                String::from_utf8_lossy(dna),
+                cs,
+                reverse
+            );
+        }
+        // reverse strand: the same coding sequence written as its reverse complement
+        let coding = b"ATGTAGGCTGCTGAATTTGGCTAA";
+        let rev = sequtil::revcomp(coding);
+        assert_eq!(cds_internal_stop(&rev, 1, true), Some((1, 3)));
+        assert_eq!(cds_internal_stop(&rev, 1, false), None, "the top strand has no in-frame ATG/stop pattern");
+        let clean = b"ATGGCTGCTGAATTTGGCCATTAA";
+        assert_eq!(cds_internal_stop(&sequtil::revcomp(clean), 1, true), None);
+    }
+
+    #[test]
+    fn join_frame_check_is_table_driven() {
+        // (feature DNA in top-strand order, codon_start, reverse, expected)
+        let cases: &[(&[u8], usize, bool, bool)] = &[
+            (b"ATGGCTGCTGAATTTGGCCATTAA", 1, false, true),  // 24 bases = 8 codons
+            (b"ATGGCTGCTGAATTTGGCCATTAA", 2, false, false), // 23 coding bases from offset 1
+            (b"CATGGCTGCTGAATTTGGCCATTAA", 2, false, true), // 25 bases, offset 1 -> 24 coding bases
+            (b"ATGGCTGCTGAATTTGGCCATTAAA", 1, false, false), // 25 bases: one extra base
+            (b"ATGGCTGCTGAATTT", 1, false, true),           // 15 bases = 5 codons
+            (b"AT", 1, false, false),
+            (b"AT", 3, false, true),                        // offset 2 -> 0 coding bases
+            (b"ATGGCTGCTGAATTTGGCCATTAA", 1, true, true),   // the strand does not change the length
+            (b"ATGGCTGCTGAATTTGGCCATTAAA", 1, true, false),
+        ];
+        for &(dna, cs, reverse, want) in cases {
+            assert_eq!(
+                cds_join_frame_ok(dna, cs, reverse),
+                want,
+                "dna={} codon_start={} reverse={}",
+                String::from_utf8_lossy(dna),
+                cs,
+                reverse
+            );
+        }
+    }
+
+    #[test]
+    fn cds_warnings_report_internal_stops_and_join_frames() {
+        // clean forward CDS (ATG GCT GCT GAA TTT GGC CAT TAA): no warnings
+        let clean = b"CCCCCATGGCTGCTGAATTTGGCCATTAACCCCC".to_vec();
+        let f = Feature::new(0, "ok", "CDS", 5, 29, 1, "#2b8f54");
+        assert_eq!(f.total_len(), 24);
+        assert!(cds_warnings(&f, &clean, clean.len()).is_empty());
+
+        // forward CDS with an internal stop: ATG TAG GCT GAA TAA
+        let bad = b"CCCCCATGTAGGCTGAATAACCCCC".to_vec();
+        let f = Feature::new(0, "bad", "CDS", 5, 20, 1, "#2b8f54");
+        let want = vec!["Internal stop codon at codon 2 — the translation stops before the end of the CDS".to_string()];
+        assert_eq!(cds_warnings(&f, &bad, bad.len()), want);
+
+        // the same internal stop on the reverse strand
+        let coding = b"ATGTAGGCTGAATAA";
+        let mut rev = vec![b'G'; 4];
+        rev.extend_from_slice(&sequtil::revcomp(coding));
+        rev.extend_from_slice(b"TTTT");
+        let rf = Feature::new(0, "rev", "CDS", 4, 4 + coding.len(), 2, "#2b8f54");
+        assert_eq!(cds_warnings(&rf, &rev, rev.len()), want);
+
+        // a non-CDS feature is never checked
+        let misc = Feature::new(0, "m", "misc_feature", 5, 20, 1, "#2b8f54");
+        assert!(cds_warnings(&misc, &bad, bad.len()).is_empty());
+
+        // codon_start = 2: c.1 is the A of the ATG, so the stop is still codon 2
+        let cs2 = b"CATGTAAGCTGCTTAA".to_vec();
+        let mut f2 = Feature::new(0, "cs2", "CDS", 0, 16, 1, "#2b8f54");
+        f2.set_qualifier("codon_start", "2");
+        assert_eq!(cds_warnings(&f2, &cs2, cs2.len()), want);
+
+        // a clean join(): two segments that concatenate to 24 coding bases with a terminal stop
+        let seq = b"ATGGCTGCTGAACCCCTTTGGCCATTAA".to_vec();
+        let mut jok = Feature::new(0, "join_ok", "CDS", 0, 12, 1, "#2b8f54");
+        jok.segments.push(Segment { name: String::new(), start: 16, end: 28, color: "#2b8f54".to_string(), seg_type: "standard".to_string(), translated: true });
+        assert_eq!(jok.total_len(), 24);
+        assert!(cds_warnings(&jok, &seq, seq.len()).is_empty());
+
+        // a join() whose total length is not a multiple of 3: 12 + 14 = 26 coding bases
+        let seq2 = b"ATGGCTGCTGAACCCCTTTGGCCATTAAGG".to_vec();
+        let mut jbad = Feature::new(0, "join_bad", "CDS", 0, 12, 1, "#2b8f54");
+        jbad.segments.push(Segment { name: String::new(), start: 16, end: 30, color: "#2b8f54".to_string(), seg_type: "standard".to_string(), translated: true });
+        assert_eq!(jbad.total_len(), 26);
+        assert_eq!(
+            cds_warnings(&jbad, &seq2, seq2.len()),
+            vec!["join() reading frame: 26 coding bases after codon_start 1 are not a multiple of 3 (2 extra base(s))".to_string()]
+        );
     }
 }

@@ -1920,6 +1920,9 @@ impl App {
                                         let shown: String = tr.chars().take(90).collect();
                                         ui.label(egui::RichText::new(format!("{}{}", shown, if tr.chars().count() > 90 { "…" } else { "" })).font(theme::mono(10.0)).color(theme::TEXT_MUTED()));
                                     }
+                                    for w in genecraft::mutations::cds_warnings(f, &doc.seq, doc.len()) {
+                                        ui.add(egui::Label::new(egui::RichText::new(w).size(11.0).color(theme::AMBER())).wrap());
+                                    }
                                     if let Some(m) = doc.feature_mutations(f) {
                                         ui.add(egui::Label::new(egui::RichText::new(format!("Mutations: {}", m.summary())).size(11.5).color(theme::RED())).wrap());
                                     }

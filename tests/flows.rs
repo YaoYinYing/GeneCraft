@@ -2623,3 +2623,42 @@ fn closing_several_documents_keeps_unsaved_state_until_every_answer_is_known() {
     assert!(app.docs.is_empty());
     assert!(matches!(app.dialog, Dialog::None));
 }
+
+#[test]
+fn cds_checks_flag_an_internal_stop_and_the_join_frame() {
+    use genecraft::model::{Feature, Segment};
+    use genecraft::mutations;
+    let cx = ctx();
+    // RepA is a clean CDS: the two minimal checks stay silent
+    let mut doc = load("3. Sequence library/Reporter genes/RepA.dna");
+    let f = doc.features.iter().find(|f| f.is_cds()).expect("RepA CDS").clone();
+    assert_eq!(&doc.seq[..6], b"ATGTCA");
+    assert!(mutations::cds_warnings(&f, &doc.seq, doc.len()).is_empty());
+
+    // change codon 2 from TCA (Ser) to TAA (stop): the translation now stops before the end of the CDS
+    let mut app = App::headless(vec![doc]);
+    app.apply(Action::BaseEdit(BaseEditData { mode: BaseMode::Replace { start: 3, end: 6 }, bases: "TAA".into() }), &cx);
+    let doc = &app.docs[0];
+    let f = doc.features.iter().find(|f| f.is_cds()).unwrap();
+    assert_eq!(
+        mutations::cds_warnings(f, &doc.seq, doc.len()),
+        vec!["Internal stop codon at codon 2 — the translation stops before the end of the CDS".to_string()]
+    );
+    // undo restores the clean CDS
+    app.apply(Action::Undo, &cx);
+    let doc = &app.docs[0];
+    let f = doc.features.iter().find(|f| f.is_cds()).unwrap();
+    assert!(mutations::cds_warnings(f, &doc.seq, doc.len()).is_empty());
+
+    // a join() of two segments with 26 coding bases (not a multiple of 3) is reported
+    let seq = b"ATGGCTGCTGAACCCCTTTGGCCATTAAGG".to_vec();
+    let mut jf = Feature::new(0, "joined", "CDS", 0, 12, 1, "#2b8f54");
+    jf.segments.push(Segment { name: String::new(), start: 16, end: 30, color: "#2b8f54".to_string(), seg_type: "standard".to_string(), translated: true });
+    let w = mutations::cds_warnings(&jf, &seq, seq.len());
+    assert_eq!(w, vec!["join() reading frame: 26 coding bases after codon_start 1 are not a multiple of 3 (2 extra base(s))".to_string()]);
+    // extending the second segment by one base makes the joined length a whole number of codons
+    jf.segments[1].end = 31;
+    let seq_ok = b"ATGGCTGCTGAACCCCTTTGGCCATTAAGGG".to_vec();
+    assert!(mutations::cds_warnings(&jf, &seq_ok, seq_ok.len()).iter().all(|m| !m.contains("join()")));
+}
+

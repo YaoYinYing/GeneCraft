@@ -551,6 +551,10 @@ pub fn features_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, s
                                 });
                                 ui.add(egui::Label::new(RichText::new(trl.clone()).font(theme::mono(11.0)).color(theme::ACCENT_DARK())).wrap());
                             }
+                            // minimal CDS checks: internal stop codon, join() reading frame
+                            for w in genecraft::mutations::cds_warnings(f, &doc.seq, len) {
+                                ui.add(egui::Label::new(RichText::new(w).size(11.5).color(theme::AMBER())).wrap());
+                            }
                             if !note.is_empty() {
                                 ui.add(egui::Label::new(RichText::new(note).size(12.0).color(theme::TEXT())).wrap());
                             }
