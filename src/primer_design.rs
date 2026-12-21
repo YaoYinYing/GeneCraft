@@ -136,6 +136,9 @@ pub struct DesignResult {
     pub ok: bool,
     pub product_len: usize,
     pub messages: Vec<String>,
+    /// Read-only diagnostics from the Golden Gate evaluation (empty for Gibson and mutagenesis
+    /// designs): they never affect `ok` or the validations.
+    pub diagnostics: Vec<String>,
 }
 
 impl DesignResult {
@@ -320,6 +323,7 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
         ok: false,
         product_len: 0,
         messages: Vec::new(),
+        diagnostics: Vec::new(),
     };
     let Some(product) = &eval.product else {
         res.messages.extend(eval.messages.iter().cloned());
@@ -527,7 +531,10 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
         ok: false,
         product_len: 0,
         messages: Vec::new(),
+        diagnostics: Vec::new(),
     };
+    // Read-only facts from the assembly evaluation shown beside the validation report.
+    res.diagnostics = eval.diagnostics.clone();
     let Some(enz) = type_iis(enzyme_name) else {
         res.messages.push(format!("{} is not a Type IIS enzyme leaving 5' overhangs.", enzyme_name));
         return res;
@@ -1043,6 +1050,7 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
         ok: false,
         product_len: doc.len(),
         messages: Vec::new(),
+        diagnostics: Vec::new(),
     };
     if !doc.is_circular() {
         res.messages.push("Whole-plasmid inverse PCR needs a circular plasmid template.".to_string());
@@ -1168,6 +1176,7 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         ok: false,
         product_len: doc.len(),
         messages: Vec::new(),
+        diagnostics: Vec::new(),
     };
     let Some(enz) = type_iis(enzyme_name) else {
         res.messages.push(format!("{} is not a Type IIS enzyme leaving 5' overhangs.", enzyme_name));

@@ -106,6 +106,15 @@ fn golden_gate_flow_creates_product() {
             st.refresh();
             let ev = st.eval.as_ref().expect("eval");
             assert!(ev.ok, "messages: {:?}", ev.messages);
+            // the read-only diagnostics are reported next to the verdict, not as part of it
+            assert_eq!(ev.diagnostics.len(), 3, "{:?}", ev.diagnostics);
+            assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct and non-palindromic");
+            assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
+            assert!(
+                ev.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"),
+                "{:?}",
+                ev.diagnostics
+            );
             let p = ev.product.as_ref().expect("product");
             assert_eq!(p.seq.len(), 2661);
             assert!(doubled_contains(&expected.seq, &p.seq), "assembled product differs from the sample");
@@ -2181,6 +2190,7 @@ fn primer_design_flow_gives_validated_gibson_and_golden_gate_protocols() {
     let proto = res.protocol_text();
     assert!(proto.contains("[OK]") && proto.contains("Primers (5' -> 3'):") && proto.contains("Workflow:"), "{}", proto);
     assert!(proto.contains("PCR programmes:"));
+    assert!(res.diagnostics.is_empty(), "Gibson designs carry no Golden Gate diagnostics: {:?}", res.diagnostics);
     for p in &res.primers {
         assert!(p.sequence.len() >= p.anneal_len && p.anneal_len >= 14, "{} {:?}", p.name, p);
         assert!(p.tm > 30.0, "{} tm {}", p.name, p.tm);
@@ -2210,6 +2220,12 @@ fn primer_design_flow_gives_validated_gibson_and_golden_gate_protocols() {
     assert_eq!(res_gg.strategy, genecraft::primer_design::Strategy::GoldenGate);
     assert!(!res_gg.primers.is_empty() && res_gg.primers.iter().any(|p| p.sequence.contains("GGTCTC")), "BsaI sites in the tails");
     assert!(proto_gg.contains("[OK]") && proto_gg.contains("BsaI"));
+    // the Golden Gate diagnostics travel with the design result, separate from ok and validations
+    assert_eq!(res_gg.diagnostics.len(), 3, "{:?}", res_gg.diagnostics);
+    assert_eq!(res_gg.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct and non-palindromic");
+    assert_eq!(res_gg.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
+    assert!(res_gg.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"), "{:?}", res_gg.diagnostics);
+    assert!(res_gg.validations.iter().all(|v| v.ok), "diagnostics never turn a validation red");
 }
 
 #[test]
