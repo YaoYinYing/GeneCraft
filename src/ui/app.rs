@@ -45,6 +45,8 @@ pub struct App {
     pub show_desc_panel: bool,
     pub status: String,
     pub status_kind: u8, // 0 info, 1 success, 2 error
+    /// An error status message is expanded in the status bar to show its full text.
+    pub status_expanded: bool,
     pub table_state: tables::TableState,
     pub dialog: Dialog,
     pub file_dialog: Option<FileDialogState>,
@@ -164,6 +166,7 @@ impl App {
             show_desc_panel: stored_settings.show_desc_panel,
             status: String::new(),
             status_kind: 0,
+            status_expanded: false,
             table_state: tables::TableState::default(),
             dialog: Dialog::None,
             file_dialog: None,
@@ -489,6 +492,7 @@ impl App {
             show_desc_panel: true,
             status: String::new(),
             status_kind: 0,
+            status_expanded: false,
             table_state: tables::TableState::default(),
             dialog: Dialog::None,
             file_dialog: None,
@@ -564,6 +568,7 @@ impl App {
     pub(crate) fn set_status(&mut self, msg: impl Into<String>, kind: u8) {
         self.status = msg.into();
         self.status_kind = kind;
+        self.status_expanded = false;
     }
     pub(crate) fn active_ref(&self) -> Option<&DnaDoc> {
         self.docs.get(self.active.min(self.docs.len().saturating_sub(1)))
@@ -1797,7 +1802,19 @@ impl App {
                         };
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                         ui.painter().circle_filled(r.center(), 3.0, dot_col);
-                        ui.add(egui::Label::new(egui::RichText::new(&self.status).size(11.5).color(theme::TEXT_MUTED())).truncate());
+                        let has_error = self.status_kind == 2 && !self.status.is_empty();
+                        let label = egui::Label::new(egui::RichText::new(&self.status).size(11.5).color(theme::TEXT_MUTED()))
+                            .truncate()
+                            .sense(if has_error { Sense::click() } else { Sense::hover() });
+                        let resp = ui.add(label);
+                        if has_error {
+                            // A failure message is often longer than the status line: clicking it expands
+                            // the whole text below, with a button that copies it.
+                            if resp.on_hover_text(tr("Click to show the full message")).clicked() {
+                                self.status_expanded = !self.status_expanded;
+                            }
+                            ui.label(egui::RichText::new(if self.status_expanded { "▾" } else { "▸" }).size(10.0).color(theme::TEXT_MUTED()));
+                        }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if let Some(doc) = self.active_ref() {
                                 let info = format!(
@@ -1829,6 +1846,14 @@ impl App {
                             }
                         });
                     });
+                    if self.status_kind == 2 && self.status_expanded && !self.status.is_empty() {
+                        ui.add_space(2.0);
+                        ui.add(egui::Label::new(egui::RichText::new(&self.status).size(11.5).color(theme::TEXT_MUTED())).wrap());
+                        let copy = egui::Button::new(egui::RichText::new(tr("Copy message")).size(11.0)).frame(false);
+                        if ui.add(copy).on_hover_text(tr("Copy the whole status message to the clipboard")).clicked() {
+                            ui.ctx().copy_text(self.status.clone());
+                        }
+                    }
                 });
             });
     }
@@ -2636,5 +2661,55 @@ mod tests {
         assert!(tmp.exists(), "the file was written");
         assert!(asked_to_close(&out), "after saving the window closes");
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn error_status_message_expands_and_can_be_copied() {
+        let ctx = test_ctx();
+        let mut app = App::headless(vec![sample_doc()]);
+        let long = "Could not save /home/user/projects/experiment/clone-17.dna: Permission denied (os error 13)";
+        app.set_status(long, 2);
+
+        let frame = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| -> egui::FullOutput {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0))),
+                events,
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| app.status_bar(ctx))
+        };
+        // a failure status is one truncated row: no copy button until the message is expanded
+        let _ = frame(&ctx, &mut app, Vec::new());
+        let out = frame(&ctx, &mut app, Vec::new());
+        assert!(text_rect(&out.shapes, long).is_some(), "the status line carries the error text");
+        assert!(text_rect(&out.shapes, "Copy message").is_none(), "collapsed: no copy button yet");
+        assert!(out.platform_output.commands.is_empty(), "nothing is copied unprompted");
+
+        // clicking the status text expands the full message
+        let pos = text_rect(&out.shapes, long).expect("status text").center();
+        let _ = frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = frame(&ctx, &mut app, vec![pointer(pos, false)]);
+        assert!(app.status_expanded, "a click on the failure text expands it");
+        let _ = frame(&ctx, &mut app, Vec::new());
+        let out = frame(&ctx, &mut app, Vec::new());
+        let copy_pos = text_rect(&out.shapes, "Copy message").expect("expanded: a Copy message button").center();
+
+        // clicking Copy message puts the whole text on the clipboard
+        let _ = frame(&ctx, &mut app, vec![egui::Event::PointerMoved(copy_pos), pointer(copy_pos, true)]);
+        let out = frame(&ctx, &mut app, vec![pointer(copy_pos, false)]);
+        assert!(
+            out.platform_output.commands.contains(&egui::OutputCommand::CopyText(long.to_string())),
+            "the whole message is copied: {:?}",
+            out.platform_output.commands
+        );
+
+        // a new status collapses the panel again, and non-error statuses have no expand/copy controls
+        app.set_status("Saved clone-17.dna", 1);
+        assert!(!app.status_expanded);
+        let _ = frame(&ctx, &mut app, Vec::new());
+        let out = frame(&ctx, &mut app, Vec::new());
+        assert!(text_rect(&out.shapes, "Copy message").is_none(), "success statuses have no copy button");
+        app.set_status("Could not read notes.txt: invalid UTF-8", 2);
+        assert!(!app.status_expanded, "a fresh error starts collapsed again");
     }
 }
