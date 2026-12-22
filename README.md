@@ -378,18 +378,21 @@ You need a stable Rust toolchain (edition 2021) and the usual desktop build tool
 libxkbcommon-dev`).
 
 ```sh
-cargo build --release
+cargo build --release --locked
 ./target/release/genecraft
 ```
 
 Run the test suite with:
 
 ```sh
-cargo test
+cargo test --locked
 ```
 
-> The repository ships a `.cargo/config.toml` that points crates.io at a mirror for offline
-> builds. Delete it if you prefer the default registry.
+> The checked-in `.cargo/config.toml` redirects crates.io to the third-party `rsproxy.cn` mirror
+> (`sparse+https://rsproxy.cn/index/`). It is an online mirror, not an offline cache, and there
+> is no vendored copy of the dependencies: the first build downloads the pinned crates from
+> that mirror. Delete the file to use crates.io directly — the CI and release workflows do that
+> on their runners.
 
 ### Packaging locally
 
@@ -525,9 +528,48 @@ src/
   assemble.rs        contig assembly (greedy overlap–layout–consensus)
   upgrade.rs         self-upgrade: GitHub release check, asset choice, download and install plans
   portal.rs          team web portal HTTP server
+  mutations.rs       feature-aware mutation detection (c. and p. labels against the annotated baseline)
+  primer_design.rs   automatic primer design: Gibson/Golden Gate assembly primers, mutagenesis primers, in-silico validation
+  protein_gel.rs     SDS-PAGE and native PAGE gel simulation
+  protein_props.rs   local protein properties (ProtParam set: MW, pI, extinction, aliphatic index, GRAVY) and motif search
+  report.rs          printable primer-design protocols as vector PDF and Word .docx
+  xlsx.rs            primer order sheets in Excel .xlsx format driven by user-defined templates
   ui/                egui desktop interface (views, dialogs, themes, SVG icons, actions)
+    actions.rs       action handling: every state change requested by the UI goes through App::apply
+    align_dialog.rs  pairwise (Needleman-Wunsch / Smith-Waterman) and centre-star multiple sequence alignment dialog
+    analysis_dialogs.rs  analysis dialogs: ORF finder, codon usage table and the icon gallery
+    app.rs           application shell: panels, menus, toolbar, project browser, view tabs and dialogs
+    assemble_dialog.rs  contig assembly dialog: merge overlapping sequencing reads into consensus contigs
+    cloning_dialogs.rs  cloning simulation dialogs: restriction cloning, PCR, Golden Gate assembly and gel setup
+    crispr_dialog.rs CRISPR guide design dialog: PAM scanning on both strands, heuristic score, add guide as feature
+    ctx_menu.rs      shared right-click context menus used by the map, sequence view, tables and project panels
+    dialogs.rs       modal dialogs: state structs, shared modal helpers, feature/primer editors, common-feature detection
+    files.rs         in-app file browser used for opening files and saving / exporting documents
+    gateway_dialog.rs  Gateway cloning dialog: BP (donor vector + attB fragment) and LR (entry clone + destination vector) recombination
+    homology_dialog.rs  Gibson Assembly / In-Fusion dialog: join a vector backbone and inserts that share short homology arms
+    icons.rs         vector icons authored as SVG files (assets/icons/*.svg) and painted with egui shapes
     map_export.rs    off-screen map renderer (headless egui + software rasteriser) and PNG/JPEG/TIFF/BMP encoders
     map_export_dialog.rs  Export Map Image options dialog (format, image type, ppi, background, aspect ratio)
+    map_view.rs      plasmid map view: circular and linear representations with features, enzymes, primers
+    mod.rs           the GeneCraft desktop UI: application shell, views, dialogs and actions
+    molview.rs       interactive 3D molecule viewer for folded RNA models
+    online_dialog.rs online tools dialog: NCBI BLAST searches, SWISS-MODEL hand-off, NCBI/UniProt downloads
+    order_dialog.rs  primer order sheet dialog: pick primers and export them into an .xlsx template
+    os_dialog.rs     system (native) file dialogs (zenity/kdialog, osascript, PowerShell)
+    portal_dialog.rs team web portal dialog: start/stop the built-in sharing server and show its address
+    prefs_dialog.rs  preferences dialog (Edit → Preferences…): appearance, language, panels, map and sequence options, tour
+    primer_db_dialog.rs  Primer Database dialog: personal persistent primer library (primers.tsv) and sequence annotation
+    primer_design_dialog.rs  Auto Primer Design dialog: assembly and mutagenesis primer protocols, reports and order export
+    props_dialog.rs  Sequence Properties dialog: physico-chemical properties of DNA and protein sequences
+    protein_tools_dialog.rs  Protein Tools dialog: local protein properties, motif search, SDS-PAGE / native PAGE simulation
+    revtrans_dialog.rs  Reverse Translation (back-translation) dialog: preferred-codon tables or document codon usage
+    seq_view.rs      sequence view: bases, rulers, translations, restriction sites, feature and primer bands
+    tables.rs        tabular views: Enzymes, Features, Primers, History, Gel
+    theme.rs         visual theme: colors (light / dark), fonts and egui style setup
+    tour.rs          guided tour of the main GeneCraft window
+    trace_view.rs    trace view: chromatogram of a Sanger sequencing read (SCF file) with called bases and quality bars
+    upgrade_dialog.rs  upgrade dialog: check GitHub Releases, download and install a newer GeneCraft
+    vector_export.rs vector export (SVG and PDF) of the map picture
 assets/
   icons/             SVG interface icons
   fonts/             UI fonts (Lato, DejaVu, and the Droid Sans Fallback CJK fallback)
@@ -546,6 +588,7 @@ docs/
   development-provenance.md  provenance of bundled resources and the clean-room policy in practice
 packaging/           Linux desktop entry, macOS Info.plist and DMG background (SVG + PNG) used for release artifacts
 tests/flows.rs       end-to-end tests of the action layer
+tests/review_regressions.rs  regression tests from the independent code review
 NOTICE               copyright, trademark and third-party notice summary
 THIRD_PARTY_LICENSES.md  licenses of bundled third-party components (fonts, crates, data tables)
 CONTRIBUTING.md      how to contribute, including the clean-room development policy
@@ -557,7 +600,9 @@ CONTRIBUTING.md      how to contribute, including the clean-room development pol
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and on pull requests. It runs the test
-suite and builds the release binary on Ubuntu, macOS and Windows.
+suite and builds the release binary on Ubuntu, macOS and Windows. The release workflow
+(`.github/workflows/release.yml`) runs `cargo test --locked` in its own `test` job and the
+`release` job depends on it, so a tag cannot publish binaries from a commit whose tests fail.
 
 ### Version tags and release channel
 

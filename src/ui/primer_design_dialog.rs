@@ -301,6 +301,13 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>) {
             });
         }
     }
+    if !res.diagnostics.is_empty() {
+        ui.add_space(4.0);
+        field_label(ui, t("Read-only checks"));
+        for d in &res.diagnostics {
+            ui.add(egui::Label::new(egui::RichText::new(format!("· {}", d)).size(11.5).color(theme::TEXT_MUTED())).wrap());
+        }
+    }
 }
 
 fn error_lines(ui: &mut Ui, lines: &[String]) {

@@ -1528,6 +1528,13 @@ pub fn gg_dialog(ctx: &egui::Context, st: &mut GgState, actions: &mut Vec<Action
                     } else {
                         status_box(ui, false, tr("Cannot Assemble Yet"), &e.messages);
                     }
+                    if !e.diagnostics.is_empty() {
+                        ui.add_space(6.0);
+                        field_label(ui, tr("Read-only checks"));
+                        for d in &e.diagnostics {
+                            ui.add(egui::Label::new(egui::RichText::new(format!("· {}", d)).size(11.0).color(theme::TEXT_MUTED())).wrap());
+                        }
+                    }
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {

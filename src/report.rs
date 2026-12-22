@@ -362,6 +362,7 @@ mod tests {
             ok: true,
             product_len: 3442,
             messages: vec![],
+            diagnostics: vec![],
         }
     }
 
