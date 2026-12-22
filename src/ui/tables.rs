@@ -13,6 +13,8 @@ pub struct TableState {
     pub feature_search: String,
     pub feature_type_filter: String,
     pub primer_search: String,
+    /// Enzyme whose card is expanded in the Enzymes tab (name, matched case-insensitively).
+    pub selected_enzyme: Option<String>,
 }
 
 fn header_bar(ui: &mut Ui, title: &str, subtitle: &str) {
@@ -35,6 +37,122 @@ fn search_box(ui: &mut Ui, value: &mut String, hint: &str) {
 }
 
 // =====================================================================
+// Shared list-card layout (Features, Enzymes, Primers)
+// =====================================================================
+
+/// Result of drawing one [`list_card`].
+struct ListCard {
+    /// Click target of the whole card (hover, single click, double click, right click, context menu).
+    click: egui::Response,
+    /// True when the click landed on the visibility/highlight switch on the right of the card.
+    switched: bool,
+}
+
+/// One card of the Features, Enzymes and Primers tabs, the same layout in all three: a coloured
+/// accent bar, a round badge holding a glyph, the caller's body (title row and summary lines) and
+/// on the right the on/off switch and a miniature map track showing the item's marks (a feature
+/// span, the cut sites of an enzyme, the binding sites of a primer). The selected card takes the
+/// accent fill and border; hovering paints a light outline. A click on the switch is reported in
+/// `switched` so the caller can tell it from a click on the card itself.
+#[allow(clippy::too_many_arguments)]
+fn list_card(
+    ui: &mut Ui,
+    id: impl std::hash::Hash,
+    accent: egui::Color32,
+    glyph: &str,
+    glyph_color: egui::Color32,
+    selected: bool,
+    switch_on: bool,
+    marks: &[(usize, usize)],
+    seq_len: usize,
+    mark_color: egui::Color32,
+    body: impl FnOnce(&mut Ui),
+) -> ListCard {
+    let (bg, border, bw) = if selected {
+        (theme::ACCENT_SOFT(), theme::ACCENT(), 1.5_f32)
+    } else {
+        (theme::lit(255, 255, 255), theme::BORDER_SOFT(), 1.0_f32)
+    };
+    let card = egui::Frame::NONE.fill(bg).stroke(Stroke::new(bw, border)).corner_radius(9).inner_margin(egui::Margin::symmetric(12, 8));
+    let mut switch_rect = Rect::NOTHING;
+    let inner = card.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            // coloured accent bar
+            let (bar, _) = ui.allocate_exact_size(Vec2::new(5.0, 40.0), Sense::hover());
+            ui.painter().rect_filled(bar, 2.5, accent);
+            ui.add_space(3.0);
+            // round badge: a soft disc tinted with the accent colour, with a readable glyph
+            let (badge, _) = ui.allocate_exact_size(Vec2::new(28.0, 28.0), Sense::hover());
+            let disc = tint_toward(accent, theme::BG_PANEL(), if theme::is_dark() { 0.78 } else { 0.80 });
+            ui.painter().circle_filled(badge.center(), 14.0, disc);
+            ui.painter().circle_stroke(badge.center(), 14.0, Stroke::new(1.0_f32, accent));
+            let glyph_size = if glyph.chars().count() > 1 { 12.0 } else { 15.0 };
+            ui.painter().text(badge.center(), Align2::CENTER_CENTER, glyph, theme::bold(glyph_size), glyph_color);
+            ui.add_space(4.0);
+            ui.vertical(|ui| body(ui));
+            // right side: on/off switch + miniature map track
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let (sw, sw_resp) = ui.allocate_exact_size(Vec2::new(30.0, 16.0), Sense::click());
+                switch_rect = sw;
+                let p = ui.painter();
+                let track_col = if switch_on { theme::ACCENT() } else { theme::lit(0xc3, 0xcb, 0xd5) };
+                p.rect_filled(sw, 8.0, if switch_on { theme::ACCENT_SOFT() } else { theme::lit(0xe8, 0xec, 0xf1) });
+                p.rect_stroke(sw, 8.0, Stroke::new(1.0_f32, track_col), egui::StrokeKind::Inside);
+                let kx = if switch_on { sw.right() - 8.0 } else { sw.left() + 8.0 };
+                p.circle_filled(Pos2::new(kx, sw.center().y), 5.5, if switch_on { theme::ACCENT() } else { theme::lit(0x9a, 0xa5, 0xb1) });
+                let _ = sw_resp;
+                ui.add_space(8.0);
+                let (track, _) = ui.allocate_exact_size(Vec2::new(128.0, 10.0), Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(track, 5.0, if theme::is_dark() { theme::lit(0x2a, 0x33, 0x40) } else { theme::lit(0xe3, 0xe8, 0xef) });
+                if seq_len > 0 {
+                    for &(s, e) in marks {
+                        let s = s.min(seq_len);
+                        let e = e.min(seq_len).max(s);
+                        let x0 = track.left() + (s as f32 / seq_len as f32) * track.width();
+                        let x1 = track.left() + (e as f32 / seq_len as f32) * track.width();
+                        let w = (x1 - x0).max(4.0).min(track.right() - x0);
+                        let r = Rect::from_min_size(Pos2::new(x0, track.top()), Vec2::new(w, track.height()));
+                        p.rect_filled(r, 5.0, mark_color);
+                    }
+                }
+            });
+        });
+    });
+    let row_rect = inner.response.rect;
+    let click = ui.interact(row_rect, ui.id().with(id), Sense::click());
+    let switched = click.clicked() && click.interact_pointer_pos().map(|pos| switch_rect.contains(pos)).unwrap_or(false);
+    if click.hovered() && !selected && !switched {
+        ui.painter().rect_stroke(row_rect, 9.0, Stroke::new(1.0_f32, theme::lit(0xb9, 0xcf, 0xec)), egui::StrokeKind::Inside);
+    }
+    ListCard { click, switched }
+}
+
+/// The details panel under a selected card, shared by the Features, Enzymes and Primers tabs.
+fn details_frame() -> egui::Frame {
+    egui::Frame::NONE.fill(theme::ACCENT_SOFT2()).inner_margin(theme::margin(40, 6, 12, 10)).corner_radius(8)
+}
+
+/// Colours of the cut-kind chip on an enzyme card (background, text).
+fn enzyme_chip_colors(kind: &str) -> (egui::Color32, egui::Color32) {
+    match kind {
+        "5' overhang" => (theme::ACCENT_SOFT(), theme::ACCENT_DARK()),
+        "3' overhang" => (theme::lit(0xec, 0xe7, 0xfb), theme::lit(0x4c, 0x33, 0x8c)),
+        _ => (theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c)),
+    }
+}
+
+/// Add or remove an enzyme from the highlighted set (sites shown on the map and sequence).
+fn toggle_highlight(doc: &mut DnaDoc, name: &str) {
+    if let Some(i) = doc.selected_enzymes.iter().position(|e| e.eq_ignore_ascii_case(name)) {
+        doc.selected_enzymes.remove(i);
+    } else {
+        doc.selected_enzymes.push(name.to_string());
+    }
+}
+
+// =====================================================================
 // Enzymes
 // =====================================================================
 pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec<Action>, state: &mut TableState) {
@@ -53,6 +171,11 @@ pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: 
         .filter(|r| q.is_empty() || r.enz.name.to_ascii_lowercase().contains(&q) || r.enz.site.to_ascii_lowercase().contains(&q))
         .collect();
     let noncutters: Vec<&EnzymeRow> = rows.iter().filter(|r| r.sites.is_empty()).collect();
+    if let Some(sel) = &state.selected_enzyme {
+        if !shown.iter().any(|r| r.enz.name == sel) {
+            state.selected_enzyme = None;
+        }
+    }
 
     // top controls
     egui::Frame::NONE
@@ -106,94 +229,132 @@ pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: 
         });
     theme::hline(ui, theme::BORDER());
 
-    // table
+    // cards: one per enzyme, the same layout as the Features tab
     ScrollArea::vertical().id_salt("enzymes_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
-            // header row
-            let hdr_bg = theme::lit(0xf1, 0xf4, 0xf8);
-            egui::Frame::NONE.fill(hdr_bg).inner_margin(egui::Margin::symmetric(8, 5)).corner_radius(4).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(130.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
-                        ui.label(RichText::new("Enzyme").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
-                    });
-                    ui.allocate_ui_with_layout(Vec2::new(60.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
-                        ui.label(RichText::new("# Sites").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
-                    });
-                    ui.allocate_ui_with_layout(Vec2::new(330.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
-                        ui.label(RichText::new("Positions").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
-                    });
-                    ui.label(RichText::new("Notes").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+            if shown.is_empty() {
+                ui.add_space(26.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("No enzymes match this set or search.").size(13.0).color(theme::TEXT_MUTED()));
                 });
-            });
-            for (ri, r) in shown.iter().enumerate() {
-                let highlighted = doc.selected_enzymes.iter().any(|e| e.eq_ignore_ascii_case(r.enz.name));
-                let row_bg = if highlighted {
-                    theme::ACCENT_SOFT2()
-                } else if ri % 2 == 1 {
-                    theme::lit(0xfa, 0xfb, 0xfd)
-                } else {
-                    theme::lit(255, 255, 255)
-                };
-                egui::Frame::NONE.fill(row_bg).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        // enzyme name (click toggles highlight)
-                        ui.allocate_ui_with_layout(Vec2::new(130.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            let color = if highlighted { theme::ACCENT() } else { theme::TEXT() };
-                            let font = if highlighted { theme::bold(12.5) } else { FontId::proportional(12.5) };
-                            let ename: &'static str = r.enz.name;
-                            let lbl = ui.add(egui::Label::new(RichText::new(ename).font(font).color(color)).sense(Sense::click()));
-                            let lbl = lbl.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{} sites of {} ({}) · right-click for options", r.sites.len(), ename, r.enz.site));
-                            if lbl.clicked() {
-                                if let Some(i) = doc.selected_enzymes.iter().position(|e| e.eq_ignore_ascii_case(ename)) {
-                                    doc.selected_enzymes.remove(i);
-                                } else {
-                                    doc.selected_enzymes.push(ename.to_string());
-                                }
-                            }
-                            lbl.context_menu(|ui| {
-                                ui.set_min_width(198.0);
-                                super::ctx_menu::enzyme_menu(ui, doc, ename, rows, actions);
-                            });
+                ui.add_space(26.0);
+            }
+            let last = doc.len().saturating_sub(1);
+            for r in &shown {
+                let ename: &'static str = r.enz.name;
+                let highlighted = doc.selected_enzymes.iter().any(|e| e.eq_ignore_ascii_case(ename));
+                let selected = state.selected_enzyme.as_deref() == Some(ename);
+                let count = r.sites.len();
+                let (cbg, cfg) = enzyme_chip_colors(r.enz.overhang_description());
+                let marks: Vec<(usize, usize)> = r.sites.iter().map(|s| (s.pos, s.pos)).collect();
+                let oh_note = if r.enz.is_blunt() { String::new() } else { r.sites.first().map(|s| format!("  ·  overhang {}", s.overhang)).unwrap_or_default() };
+                let meta = format!("{} site{}  ·  {}{}", count, if count == 1 { "" } else { "s" }, r.enz.cut_pattern(), oh_note);
+                // screen rectangles of the position links in the card (the card itself is the click target)
+                let mut links: Vec<(usize, i64, Rect)> = Vec::new();
+                let card = list_card(
+                    ui,
+                    ("enzyme_row", ename),
+                    theme::ACCENT(),
+                    &count.to_string(),
+                    theme::ACCENT(),
+                    selected,
+                    highlighted,
+                    &marks,
+                    doc.len(),
+                    if highlighted { theme::ACCENT() } else { theme::lit(0xb6, 0xbf, 0xca) },
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(ename).font(theme::bold(13.0)).color(if highlighted { theme::ACCENT() } else { theme::TEXT() }));
+                            theme::badge(ui, r.enz.overhang_description(), cbg, cfg);
+                            ui.label(RichText::new(&meta).size(11.5).color(theme::TEXT_MUTED()));
                         });
-                        ui.allocate_ui_with_layout(Vec2::new(60.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.label(RichText::new(format!("{}", r.sites.len())).monospace().size(12.0).color(theme::TEXT()));
-                        });
-                        ui.allocate_ui_with_layout(Vec2::new(330.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 3.0;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            if r.sites.is_empty() {
+                                ui.add(egui::Label::new(RichText::new("Does not cut this sequence").size(11.0).color(theme::TEXT_MUTED())).truncate());
+                            } else {
+                                ui.label(RichText::new("Positions:").size(11.0).color(theme::TEXT_MUTED()));
                                 for (pi, s) in r.sites.iter().enumerate().take(14) {
                                     if pi > 0 {
                                         ui.label(RichText::new(",").size(11.5).color(theme::TEXT_FAINT()));
                                     }
-                                    let pos_label = format!("{}", s.top_cut);
-                                    let l = ui.add(egui::Label::new(RichText::new(pos_label).size(11.5).color(theme::ACCENT())).sense(Sense::click()));
-                                    if l.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Go to {} site at position {}", r.enz.name, s.top_cut)).clicked() {
-                                        actions.push(Action::FocusPosition((s.pos).min(doc.len().saturating_sub(1))));
-                                    }
+                                    let l = ui.add(egui::Label::new(RichText::new(format!("{}", s.top_cut)).size(11.5).color(theme::ACCENT())));
+                                    links.push((s.pos.min(last), s.top_cut, l.rect));
                                 }
                                 if r.sites.len() > 14 {
                                     ui.label(RichText::new(format!("… +{}", r.sites.len() - 14)).size(11.0).color(theme::TEXT_FAINT()));
                                 }
-                            });
+                            }
                         });
-                        let oh = r.sites.first().map(|s| s.overhang.clone()).unwrap_or_default();
-                        let note = if r.enz.is_blunt() {
-                            format!("{}  ·  blunt", r.enz.cut_pattern())
+                    },
+                );
+                // a click on a position number jumps to that site; a click elsewhere on the card selects it
+                let on_link = |pos: Pos2| links.iter().find(|(_, _, rect)| rect.contains(pos)).copied();
+                if let Some((_, cut, _)) = card.click.hover_pos().and_then(on_link) {
+                    let _ = card.click.clone().on_hover_text_at_pointer(format!("Go to {} site at position {}", ename, cut));
+                }
+                let clicked_link = if card.click.clicked() { card.click.interact_pointer_pos().and_then(on_link) } else { None };
+                if card.switched {
+                    toggle_highlight(doc, ename);
+                } else if let Some((target, _, _)) = clicked_link {
+                    state.selected_enzyme = Some(ename.to_string());
+                    actions.push(Action::FocusPosition(target));
+                } else if card.click.clicked() {
+                    state.selected_enzyme = Some(ename.to_string());
+                }
+                if !card.switched && clicked_link.is_none() && card.click.double_clicked() {
+                    toggle_highlight(doc, ename);
+                }
+                if !card.switched && card.click.secondary_clicked() {
+                    state.selected_enzyme = Some(ename.to_string());
+                }
+                card.click.context_menu(|ui| {
+                    ui.set_min_width(198.0);
+                    super::ctx_menu::enzyme_menu(ui, doc, ename, rows, actions);
+                });
+                // details for the selected enzyme
+                if selected {
+                    details_frame().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let mut hl = highlighted;
+                        if ui.checkbox(&mut hl, tr("Show on map and sequence")).changed() {
+                            toggle_highlight(doc, ename);
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Recognition site:").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+                            ui.label(RichText::new(format!("5'-{}", r.enz.site)).font(theme::mono(11.5)).color(theme::TEXT()));
+                            ui.label(RichText::new(format!("·  {}", r.enz.overhang_description())).size(11.5).color(theme::TEXT_MUTED()));
+                            if r.enz.is_type_iis() {
+                                ui.label(RichText::new("·  Type IIS").size(11.5).color(theme::TEXT_MUTED()));
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Cut:").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+                            ui.label(RichText::new(r.enz.cut_pattern()).font(theme::mono(11.0)).color(theme::ACCENT_DARK()));
+                            ui.label(RichText::new(format!("·  {}", r.enz.overhang_description())).size(11.5).color(theme::TEXT_MUTED()));
+                        });
+                        if !r.sites.is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                ui.label(RichText::new("Positions:").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+                                for (pi, s) in r.sites.iter().enumerate() {
+                                    if pi > 0 {
+                                        ui.label(RichText::new("·").size(11.0).color(theme::TEXT_FAINT()));
+                                    }
+                                    let l = ui.add(egui::Label::new(RichText::new(format!("{} ({})", s.top_cut, s.overhang)).size(11.5).color(theme::ACCENT())).sense(Sense::click()));
+                                    if l.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Go to {} site at position {}", ename, s.top_cut)).clicked() {
+                                        actions.push(Action::FocusPosition(s.pos.min(last)));
+                                    }
+                                }
+                            });
                         } else {
-                            format!("{}  ·  {} ({})", r.enz.cut_pattern(), r.enz.overhang_description(), oh)
-                        };
-                        ui.label(RichText::new(note).monospace().size(10.5).color(theme::TEXT_MUTED()));
+                            ui.label(RichText::new("Does not cut this sequence").size(12.0).color(theme::TEXT()));
+                        }
                     });
-                });
+                }
+                ui.add_space(6.0);
             }
-            if shown.is_empty() {
-                ui.add_space(20.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("No enzymes match this set or search.").size(13.0).color(theme::TEXT_MUTED()));
-                });
-                ui.add_space(20.0);
-            }
-            ui.add_space(10.0);
+            ui.add_space(6.0);
             if doc.enzyme_set != "Noncutters" && !noncutters.is_empty() {
                 let nc_bg = theme::lit(0xf3, 0xec, 0xfb);
                 egui::Frame::NONE.fill(nc_bg).inner_margin(egui::Margin::symmetric(10, 6)).corner_radius(6).show(ui, |ui| {
@@ -403,120 +564,69 @@ pub fn features_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, s
                 };
                 let summary = feature_summary(&doc.features[idx], doc);
                 let col = model::parse_hex_color(&color_hex);
-                let (bg, border, bw) = if selected {
-                    (theme::ACCENT_SOFT(), theme::ACCENT(), 1.5_f32)
-                } else {
-                    (theme::lit(255, 255, 255), theme::BORDER_SOFT(), 1.0_f32)
+                let arrow = match dir {
+                    1 => "→",
+                    2 => "←",
+                    3 => "↔",
+                    _ => "•",
                 };
-                let card = egui::Frame::NONE.fill(bg).stroke(Stroke::new(bw, border)).corner_radius(9).inner_margin(egui::Margin::symmetric(12, 8));
-                // where the visibility switch of this card sits (clicked instead of selecting)
-                let mut toggle_rect = Rect::NOTHING;
-                let inner = card.show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        // coloured accent bar + direction badge
-                        let (bar, _) = ui.allocate_exact_size(Vec2::new(5.0, 40.0), Sense::hover());
-                        ui.painter().rect_filled(bar, 2.5, col);
-                        ui.add_space(3.0);
-                        let (badge, _) = ui.allocate_exact_size(Vec2::new(28.0, 28.0), Sense::hover());
-                        // a soft disc tinted with the feature colour, with a readable arrow
-                        let disc = tint_toward(col, theme::BG_PANEL(), if theme::is_dark() { 0.78 } else { 0.80 });
-                        ui.painter().circle_filled(badge.center(), 14.0, disc);
-                        ui.painter().circle_stroke(badge.center(), 14.0, Stroke::new(1.0_f32, col));
-                        let arrow = match dir {
-                            1 => "→",
-                            2 => "←",
-                            3 => "↔",
-                            _ => "•",
-                        };
-                        let ac = match dir {
-                            1 => theme::GREEN(),
-                            2 => theme::RED(),
-                            _ => theme::TEXT_MUTED(),
-                        };
-                        ui.painter().text(badge.center(), Align2::CENTER_CENTER, arrow, theme::bold(15.0), ac);
-                        ui.add_space(4.0);
-                        ui.vertical(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(if name.is_empty() { tr("(unnamed)") } else { name.as_str() }).font(theme::bold(13.0)).color(theme::TEXT()));
-                                let (cbg, cfg) = type_chip_colors(&ftype);
-                                theme::badge(ui, &ftype, cbg, cfg);
-                                let loc = if spans_origin { format!("{}–{} ↻", start + 1, end - len) } else { format!("{}–{}", start + 1, end) };
-                                ui.label(RichText::new(format!("{}  ·  {} bp", loc, genecraft::sequtil::fmt_int(total_len))).size(11.5).color(theme::TEXT_MUTED()));
-                                if let Some(m) = doc.feature_mutations(&doc.features[idx]) {
-                                    theme::badge(ui, &m.short_label(), theme::RED_SOFT(), theme::RED());
-                                }
-                            });
-                            if !summary.is_empty() {
-                                ui.add(egui::Label::new(RichText::new(&summary).size(11.0).color(theme::TEXT_MUTED())).truncate());
-                            }
+                let ac = match dir {
+                    1 => theme::GREEN(),
+                    2 => theme::RED(),
+                    _ => theme::TEXT_MUTED(),
+                };
+                let marks = [(start, end)];
+                let card = list_card(
+                    ui,
+                    ("feat_row", fid),
+                    col,
+                    arrow,
+                    ac,
+                    selected,
+                    visible,
+                    &marks,
+                    len,
+                    if visible { col } else { theme::lit(0xb6, 0xbf, 0xca) },
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(if name.is_empty() { tr("(unnamed)") } else { name.as_str() }).font(theme::bold(13.0)).color(theme::TEXT()));
+                            let (cbg, cfg) = type_chip_colors(&ftype);
+                            theme::badge(ui, &ftype, cbg, cfg);
+                            let loc = if spans_origin { format!("{}–{} ↻", start + 1, end - len) } else { format!("{}–{}", start + 1, end) };
+                            ui.label(RichText::new(format!("{}  ·  {} bp", loc, genecraft::sequtil::fmt_int(total_len))).size(11.5).color(theme::TEXT_MUTED()));
                             if let Some(m) = doc.feature_mutations(&doc.features[idx]) {
-                                ui.add(egui::Label::new(RichText::new(format!("Mutations: {}", m.summary())).size(11.0).color(theme::RED())).truncate());
+                                theme::badge(ui, &m.short_label(), theme::RED_SOFT(), theme::RED());
                             }
                         });
-                        // right side: visibility switch + miniature map track
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let (sw, sw_resp) = ui.allocate_exact_size(Vec2::new(30.0, 16.0), Sense::click());
-                            toggle_rect = sw;
-                            let p = ui.painter();
-                            let track_col = if visible { theme::ACCENT() } else { theme::lit(0xc3, 0xcb, 0xd5) };
-                            p.rect_filled(sw, 8.0, if visible { theme::ACCENT_SOFT() } else { theme::lit(0xe8, 0xec, 0xf1) });
-                            p.rect_stroke(sw, 8.0, Stroke::new(1.0_f32, track_col), egui::StrokeKind::Inside);
-                            let kx = if visible { sw.right() - 8.0 } else { sw.left() + 8.0 };
-                            p.circle_filled(Pos2::new(kx, sw.center().y), 5.5, if visible { theme::ACCENT() } else { theme::lit(0x9a, 0xa5, 0xb1) });
-                            let _ = sw_resp;
-                            ui.add_space(8.0);
-                            let (track, _) = ui.allocate_exact_size(Vec2::new(128.0, 10.0), Sense::hover());
-                            let p = ui.painter();
-                            p.rect_filled(track, 5.0, if theme::is_dark() { theme::lit(0x2a, 0x33, 0x40) } else { theme::lit(0xe3, 0xe8, 0xef) });
-                            if len > 0 {
-                                let s = (start as f32 / len as f32).clamp(0.0, 1.0);
-                                let e = (end as f32 / len as f32).clamp(0.0, 1.0);
-                                let x0 = track.left() + s * track.width();
-                                let x1 = track.left() + e * track.width();
-                                let w = (x1 - x0).max(4.0).min(track.right() - x0);
-                                let r = Rect::from_min_size(Pos2::new(x0, track.top()), Vec2::new(w, track.height()));
-                                p.rect_filled(r, 5.0, if visible { col } else { theme::lit(0xb6, 0xbf, 0xca) });
-                            }
-                        });
-                    });
-                });
-                let row_rect = inner.response.rect;
-                let click = ui.interact(row_rect, ui.id().with(("feat_row", fid)), Sense::click());
-                let mut toggled = false;
-                if click.clicked() {
-                    let on_switch = click.interact_pointer_pos().map(|pos| toggle_rect.contains(pos)).unwrap_or(false);
-                    if on_switch {
-                        toggled = true;
-                    } else {
-                        doc.selected_feature = Some(fid);
-                        doc.selected_primer = None;
-                    }
-                }
-                if toggled {
-                    doc.features[idx].visible = !visible;
-                } else if click.double_clicked() {
-                    doc.selected_feature = Some(fid);
-                    actions.push(Action::EditFeature(Some(fid)));
-                }
-                if !toggled && click.secondary_clicked() {
+                        if !summary.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(&summary).size(11.0).color(theme::TEXT_MUTED())).truncate());
+                        }
+                        if let Some(m) = doc.feature_mutations(&doc.features[idx]) {
+                            ui.add(egui::Label::new(RichText::new(format!("Mutations: {}", m.summary())).size(11.0).color(theme::RED())).truncate());
+                        }
+                    },
+                );
+                if card.click.clicked() && !card.switched {
                     doc.selected_feature = Some(fid);
                     doc.selected_primer = None;
                 }
-                click.context_menu(|ui| {
+                if card.switched {
+                    doc.features[idx].visible = !visible;
+                } else if card.click.double_clicked() {
+                    doc.selected_feature = Some(fid);
+                    actions.push(Action::EditFeature(Some(fid)));
+                }
+                if !card.switched && card.click.secondary_clicked() {
+                    doc.selected_feature = Some(fid);
+                    doc.selected_primer = None;
+                }
+                card.click.context_menu(|ui| {
                     ui.set_min_width(204.0);
                     super::ctx_menu::feature_menu(ui, doc, fid, actions);
                 });
-                if click.hovered() && !selected && !toggled {
-                    ui.painter().rect_stroke(row_rect, 9.0, Stroke::new(1.0_f32, theme::lit(0xb9, 0xcf, 0xec)), egui::StrokeKind::Inside);
-                }
                 // details for the selected feature
                 if selected {
-                    egui::Frame::NONE
-                        .fill(theme::ACCENT_SOFT2())
-                        .inner_margin(theme::margin(40, 6, 12, 10))
-                        .corner_radius(8)
-                        .show(ui, |ui| {
+                    details_frame().show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             let f = &mut doc.features[idx];
                             let gene = f.qualifier("gene").map(genecraft::sequtil::html_to_text).unwrap_or_default();
@@ -644,8 +754,9 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
     });
     theme::hline(ui, theme::BORDER());
 
+    // cards: one per primer, the same layout as the Features tab
     ScrollArea::vertical().id_salt("primers_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
             if n == 0 {
                 ui.add_space(30.0);
                 ui.vertical_centered(|ui| {
@@ -656,86 +767,90 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                 ui.add_space(30.0);
                 return;
             }
-            egui::Frame::NONE.fill(theme::lit(0xf1, 0xf4, 0xf8)).inner_margin(egui::Margin::symmetric(10, 5)).corner_radius(4).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(24.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("").size(11.0)); });
-                    ui.allocate_ui_with_layout(Vec2::new(140.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("Primer").font(theme::bold(11.5)).color(theme::TEXT_MUTED())); });
-                    ui.allocate_ui_with_layout(Vec2::new(360.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("Sequence (5'→3')").font(theme::bold(11.5)).color(theme::TEXT_MUTED())); });
-                    ui.allocate_ui_with_layout(Vec2::new(48.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("Length").font(theme::bold(11.5)).color(theme::TEXT_MUTED())); });
-                    ui.allocate_ui_with_layout(Vec2::new(56.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("Tm").font(theme::bold(11.5)).color(theme::TEXT_MUTED())); });
-                    ui.allocate_ui_with_layout(Vec2::new(56.0, 18.0), Layout::left_to_right(Align::Center), |ui| { ui.label(RichText::new("GC%").font(theme::bold(11.5)).color(theme::TEXT_MUTED())); });
-                    ui.label(RichText::new("Binding Sites").font(theme::bold(11.5)).color(theme::TEXT_MUTED()));
+            if shown.is_empty() {
+                ui.add_space(26.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("No primer matches the search.").size(12.5).color(theme::TEXT_MUTED()));
                 });
-            });
-            for (ri, &idx) in shown.iter().enumerate() {
+                ui.add_space(26.0);
+                return;
+            }
+            for &idx in &shown {
                 let pid = doc.primers[idx].id;
                 let selected = doc.selected_primer == Some(pid);
                 let (name, sequence, length, tm, gc, visible, bindings, description) = {
                     let p = &doc.primers[idx];
                     (p.name.clone(), p.sequence.clone(), p.len(), p.tm(), p.gc(), p.visible, p.bindings.clone(), p.description.clone())
                 };
-                let bg = if selected {
-                    theme::ACCENT_SOFT()
-                } else if ri % 2 == 1 {
-                    theme::lit(0xfa, 0xfb, 0xfd)
-                } else {
-                    theme::lit(255, 255, 255)
+                // direction from the binding sites: a primer matching the top strand points right
+                let fwd = bindings.iter().any(|b| b.bound_strand == 1);
+                let rev = bindings.iter().any(|b| b.bound_strand == 0);
+                let (arrow, ac) = match (fwd, rev) {
+                    (true, true) => ("↔", theme::TEXT_MUTED()),
+                    (true, false) => ("→", theme::GREEN()),
+                    (false, true) => ("←", theme::RED()),
+                    (false, false) => ("•", theme::TEXT_MUTED()),
                 };
-                let frame = egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::symmetric(10, 5)).corner_radius(4);
-                let inner = frame.show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.allocate_ui_with_layout(Vec2::new(24.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                            ui.painter().circle_filled(r.center(), 4.5, if visible { theme::PURPLE() } else { theme::TEXT_FAINT() });
+                let (role, rbg, rfg) = match (fwd, rev) {
+                    (true, true) => ("Forward + reverse", theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c)),
+                    (true, false) => ("Forward", theme::GREEN_SOFT(), theme::lit(0x1c, 0x5e, 0x37)),
+                    (false, true) => ("Reverse", theme::lit(0xec, 0xe7, 0xfb), theme::lit(0x4c, 0x33, 0x8c)),
+                    (false, false) => ("No binding site", theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c)),
+                };
+                let sites_txt = if bindings.is_empty() {
+                    "no binding site".to_string()
+                } else {
+                    let mut v: Vec<String> = bindings.iter().take(3).map(|b| format!("{}–{}", b.start + 1, b.end.min(doc.len()))).collect();
+                    if bindings.len() > 3 {
+                        v.push(format!("+{}", bindings.len() - 3));
+                    }
+                    v.join(", ")
+                };
+                let meta = format!("{}  ·  {} nt  ·  Tm {:.1}°C  ·  GC {:.1}%", sites_txt, length, tm, gc);
+                let marks: Vec<(usize, usize)> = bindings.iter().map(|b| (b.start, b.end)).collect();
+                let card = list_card(
+                    ui,
+                    ("primer_row", pid),
+                    theme::PURPLE(),
+                    arrow,
+                    ac,
+                    selected,
+                    visible,
+                    &marks,
+                    doc.len(),
+                    if visible { theme::PURPLE() } else { theme::lit(0xb6, 0xbf, 0xca) },
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(if name.is_empty() { "(unnamed)" } else { name.as_str() }).font(theme::bold(13.0)).color(theme::TEXT()));
+                            theme::badge(ui, role, rbg, rfg);
+                            ui.label(RichText::new(&meta).size(11.5).color(theme::TEXT_MUTED()));
                         });
-                        ui.allocate_ui_with_layout(Vec2::new(140.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(if name.is_empty() { "(unnamed)" } else { &name }).font(theme::bold(12.5)).color(theme::TEXT())).truncate());
-                        });
-                        ui.allocate_ui_with_layout(Vec2::new(360.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(sequence.clone()).font(theme::mono(11.0)).color(theme::ACCENT_DARK())).truncate());
-                        });
-                        ui.allocate_ui_with_layout(Vec2::new(48.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.label(RichText::new(format!("{}", length)).size(12.0));
-                        });
-                        ui.allocate_ui_with_layout(Vec2::new(56.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.label(RichText::new(format!("{:.0}°C", tm)).size(12.0));
-                        });
-                        ui.allocate_ui_with_layout(Vec2::new(56.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.label(RichText::new(format!("{:.0}%", gc)).size(12.0));
-                        });
-                        if bindings.is_empty() {
-                            ui.label(RichText::new("no binding site").size(11.5).color(theme::TEXT_FAINT()));
-                        } else {
-                            let txt: Vec<String> = bindings.iter().take(3).map(|b| format!("{}–{}", b.start + 1, b.end.min(doc.len()))).collect();
-                            ui.label(RichText::new(txt.join(", ")).monospace().size(11.0).color(theme::TEXT_MUTED()));
-                        }
-                    });
-                });
-                let row_rect = inner.response.rect;
-                let click = ui.interact(row_rect, ui.id().with(("primer_row", pid)), Sense::click());
-                if click.clicked() {
+                        ui.add(egui::Label::new(RichText::new(sequence.clone()).font(theme::mono(11.0)).color(theme::ACCENT_DARK())).truncate());
+                    },
+                );
+                if card.click.clicked() && !card.switched {
                     doc.selected_primer = Some(pid);
                     doc.selected_feature = None;
                 }
-                if click.double_clicked() {
+                if card.switched {
+                    doc.primers[idx].visible = !visible;
+                } else if card.click.double_clicked() {
                     doc.selected_primer = Some(pid);
                     actions.push(Action::EditPrimer(Some(pid)));
                 }
-                if click.secondary_clicked() {
+                if !card.switched && card.click.secondary_clicked() {
                     doc.selected_primer = Some(pid);
                     doc.selected_feature = None;
                 }
-                click.context_menu(|ui| {
+                card.click.context_menu(|ui| {
                     ui.set_min_width(216.0);
                     super::ctx_menu::primer_menu(ui, doc, pid, actions);
                 });
-                if click.hovered() {
-                    ui.painter().rect_stroke(row_rect, 4.0, Stroke::new(1.0, theme::lit(0xb9, 0xcf, 0xec)), egui::StrokeKind::Inside);
-                }
+                // details for the selected primer
                 if selected {
-                    egui::Frame::NONE.fill(theme::ACCENT_SOFT2()).inner_margin(theme::margin(46, 6, 12, 10)).corner_radius(6).show(ui, |ui| {
+                    details_frame().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.checkbox(&mut doc.primers[idx].visible, "Show on map and sequence");
+                        ui.checkbox(&mut doc.primers[idx].visible, tr("Show on map and sequence"));
                         ui.add_space(2.0);
                         let role_fwd = !(bindings.iter().any(|b| b.bound_strand == 1) == false && bindings.iter().any(|b| b.bound_strand == 0));
                         ui.horizontal(|ui| {
@@ -781,8 +896,9 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                         }
                     });
                 }
+                ui.add_space(6.0);
             }
-            ui.add_space(12.0);
+            ui.add_space(6.0);
         });
     });
 }
@@ -1003,5 +1119,175 @@ pub fn gel_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
 pub fn normalize_tab(doc: &mut DnaDoc) {
     if doc.view_tab == ViewTab::Gel && doc.gel.is_none() {
         // keep Gel tab visible as an empty prompt; nothing to do
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    /// Draw one frame inside a central panel, as the tab area of the main window does.
+    fn run_frame(ctx: &egui::Context, events: Vec<egui::Event>, mut draw: impl FnMut(&mut Ui)) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| draw(ui));
+        })
+    }
+
+    fn pointer(pos: Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    /// Collect the text of every text shape emitted during a pass.
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    /// On-screen rectangle of a piece of text emitted during a pass (the last match wins).
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    fn enzymes_frame(ctx: &egui::Context, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec<Action>, state: &mut TableState, events: Vec<egui::Event>) -> egui::FullOutput {
+        run_frame(ctx, events, |ui| enzymes_view(ui, doc, rows, actions, state))
+    }
+
+    fn primers_frame(ctx: &egui::Context, doc: &mut DnaDoc, actions: &mut Vec<Action>, state: &mut TableState, status: &mut String, events: Vec<egui::Event>) -> egui::FullOutput {
+        run_frame(ctx, events, |ui| primers_view(ui, doc, actions, state, status))
+    }
+
+    #[test]
+    fn enzyme_cards_reuse_the_feature_card_layout() {
+        let ctx = test_ctx();
+        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        doc.enzyme_set = "Unique 6+ Cutters".to_string();
+        doc.selected_enzymes.clear();
+        let rows = enzymes::analyze_all(&doc.seq, doc.is_circular());
+        let first = enzymes::filter_rows(&rows, &doc.enzyme_set)
+            .into_iter()
+            .filter(|r| !r.sites.is_empty())
+            .min_by(|a, b| a.enz.name.cmp(b.enz.name))
+            .expect("a unique cutter in the sample");
+        let name = first.enz.name;
+        let chip = first.enz.overhang_description();
+        let cut = first.sites[0].top_cut;
+        let target = first.sites[0].pos.min(doc.len() - 1);
+        let mut state = TableState::default();
+        let mut actions: Vec<Action> = Vec::new();
+
+        // the card shows the enzyme name, its cut-kind chip, count + cut pattern and the position links
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let out = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == name), "the enzyme name is on its card: {:?}", all.iter().take(25).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == chip), "the cut-kind chip {}: {:?}", chip, all.iter().take(25).collect::<Vec<_>>());
+        let meta = format!("1 site  ·  {}", first.enz.cut_pattern());
+        assert!(all.iter().any(|t| t.starts_with(&meta)), "count and cut pattern `{}`: {:?}", meta, all.iter().filter(|t| t.contains("site")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == "Positions:"), "position links on the card");
+        assert!(!all.iter().any(|t| t == "Recognition site:"), "no details before the card is selected");
+
+        // clicking a position number in the card jumps to that site and selects the enzyme
+        let pos = text_rect(&out.shapes, &format!("{}", cut)).expect("position link").center();
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![pointer(pos, false)]);
+        assert!(actions.iter().any(|a| matches!(a, Action::FocusPosition(p) if *p == target)), "the position link jumps to the site: {:?}", actions);
+        assert_eq!(state.selected_enzyme.as_deref(), Some(name), "the clicked card is selected");
+
+        // the selected card expands the details panel: recognition site, cut pattern, the checkbox
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let out = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "Recognition site:"), "details: {:?}", all.iter().filter(|t| t.contains("site") || t.contains("Recognition") || t.contains("Cut")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == "Cut:"));
+        let show = tr("Show on map and sequence");
+        let cb = text_rect(&out.shapes, show).expect("highlight checkbox in the details panel").center();
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![egui::Event::PointerMoved(cb), pointer(cb, true)]);
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![pointer(cb, false)]);
+        assert!(doc.selected_enzymes.iter().any(|e| e.eq_ignore_ascii_case(name)), "the checkbox highlights the enzyme: {:?}", doc.selected_enzymes);
+    }
+
+    #[test]
+    fn primer_cards_reuse_the_feature_card_layout() {
+        let ctx = test_ctx();
+        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        assert!(!doc.primers.is_empty(), "the sample carries primers");
+        let pid = doc.primers[0].id;
+        let name = doc.primers[0].name.clone();
+        let seq = doc.primers[0].sequence.clone();
+        let mut state = TableState::default();
+        let mut actions: Vec<Action> = Vec::new();
+        let mut status = String::new();
+
+        // the card shows the primer name, its strand chip, the binding/length/Tm/GC line and the sequence
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, Vec::new());
+        let out = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == &name), "the primer name is on its card: {:?}", all.iter().take(25).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == &seq), "the primer sequence is the card's second line");
+        assert!(all.iter().any(|t| t == "Forward" || t == "Reverse"), "the strand chip: {:?}", all.iter().take(25).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.contains(" nt  ·  Tm ")), "length, Tm and GC on the card: {:?}", all.iter().filter(|t| t.contains("Tm")).collect::<Vec<_>>());
+        assert!(doc.primers[0].visible, "visible by default");
+
+        // clicking the card selects the primer and opens the details panel
+        let pos = text_rect(&out.shapes, &name).expect("primer name").center();
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, vec![pointer(pos, false)]);
+        assert_eq!(doc.selected_primer, Some(pid), "the clicked card is selected");
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, Vec::new());
+        let out = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "Site 1:"), "the details panel lists the binding sites: {:?}", all.iter().filter(|t| t.contains("Site")).collect::<Vec<_>>());
+
+        // the checkbox in the details panel hides the primer (the same flag as the card switch)
+        let show = tr("Show on map and sequence");
+        let cb = text_rect(&out.shapes, show).expect("visibility checkbox in the details panel").center();
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, vec![egui::Event::PointerMoved(cb), pointer(cb, true)]);
+        let _ = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, vec![pointer(cb, false)]);
+        assert!(!doc.primers[0].visible, "the checkbox hides the primer");
     }
 }
