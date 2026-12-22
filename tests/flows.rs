@@ -108,7 +108,7 @@ fn golden_gate_flow_creates_product() {
             assert!(ev.ok, "messages: {:?}", ev.messages);
             // the read-only diagnostics are reported next to the verdict, not as part of it
             assert_eq!(ev.diagnostics.len(), 3, "{:?}", ev.diagnostics);
-            assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct and non-palindromic");
+            assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
             assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
             assert!(
                 ev.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"),
@@ -2222,7 +2222,7 @@ fn primer_design_flow_gives_validated_gibson_and_golden_gate_protocols() {
     assert!(proto_gg.contains("[OK]") && proto_gg.contains("BsaI"));
     // the Golden Gate diagnostics travel with the design result, separate from ok and validations
     assert_eq!(res_gg.diagnostics.len(), 3, "{:?}", res_gg.diagnostics);
-    assert_eq!(res_gg.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct and non-palindromic");
+    assert_eq!(res_gg.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
     assert_eq!(res_gg.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
     assert!(res_gg.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"), "{:?}", res_gg.diagnostics);
     assert!(res_gg.validations.iter().all(|v| v.ok), "diagnostics never turn a validation red");

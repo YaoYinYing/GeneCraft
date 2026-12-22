@@ -1049,8 +1049,9 @@ pub struct GgEval {
     pub messages: Vec<String>,
     pub product: Option<GgProduct>,
     /// Read-only observations about the evaluation that never change `ok`: whether the overhangs
-    /// of the assembled fragments are distinct and non-palindromic, the per-part site counts, and
-    /// whether the product can be cut again by the same enzyme.
+    /// of the assembled fragments are distinct, non-palindromic and not reverse complements of
+    /// each other, the per-part site counts, and whether the product can be cut again by the same
+    /// enzyme.
     pub diagnostics: Vec<String>,
 }
 
@@ -1326,8 +1327,8 @@ pub fn evaluate_golden_gate(parts: &[&DnaDoc], enzyme_name: &str) -> GgEval {
 /// Read-only Golden Gate diagnostics (1.11.0): the facts the path search does not check. They are
 /// stored in [`GgEval::diagnostics`] and never influence `ok`.
 ///
-/// * overhang uniqueness and palindromes of the assembled fragments (or of every candidate
-///   fragment when no assembly path was found),
+/// * overhang uniqueness, palindromes and reverse-complement pairs of the assembled fragments
+///   (or of every candidate fragment when no assembly path was found),
 /// * the per-part site counts already computed during the evaluation,
 /// * whether the assembled product still contains usable sites for the same enzyme.
 fn golden_gate_diagnostics(
@@ -1348,7 +1349,7 @@ fn golden_gate_diagnostics(
         list.iter().find(|(x, _)| x == oh).map(|(_, c)| *c).unwrap_or(0)
     }
     let norm = |s: &str| s.trim().to_ascii_uppercase();
-    let palindromic = |oh: &str| sequtil::revcomp(oh.as_bytes()) == oh.as_bytes();
+    let palindromic = |oh: &str| sequtil::revcomp_str(oh) == oh;
     let mut out: Vec<String> = Vec::new();
     match order {
         Some(order) => {
@@ -1379,8 +1380,21 @@ fn golden_gate_diagnostics(
                     issues.push(format!("Overhangs: {} is the end overhang of {} fragments of the assembly", oh, ne));
                 }
             }
+            // Two junctions whose overhangs are reverse complements (e.g. AGGT and ACCT) are each
+            // distinct and non-palindromic, yet their ends can also ligate head-to-head (two start
+            // overhangs) or tail-to-tail (two end overhangs): they are not independent ligation sites.
+            for (i, a) in junctions.iter().enumerate() {
+                for b in &junctions[i + 1..] {
+                    if sequtil::revcomp_str(a) == *b {
+                        issues.push(format!(
+                            "Overhangs: {} and {} are reverse complements (their ends can also ligate head-to-head or tail-to-tail)",
+                            a, b
+                        ));
+                    }
+                }
+            }
             if issues.is_empty() {
-                out.push(format!("Overhangs: {} junction(s) ({}) — all distinct and non-palindromic", junctions.len(), junctions.join(", ")));
+                out.push(format!("Overhangs: {} junction(s) ({}) — all distinct, non-palindromic, no reverse-complement pairs", junctions.len(), junctions.join(", ")));
             } else {
                 out.extend(issues);
             }
@@ -1389,10 +1403,16 @@ fn golden_gate_diagnostics(
             if !fragments.is_empty() {
                 let mut distinct: Vec<String> = Vec::new();
                 let mut pal: Vec<String> = Vec::new();
+                let mut start_set: Vec<String> = Vec::new();
+                let mut end_set: Vec<String> = Vec::new();
                 for f in fragments {
-                    for oh in [norm(&f.start_oh), norm(&f.end_oh)] {
+                    for (oh, is_start) in [(norm(&f.start_oh), true), (norm(&f.end_oh), false)] {
                         if oh.is_empty() {
                             continue;
+                        }
+                        let set = if is_start { &mut start_set } else { &mut end_set };
+                        if !set.contains(&oh) {
+                            set.push(oh.clone());
                         }
                         if !distinct.contains(&oh) {
                             distinct.push(oh.clone());
@@ -1402,9 +1422,29 @@ fn golden_gate_diagnostics(
                         }
                     }
                 }
+                // Reverse-complement pairs that could cross-ligate: two start overhangs (head-to-head)
+                // or two end overhangs (tail-to-tail). A start overhang and an end overhang with
+                // reverse-complement strings expose the same tail (end overhangs are read on the
+                // opposite strand), so they are not a pair.
+                let mut comp: Vec<String> = Vec::new();
+                for set in [&start_set, &end_set] {
+                    for (i, a) in set.iter().enumerate() {
+                        for b in &set[i + 1..] {
+                            if sequtil::revcomp_str(a) == *b {
+                                let pair = format!("{}/{}", a, b);
+                                if !comp.contains(&pair) {
+                                    comp.push(pair);
+                                }
+                            }
+                        }
+                    }
+                }
                 let mut line = format!("Overhangs: {} distinct overhang(s) across {} fragment(s) ({})", distinct.len(), fragments.len(), distinct.join(", "));
                 if !pal.is_empty() {
                     line.push_str(&format!("; palindromic: {}", pal.join(", ")));
+                }
+                if !comp.is_empty() {
+                    line.push_str(&format!("; reverse-complement pairs: {}", comp.join(", ")));
                 }
                 out.push(line);
             }
@@ -1528,7 +1568,7 @@ mod tests {
         // diagnostics are read-only: they never change the verdict or its messages
         assert!(ev.messages.is_empty(), "messages: {:?}", ev.messages);
         assert_eq!(ev.diagnostics.len(), 3, "{:?}", ev.diagnostics);
-        assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct and non-palindromic");
+        assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
         assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
         // the synthetic acceptor keeps its two flanking BsaI sites in the assembled product
         assert_eq!(
@@ -1577,7 +1617,7 @@ mod tests {
         let clean = vec![frag(0, "GCTT", "ACGA"), frag(1, "ACGA", "GCTT")];
         let d2 = golden_gate_diagnostics(&clean, Some(&[0, 1]), &["pVec".to_string(), "pIns".to_string()], &[2, 2], &enz, None);
         assert_eq!(d2.len(), 2, "{:?}", d2);
-        assert_eq!(d2[0], "Overhangs: 2 junction(s) (GCTT, ACGA) — all distinct and non-palindromic");
+        assert_eq!(d2[0], "Overhangs: 2 junction(s) (GCTT, ACGA) — all distinct, non-palindromic, no reverse-complement pairs");
         assert_eq!(d2[1], "Sites per part (BsaI): pVec 2, pIns 2");
         // a product that still carries usable sites vs. one that does not
         let recut = b"AAAAAGGTCTCAAAAAAGGTCTCAAAA".to_vec();
@@ -1588,6 +1628,57 @@ mod tests {
         let d4 = golden_gate_diagnostics(&clean, Some(&[0, 1]), &[], &[], &enz, Some(&clean_product));
         assert_eq!(d4.len(), 2, "{:?}", d4);
         assert_eq!(d4[1], "Product re-digest: no usable BsaI sites remain in the 28 bp product");
+    }
+
+    #[test]
+    fn golden_gate_diagnostics_flag_reverse_complement_overhangs() {
+        fn frag(part_idx: usize, start_oh: &str, end_oh: &str) -> GgFragment {
+            GgFragment {
+                part_idx,
+                part_name: format!("p{}", part_idx),
+                seq: Vec::new(),
+                start_oh: start_oh.to_string(),
+                end_oh: end_oh.to_string(),
+                src_start: 0,
+                circular: true,
+                top_cut: 0,
+            }
+        }
+        let enz = enzymes::enzyme_by_name("BsaI").unwrap();
+        // AGGT and ACCT are distinct and neither is palindromic, but they are reverse complements:
+        // their ends can ligate head-to-head or tail-to-tail, so the path is not reported as clean
+        let frags = vec![frag(0, "AGGT", "ACCT"), frag(1, "ACCT", "AGGT")];
+        let diags = golden_gate_diagnostics(&frags, Some(&[0, 1]), &[], &[], &enz, None);
+        assert_eq!(
+            diags,
+            vec!["Overhangs: AGGT and ACCT are reverse complements (their ends can also ligate head-to-head or tail-to-tail)".to_string()],
+            "{:?}",
+            diags
+        );
+        assert!(diags.iter().all(|d| !d.contains("all distinct")), "a complementary pair is not reported as clean: {:?}", diags);
+        // a palindromic overhang is reported once as palindromic, not again as its own pair
+        let pal = vec![frag(0, "GATC", "TGCT"), frag(1, "TGCT", "GATC")];
+        let d_pal = golden_gate_diagnostics(&pal, Some(&[0, 1]), &[], &[], &enz, None);
+        assert_eq!(d_pal, vec!["Overhangs: GATC is palindromic (self-complementary)".to_string()], "{:?}", d_pal);
+        // no path: the summary names the complementary pair when both occur at the same end type...
+        let open = vec![frag(0, "AGGT", "TTTT"), frag(1, "ACCT", "CCCC")];
+        let d_open = golden_gate_diagnostics(&open, None, &[], &[], &enz, None);
+        assert_eq!(
+            d_open,
+            vec!["Overhangs: 4 distinct overhang(s) across 2 fragment(s) (AGGT, TTTT, ACCT, CCCC); reverse-complement pairs: AGGT/ACCT".to_string()],
+            "{:?}",
+            d_open
+        );
+        // ...but not when one is a start overhang and the other an end overhang: end overhangs are
+        // read on the opposite strand, so those two fragments expose the same tail, not complementary ones
+        let mixed = vec![frag(0, "AGGT", "GGGG"), frag(1, "CCCC", "ACCT")];
+        let d_mixed = golden_gate_diagnostics(&mixed, None, &[], &[], &enz, None);
+        assert_eq!(
+            d_mixed,
+            vec!["Overhangs: 4 distinct overhang(s) across 2 fragment(s) (AGGT, GGGG, CCCC, ACCT)".to_string()],
+            "{:?}",
+            d_mixed
+        );
     }
 
     #[test]

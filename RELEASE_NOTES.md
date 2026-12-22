@@ -1,6 +1,6 @@
 GeneCraft 1.11.0 — what's new
 
-- Golden Gate results now carry read-only diagnostics beside the design — overhang uniqueness and palindromes, usable sites per part, and whether the assembled product is re-cut by the same enzyme — so a green result no longer hides checks that were never made (`golden_gate_diagnostics_report_overhangs_sites_and_recut`, `golden_gate_flow_creates_product`).
+- Golden Gate results now carry read-only diagnostics beside the design — overhang uniqueness, palindromes and reverse-complement pairs, usable sites per part, and whether the assembled product is re-cut by the same enzyme — so a green result no longer hides checks that were never made (`golden_gate_diagnostics_report_overhangs_sites_and_recut`, `golden_gate_flow_creates_product`).
 - CDS features flag an internal stop codon and a join() whose coding length after codon_start is not a multiple of three, in the feature table, description panel and sequence-view tooltip (`internal_stop_codon_check_is_table_driven`, `join_frame_check_is_table_driven`, `cds_checks_flag_an_internal_stop_and_the_join_frame`).
 - transl_table is labelled as recorded but not applied and whole-sequence codon usage as frame 1 including non-coding bases (`transl_table_is_recorded_but_not_applied`, `codon_dialog_says_when_it_counts_the_whole_sequence_in_frame_1`); c. labels now honour codon_start (`c_labels_are_numbered_from_c1_of_the_codon_start_reading_frame`).
 
