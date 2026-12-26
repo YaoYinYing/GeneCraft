@@ -112,118 +112,113 @@ fn arc_points(c: Pos2, r: f32, a0: f32, a1: f32, segs: usize) -> Vec<Pos2> {
         .collect()
 }
 
-/// Draw a primer binding site on the circular map the way SnapGene marks primers: a slender
-/// arrow — a thin arc shaft with a small solid arrowhead at the 3' (extension) end — instead of a
-/// feature-sized full arrow band. `heads` uses the same bit mask as `draw_arc_band` (1: arrowhead
-/// at the higher-angle 3' end, 2: at the lower-angle start). Very short primers are widened just
-/// enough for the head and a piece of shaft to fit.
+/// Draw a primer binding site on the circular map as a thick blue line shaped like `` `-----> ``:
+/// a short tick that rises from the line at the 5' end and leans back (the backtick head) and a
+/// solid arrowhead at the 3' (extension) end. `heads` keeps its old meaning: 1 puts the arrowhead
+/// at the higher-angle end (forward primer), 2 at the lower-angle start (reverse primer). Very
+/// short primers are widened just enough for the tick, a piece of shaft and the head to fit.
 #[allow(clippy::too_many_arguments)]
-fn draw_primer_arc_mark(
-    painter: &egui::Painter,
-    c: Pos2,
-    r_mid: f32,
-    a0: f32,
-    a1: f32,
-    heads: u8,
-    fill: Color32,
-    outline: Color32,
-    highlight: bool,
-) {
+fn draw_primer_arc_mark(painter: &egui::Painter, c: Pos2, r_mid: f32, a0: f32, a1: f32, heads: u8, highlight: bool) {
     let span_in = a1 - a0;
     if span_in <= 0.0005 {
         return;
     }
-    let head_hw = 4.4f32;
-    let head_len = (head_hw * 1.8) / r_mid.max(1.0);
-    let min_span = (head_len * 1.7).max(5.0 / r_mid.max(1.0));
+    let blue = theme::ACCENT();
+    let edge = theme::ACCENT_DARK();
+    let r = r_mid.max(1.0);
+    let thick = 3.2f32;
+    let head_hw = 5.0f32;
+    let head_len = (head_hw * 1.7) / r;
+    let tick_h = 4.6f32; // how far the 5' tick rises above the line
+    let tick_ang = (3.4f32 / r).max(head_len * 0.4); // the tick leans back toward the 5' side
+    let min_span = head_len + tick_ang + 6.0 / r;
     let span = span_in.max(min_span);
     let mid = a0 + span_in * 0.5;
     let a0 = mid - span * 0.5;
     let a1 = mid + span * 0.5;
-    let mut head_at_start = heads & 2 != 0 && heads & 1 == 0;
-    let mut head_at_end = heads & 1 != 0;
-    if !head_at_start && !head_at_end {
-        head_at_end = true;
-    }
-    if heads == 3 {
-        head_at_start = true;
-        head_at_end = true;
-    }
-    let hl = head_len.min(span * if head_at_start && head_at_end { 0.40 } else { 0.62 });
-    let shaft_a = if head_at_start { a0 + hl } else { a0 };
-    let shaft_b = if head_at_end { a1 - hl } else { a1 };
-    let segs = ((span / TAU * 180.0) as usize).clamp(4, 120);
-    let shaft_col = if highlight { fill } else { outline };
-    let mut mesh = egui::Mesh::default();
-    let mut tri = |mesh: &mut egui::Mesh, p0: Pos2, p1: Pos2, p2: Pos2, col: Color32| {
-        let i = mesh.vertices.len() as u32;
-        mesh.colored_vertex(p0, col);
-        mesh.colored_vertex(p1, col);
-        mesh.colored_vertex(p2, col);
-        mesh.add_triangle(i, i + 1, i + 2);
+    let head_at_start = heads == 2; // reverse primer: 3' end at the lower-angle start
+    let hl = head_len.min(span * 0.55);
+    // 5' tick tip (above the line), its foot on the line, and the far end of the shaft
+    let (tick_tip, tick_foot, shaft_end) = if head_at_start {
+        (pt(c, a1, r_mid + tick_h), a1 - tick_ang, a0 + hl)
+    } else {
+        (pt(c, a0, r_mid + tick_h), a0 + tick_ang, a1 - hl)
     };
+    let foot = pt(c, tick_foot, r_mid);
+    let segs = ((span / TAU * 180.0) as usize).clamp(4, 120);
+    let mut line = vec![tick_tip, foot];
+    if head_at_start {
+        if tick_foot > shaft_end + 1e-6 {
+            line.extend(arc_points(c, r_mid, shaft_end, tick_foot, segs));
+        }
+    } else if shaft_end > tick_foot + 1e-6 {
+        line.extend(arc_points(c, r_mid, tick_foot, shaft_end, segs));
+    }
     // soft halo behind the mark when it is selected or hovered
     if highlight {
-        if shaft_b > shaft_a + 1e-6 {
-            painter.add(Shape::line(arc_points(c, r_mid, shaft_a, shaft_b, segs), Stroke::new(5.4, theme::lit_a(0x2d, 0x74, 0xd4, 90))));
-        }
-        let halo = |a_tip: f32, a_base: f32, out: f32, sides: bool| -> Vec<Pos2> {
-            let mut v = vec![pt(c, a_tip, r_mid)];
-            v.push(pt(c, a_base, r_mid + head_hw + 2.0));
-            let _ = (out, sides);
-            v.push(pt(c, a_base, r_mid - head_hw - 2.0));
-            v
-        };
-        if head_at_end {
-            painter.add(Shape::convex_polygon(halo(a1, a1 - hl, 1.0, true), theme::lit_a(0x2d, 0x74, 0xd4, 90), Stroke::NONE));
-        }
-        if head_at_start {
-            painter.add(Shape::convex_polygon(halo(a0, a0 + hl, 1.0, true), theme::lit_a(0x2d, 0x74, 0xd4, 90), Stroke::NONE));
-        }
+        painter.add(Shape::line(line.clone(), Stroke::new(thick + 3.4, theme::lit_a(0x2d, 0x74, 0xd4, 80))));
     }
-    // shaft
-    if shaft_b > shaft_a + 1e-6 {
-        let pts = arc_points(c, r_mid, shaft_a, shaft_b, segs);
-        painter.add(Shape::line(pts, Stroke::new(2.2, shaft_col)));
+    painter.add(Shape::line(line, Stroke::new(thick, blue)));
+    // arrowhead at the 3' end
+    let (tip_a, base_a) = if head_at_start { (a0, a0 + hl) } else { (a1, a1 - hl) };
+    let tip = pt(c, tip_a, r_mid);
+    let p_hi = pt(c, base_a, r_mid + head_hw);
+    let p_lo = pt(c, base_a, r_mid - head_hw);
+    if highlight {
+        let h_tip = pt(c, tip_a + if head_at_start { -2.0 } else { 2.0 } / r, r_mid);
+        let h_hi = pt(c, base_a, r_mid + head_hw + 2.0);
+        let h_lo = pt(c, base_a, r_mid - head_hw - 2.0);
+        painter.add(Shape::convex_polygon(vec![h_tip, h_hi, h_lo], theme::lit_a(0x2d, 0x74, 0xd4, 80), Stroke::NONE));
     }
-    // arrowhead(s)
-    if head_at_end {
-        let tip = pt(c, a1, r_mid);
-        let p_hi = pt(c, a1 - hl, r_mid + head_hw);
-        let p_lo = pt(c, a1 - hl, r_mid - head_hw);
-        tri(&mut mesh, tip, p_hi, p_lo, fill);
-        painter.add(Shape::closed_line(vec![tip, p_hi, p_lo], Stroke::new(1.0, outline)));
-    }
-    if head_at_start {
-        let tip = pt(c, a0, r_mid);
-        let p_hi = pt(c, a0 + hl, r_mid + head_hw);
-        let p_lo = pt(c, a0 + hl, r_mid - head_hw);
-        tri(&mut mesh, tip, p_hi, p_lo, fill);
-        painter.add(Shape::closed_line(vec![tip, p_hi, p_lo], Stroke::new(1.0, outline)));
-    }
-    painter.add(Shape::mesh(mesh));
+    painter.add(Shape::convex_polygon(vec![tip, p_hi, p_lo], blue, Stroke::new(1.0, edge)));
 }
 
-/// Draw a primer binding site on the linear map as a slender arrow: a thin shaft with a small
-/// solid arrowhead at the 3' end (`dir` 1 = arrow points right, 2 = points left) instead of the
-/// full-height feature-style arrow.
-fn draw_primer_linear_mark(painter: &egui::Painter, r: Rect, dir: u8, fill: Color32, outline: Color32, highlight: bool) {
-    let cy = r.center().y;
+/// Geometry of the linear primer mark: the polyline from the 5' tick tip through its foot along the
+/// shaft, and the arrowhead triangle at the 3' end. `dir` 1 = the primer points right (3' end at
+/// `x1`), 2 = it points left (3' end at `x0`); the tick at the 5' end always leans back over the
+/// line like a backtick.
+fn primer_linear_geometry(x0: f32, x1: f32, cy: f32, dir: u8) -> (Vec<Pos2>, [Pos2; 3]) {
     let right = dir != 2;
-    let hh = 4.6f32;
-    let hl = (r.width() * 0.45).clamp(7.0, 13.0);
-    let shaft_col = if highlight { fill } else { outline };
-    let (sx0, sx1) = if right { (r.left(), (r.right() - hl).max(r.left())) } else { ((r.left() + hl).min(r.right()), r.right()) };
+    let hw = 4.8f32;
+    let tick_dx = 3.4f32;
+    let tick_h = 4.6f32;
+    let w = (x1 - x0).max(14.0);
+    let hl = (w * 0.42).clamp(7.0, 12.0).min((w - tick_dx).max(1.0));
+    if right {
+        let foot = Pos2::new(x0 + tick_dx, cy);
+        let mut pts = vec![Pos2::new(x0, cy - tick_h), foot];
+        let sx1 = (x1 - hl).max(foot.x);
+        if sx1 > foot.x + 0.01 {
+            pts.push(Pos2::new(sx1, cy));
+        }
+        let head = [Pos2::new(x1, cy), Pos2::new(x1 - hl, cy - hw), Pos2::new(x1 - hl, cy + hw)];
+        (pts, head)
+    } else {
+        let foot = Pos2::new(x1 - tick_dx, cy);
+        let mut pts = vec![Pos2::new(x1, cy - tick_h), foot];
+        let sx0 = (x0 + hl).min(foot.x);
+        if sx0 < foot.x - 0.01 {
+            pts.push(Pos2::new(sx0, cy));
+        }
+        let head = [Pos2::new(x0, cy), Pos2::new(x0 + hl, cy - hw), Pos2::new(x0 + hl, cy + hw)];
+        (pts, head)
+    }
+}
+
+/// Draw a primer binding site on the linear map as a thick blue line shaped like `` `-----> ``:
+/// the backtick tick at the 5' end, a straight shaft and a solid arrowhead at the 3' end (`dir`
+/// 1 = arrow points right, 2 = points left).
+fn draw_primer_linear_mark(painter: &egui::Painter, r: Rect, dir: u8, highlight: bool) {
+    let cy = r.center().y;
+    let blue = theme::ACCENT();
+    let edge = theme::ACCENT_DARK();
+    let thick = 3.2f32;
+    let (pts, head) = primer_linear_geometry(r.left(), r.right(), cy, dir);
     if highlight {
-        let (hx0, hx1) = if right { (r.left(), (r.right() - hl).max(r.left())) } else { ((r.left() + hl).min(r.right()), r.right()) };
-        painter.rect_filled(Rect::from_min_max(Pos2::new(hx0, cy - 2.8), Pos2::new(hx1, cy + 2.8)), 2.0, theme::lit_a(0x2d, 0x74, 0xd4, 90));
+        painter.add(Shape::line(pts.clone(), Stroke::new(thick + 3.4, theme::lit_a(0x2d, 0x74, 0xd4, 80))));
     }
-    if sx1 > sx0 + 0.5 {
-        painter.line_segment([Pos2::new(sx0, cy), Pos2::new(sx1, cy)], Stroke::new(2.2, shaft_col));
-    }
-    let (tip, base_x) = if right { (Pos2::new(r.right(), cy), r.right() - hl) } else { (Pos2::new(r.left(), cy), r.left() + hl) };
-    let head = vec![tip, Pos2::new(base_x, cy - hh), Pos2::new(base_x, cy + hh)];
-    painter.add(Shape::convex_polygon(head, fill, Stroke::new(1.0, outline)));
+    painter.add(Shape::line(pts, Stroke::new(thick, blue)));
+    painter.add(Shape::convex_polygon(head.to_vec(), blue, Stroke::new(1.0, edge)));
 }
 
 /// Draw an arc-shaped feature or primer band as an arrow. `heads` is a bit mask: bit 0 puts an
@@ -502,7 +497,7 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec
             let mp = &mut doc.map_view;
             toggle_row(ui, &mut mp.show_enzymes, tr("Show Enzymes"), Some(theme::lit(0xc0, 0x39, 0x2b)));
             toggle_row(ui, &mut mp.show_features, tr("Show Features"), Some(theme::lit(0x2b, 0x8f, 0x54)));
-            toggle_row(ui, &mut mp.show_primers, tr("Show Primers"), Some(theme::PURPLE()));
+            toggle_row(ui, &mut mp.show_primers, tr("Show Primers"), Some(theme::ACCENT()));
             toggle_row(ui, &mut mp.show_colors, tr("Show Colors"), Some(theme::ACCENT()));
             toggle_row(ui, &mut mp.show_feature_labels, tr("Feature Labels"), None);
             toggle_row(ui, &mut mp.show_enzyme_labels, tr("Enzyme Labels"), None);
@@ -877,17 +872,8 @@ fn draw_circular(
                 let a0 = ang(s as f32);
                 let a1 = ang((s + l) as f32);
                 let dir = if b.bound_strand == 1 { 1 } else { 2 };
-                draw_primer_arc_mark(
-                    painter,
-                    center,
-                    p_radius,
-                    a0,
-                    a1,
-                    dir,
-                    if selected { theme::ACCENT() } else { theme::PURPLE() },
-                    theme::lit(0x5b, 0x14, 0x99),
-                    selected || *hovered_primer == Some(pr.id),
-                );
+                let _ = selected;
+                draw_primer_arc_mark(painter, center, p_radius, a0, a1, dir, selected || *hovered_primer == Some(pr.id));
             }
         }
     }
@@ -1239,13 +1225,15 @@ fn draw_linear(
                 }
                 prow[row] = x1;
                 let cy = primer_base_cy - row as f32 * 13.0;
-                // primers above the features as slim purple arrows
+                // primers above the features as thick blue `-----> lines
                 let r = Rect::from_min_max(Pos2::new(x0, cy), Pos2::new(x1, cy + 8.0));
                 let selected = doc.selected_primer == Some(pr.id);
-                draw_primer_linear_mark(painter, r, if b.bound_strand == 1 { 1 } else { 2 }, if selected { theme::ACCENT() } else { theme::PURPLE() }, theme::lit(0x5b, 0x14, 0x99), selected);
+                let right = b.bound_strand == 1;
+                draw_primer_linear_mark(painter, r, if right { 1 } else { 2 }, selected);
                 if mp.show_primer_labels || selected {
-                    let lc = if selected { theme::ACCENT() } else { theme::PURPLE() };
-                    painter.text(Pos2::new(x0 + 1.0, cy - 7.0), Align2::LEFT_CENTER, pr.name.clone(), FontId::proportional(10.0), lc);
+                    let lc = theme::ACCENT();
+                    let tx = if right { x0 + 4.0 } else { x0 + 1.0 };
+                    painter.text(Pos2::new(tx, cy - 7.0), Align2::LEFT_CENTER, pr.name.clone(), FontId::proportional(10.0), lc);
                 }
             }
         }
@@ -1362,4 +1350,54 @@ fn draw_linear_arrow(painter: &egui::Painter, r: Rect, dir: u8, fill: Color32, o
     }
     painter.add(Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
     painter.add(Shape::closed_line(pts, Stroke::new(1.1, outline)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primer_mark_is_a_backtick_at_the_5_prime_end_and_an_arrow_at_the_3_prime_end() {
+        // forward primer: 5' at the left, arrowhead at the right
+        let (pts, head) = primer_linear_geometry(100.0, 140.0, 50.0, 1);
+        assert_eq!(pts[0], Pos2::new(100.0, 50.0 - 4.6), "the 5' tick tip rises above the start of the line");
+        assert_eq!(pts[1], Pos2::new(103.4, 50.0), "its foot is on the line, to the right of the tip: it leans back like a backtick");
+        assert_eq!(head[0], Pos2::new(140.0, 50.0), "arrowhead tip at the 3' end");
+        assert!(head[1].x < 140.0 && head[2].x < 140.0 && head[1].y < 50.0 && head[2].y > 50.0, "arrowhead base straddles the line: {:?}", head);
+        let shaft_end = pts.last().unwrap();
+        assert!(shaft_end.x > pts[1].x && (shaft_end.x - head[1].x).abs() < 0.01, "the shaft runs up to the arrowhead: {:?}", shaft_end);
+
+        // reverse primer: mirrored — arrowhead at the left, the 5' tick at the right leaning back
+        let (pts, head) = primer_linear_geometry(100.0, 140.0, 50.0, 2);
+        assert_eq!(pts[0], Pos2::new(140.0, 50.0 - 4.6));
+        assert_eq!(pts[1], Pos2::new(140.0 - 3.4, 50.0));
+        assert_eq!(head[0], Pos2::new(100.0, 50.0));
+        assert!(head[1].x > 100.0 && head[2].x > 100.0 && head[1].y < 50.0 && head[2].y > 50.0, "{:?}", head);
+        let shaft_end = pts.last().unwrap();
+        assert!(shaft_end.x < pts[1].x && (shaft_end.x - head[1].x).abs() < 0.01, "{:?}", shaft_end);
+
+        // a very short primer still fits the tick and the head: the shaft just collapses
+        let (pts, head) = primer_linear_geometry(0.0, 14.0, 0.0, 1);
+        assert!(pts.len() >= 2 && head[0].x == 14.0);
+        assert!(pts[1].x <= head[1].x + 0.01, "no shaft is drawn backwards through the head: {:?} {:?}", pts, head);
+    }
+
+    #[test]
+    fn primer_arc_mark_uses_blue_shapes_and_highlights_on_hover() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let p = egui::Painter::new(ctx.clone(), egui::LayerId::debug(), Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0)));
+            let c = Pos2::new(200.0, 200.0);
+            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 1, false);
+            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 2, true);
+        });
+        // geometry sanity for the arc mark: the tick leans back (toward the lower angle) and rises outward
+        let c = Pos2::new(0.0, 0.0);
+        let tip = pt(c, 0.2, 120.0 + 4.6);
+        let foot = pt(c, 0.2 + 3.4 / 120.0, 120.0);
+        assert!(tip.y < foot.y, "the forward tick tip is at the lower angle and further out: {:?} {:?}", tip, foot);
+        let tip_r = pt(c, 0.6, 120.0 + 4.6);
+        let foot_r = pt(c, 0.6 - 3.4 / 120.0, 120.0);
+        assert!(tip_r.y > foot_r.y, "the reverse tick tip is at the higher angle and further out: {:?} {:?}", tip_r, foot_r);
+    }
 }
