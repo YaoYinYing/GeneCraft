@@ -1089,7 +1089,7 @@ fn draw_circular(
     } else if let Some(pid) = *hovered_primer {
         if let Some(pr) = doc.primers.iter().find(|p| p.id == pid) {
             let lines = vec![
-                format!("Primer  •  {} nt  •  Tm {:.0}°C  •  GC {:.0}%", pr.len(), pr.tm(), pr.gc()),
+                format!("Primer  •  {} nt  •  Tm {:.1}°C  •  GC {:.1}%", pr.len(), pr.tm(), pr.gc()),
                 pr.sequence.clone(),
                 tr("Click to select · double-click to edit").to_string(),
             ];

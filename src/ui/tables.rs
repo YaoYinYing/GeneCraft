@@ -6,6 +6,7 @@ use super::Action;
 use eframe::egui::{self, Align, Align2, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2};
 use genecraft::enzymes::{self, EnzymeRow};
 use genecraft::model::{self, DnaDoc, ViewTab};
+use genecraft::primer_analysis;
 
 #[derive(Default)]
 pub struct TableState {
@@ -882,7 +883,7 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                                 ui.label(RichText::new(format!("Site {}:", bi + 1)).font(theme::bold(11.0)).color(theme::TEXT_MUTED()));
                                 ui.label(
                                     RichText::new(format!(
-                                        "{}–{}  ({})  Tm {:.0}°C  annealed {}",
+                                        "{}–{}  ({})  Tm {:.1}°C  annealed {}",
                                         b.start + 1,
                                         b.end.min(doc.len()),
                                         if b.bound_strand == 1 { "top strand, forward" } else { "bottom strand, reverse" },
@@ -893,6 +894,61 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                                     .color(theme::TEXT()),
                                 );
                             });
+                        }
+                        // hairpin, self-dimer and specificity of the 3' end on this sequence
+                        let clean_seq = String::from_utf8_lossy(&genecraft::sequtil::clean_seq_text(&sequence)).to_uppercase();
+                        if clean_seq.len() >= 4 {
+                            let warn_col = theme::lit(0x9a, 0x5b, 0x00);
+                            let hp = primer_analysis::hairpin(&clean_seq);
+                            let sd = primer_analysis::self_dimer(&clean_seq);
+                            let probe = match bindings.first() {
+                                Some(b) => primer_analysis::annealed_part(&clean_seq, clean_seq.len().saturating_sub(b.annealed.len())),
+                                None => clean_seq.as_str(),
+                            };
+                            let sp = primer_analysis::specificity(probe, &doc.seq, doc.is_circular());
+                            let hp_warn = hp.as_ref().is_some_and(|h| h.strong());
+                            let piece = |ui: &mut Ui, caption: &str, txt: String, warn: bool| {
+                                ui.label(RichText::new(format!("{}: {}", caption, txt)).size(11.0).color(if warn { warn_col } else { theme::TEXT_MUTED() }));
+                            };
+                            ui.add_space(2.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                let sep = |ui: &mut Ui| {
+                                    ui.label(RichText::new("·").size(11.0).color(theme::TEXT_FAINT()));
+                                };
+                                piece(ui, "Hairpin", hp.as_ref().map(|h| h.text()).unwrap_or_else(|| "none detected".to_string()), hp_warn);
+                                sep(ui);
+                                piece(ui, "Self-dimer", sd.text(), sd.strong());
+                                sep(ui);
+                                piece(ui, "Specificity", sp.text(), !sp.unique());
+                            });
+                            if bindings.is_empty() && !sp.end_mismatch.is_empty() {
+                                let sites: Vec<String> = sp
+                                    .end_mismatch
+                                    .iter()
+                                    .take(3)
+                                    .map(|m| {
+                                        format!(
+                                            "{} ({} · {} mismatch{})",
+                                            m.pos + 1,
+                                            if m.strand == 1 { "forward" } else { "reverse" },
+                                            m.mismatches,
+                                            if m.mismatches == 1 { "" } else { "es" }
+                                        )
+                                    })
+                                    .collect();
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!(
+                                            "Maps with a 3' mismatch at {} — a mutagenesis primer whose mutated base is at its 3' end binds here.",
+                                            sites.join(", ")
+                                        ))
+                                        .size(11.0)
+                                        .color(warn_col),
+                                    )
+                                    .wrap(),
+                                );
+                            }
                         }
                     });
                 }
@@ -1282,6 +1338,10 @@ mod tests {
         let out = primers_frame(&ctx, &mut doc, &mut actions, &mut state, &mut status, Vec::new());
         let all = texts(&out.shapes);
         assert!(all.iter().any(|t| t == "Site 1:"), "the details panel lists the binding sites: {:?}", all.iter().filter(|t| t.contains("Site")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.starts_with("Hairpin: ")), "hairpin result in the details: {:?}", all.iter().filter(|t| t.contains("Hairpin")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.starts_with("Self-dimer: ")), "self-dimer result in the details");
+        assert!(all.iter().any(|t| t.starts_with("Specificity: ") && t.contains("exact site")), "specificity in the details: {:?}", all.iter().filter(|t| t.contains("Specificity")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.contains("Tm ") && t.contains("°C") && t.contains('.')), "Tm in the site line has one decimal: {:?}", all.iter().filter(|t| t.contains("annealed")).collect::<Vec<_>>());
 
         // the checkbox in the details panel hides the primer (the same flag as the card switch)
         let show = tr("Show on map and sequence");

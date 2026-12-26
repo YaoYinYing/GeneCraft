@@ -1992,7 +1992,7 @@ impl App {
                                 ui.painter().circle_filled(r.center(), 4.0, if p.bindings.is_empty() { theme::TEXT_FAINT() } else { theme::PURPLE() });
                                 ui.add(egui::Label::new(egui::RichText::new(&p.name).font(theme::bold(11.5)).color(if Some(p.id) == doc.selected_primer { theme::ACCENT_DARK() } else { theme::TEXT() })).truncate());
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(egui::RichText::new(format!("{} nt · {:.0}°C", p.len(), p.tm())).size(10.0).color(theme::TEXT_FAINT()));
+                                    ui.label(egui::RichText::new(format!("{} nt · {:.1}°C", p.len(), p.tm())).size(10.0).color(theme::TEXT_FAINT()));
                                 });
                             });
                         }

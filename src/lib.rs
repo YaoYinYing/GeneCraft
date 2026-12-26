@@ -19,6 +19,7 @@ pub mod mutations;
 pub mod online;
 pub mod orf;
 pub mod portal;
+pub mod primer_analysis;
 pub mod primer_design;
 pub mod report;
 pub mod protein_gel;
