@@ -619,6 +619,18 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
     });
     let editing_id = st.id;
     let has_other_primers = doc.primers.iter().any(|o| Some(o.id) != editing_id);
+    // a new or renamed primer may not take the name of another primer of this document
+    let name_clash: Option<String> = {
+        let want = st.name.trim();
+        if want.is_empty() {
+            None
+        } else {
+            doc.primers
+                .iter()
+                .find(|p| Some(p.id) != editing_id && p.name.trim().eq_ignore_ascii_case(want))
+                .map(|p| tf("A primer named “{}” already exists in this document — choose another name.", &[p.name.trim()]))
+        }
+    };
     let has_selection = doc.selection.map(|(s, e)| e > s && e <= doc.len()).unwrap_or(false);
     let ctrl_enter = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
     let mut save = false;
@@ -628,8 +640,16 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
         // ---- name (full width) ----
         ui.horizontal(|ui| {
             ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Name").size(12.0).color(theme::TEXT_MUTED())));
-            theme::text_edit(ui, &mut st.name, "e.g. GFP_FOR", 572.0);
+            if theme::text_edit(ui, &mut st.name, "e.g. GFP_FOR", 572.0).changed() {
+                st.error.clear();
+            }
         });
+        if let Some(msg) = &name_clash {
+            ui.horizontal(|ui| {
+                ui.add_space(66.0);
+                ui.add(egui::Label::new(egui::RichText::new(msg).size(11.0).color(theme::lit(0x9a, 0x5b, 0x00))).wrap());
+            });
+        }
         ui.add_space(8.0);
         ui.horizontal_top(|ui| {
             // ================= left column: sequence, tools, description =================
@@ -962,6 +982,10 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
         }
         if clean.len() < 4 {
             st.error = "Primer sequence is too short".to_string();
+            return true;
+        }
+        if let Some(msg) = &name_clash {
+            st.error = msg.clone();
             return true;
         }
         actions.push(Action::SavePrimer(PrimerDraft {
@@ -1372,13 +1396,51 @@ mod tests {
     }
 
     fn frame(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> egui::FullOutput {
+        frame_ev(ctx, st, doc, actions, Vec::new())
+    }
+
+    fn frame_ev(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>, events: Vec<egui::Event>) -> egui::FullOutput {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 1000.0))),
+            events,
             ..Default::default()
         };
         ctx.run(input, |ctx| {
             primer_dialog(ctx, st, doc, actions);
         })
+    }
+
+    fn pointer(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    /// On-screen rectangle of a piece of text emitted during a pass (the last match wins).
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    fn click(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>, at: egui::Pos2) -> egui::FullOutput {
+        let _ = frame_ev(ctx, st, doc, actions, vec![egui::Event::PointerMoved(at), pointer(at, true)]);
+        frame_ev(ctx, st, doc, actions, vec![pointer(at, false)])
     }
 
     fn sample_doc() -> DnaDoc {
@@ -1485,6 +1547,42 @@ mod tests {
             assert!(all.iter().any(|t| t == &line), "3' mismatch line `{}`: {:?}", line, all.iter().filter(|t| t.contains("mismatch")).collect::<Vec<_>>());
         }
         assert!(all.iter().any(|t| t == "check sites"), "not marked unique: {:?}", all.iter().filter(|t| t.contains("unique") || t.contains("check")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn primer_dialog_refuses_a_name_that_already_exists() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        let existing = doc.primers[0].name.clone();
+        let mut st = new_state("ACGTACGTACGTACGTACGT");
+        st.name = format!("  {}  ", existing.to_lowercase());
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+        let msg = tf("A primer named “{}” already exists in this document — choose another name.", &[existing.trim()]);
+        assert!(all.iter().any(|t| t == &msg), "the live warning names the existing primer: {:?}", all.iter().filter(|t| t.contains("already exists")).collect::<Vec<_>>());
+
+        // clicking Add Primer keeps the dialog open with the error and saves nothing
+        let add = text_rect(&out.shapes, "Add Primer").expect("the Add Primer button");
+        let out = click(&ctx, &mut st, &doc, &mut actions, add.center());
+        assert!(!actions.iter().any(|a| matches!(a, Action::SavePrimer(_))), "no primer is saved");
+        assert_eq!(st.error, msg);
+        assert!(texts(&out.shapes).iter().any(|t| t.contains("already exists")), "the error stays visible");
+
+        // a different name saves normally (editing the name clears the old error)
+        st.name = "Brand new primer".into();
+        st.error.clear();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        assert!(texts(&out.shapes).iter().all(|t| !t.contains("already exists")), "the warning is gone for a free name");
+        let add = text_rect(&out.shapes, "Add Primer").expect("the Add Primer button");
+        let _ = click(&ctx, &mut st, &doc, &mut actions, add.center());
+        assert!(
+            actions.iter().any(|a| matches!(a, Action::SavePrimer(d) if d.name == "Brand new primer" && d.id.is_none())),
+            "the free name is saved: {:?}",
+            actions.len()
+        );
     }
 
     #[test]
