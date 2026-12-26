@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "genecraft"
-version = "1.10.0"
+version = "1.11.0"
 dependencies = [
  "ab_glyph",
  "crc32fast",
