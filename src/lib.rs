@@ -36,4 +36,5 @@ pub mod structure3d;
 pub mod trace;
 pub mod ui;
 pub mod upgrade;
+pub mod workspace;
 pub mod xlsx;
