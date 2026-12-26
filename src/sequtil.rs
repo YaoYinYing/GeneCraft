@@ -68,24 +68,11 @@ pub fn gc_content(seq: &[u8]) -> f64 {
     gc as f64 * 100.0 / seq.len() as f64
 }
 
-/// Melting temperature estimate (nearest-neighbour, SantaLucia 1998 unified parameters).
-/// `na_mm` sodium concentration in mM (default 50), `primer_nm` strand concentration in nM (default 250).
-pub fn tm_nn(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
-    let s: Vec<u8> = seq
-        .iter()
-        .map(|b| b.to_ascii_uppercase())
-        .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T'))
-        .collect();
+/// Unified nearest-neighbour parameters (SantaLucia 1998): enthalpy (kcal/mol) and entropy
+/// (cal/mol/K) of a perfect duplex — initiation, the stacks of `s` and the terminal AT penalties.
+/// `s` must be non-empty, upper-case and made of A, C, G and T only.
+fn nn_terms(s: &[u8]) -> (f64, f64) {
     let n = s.len();
-    if n == 0 {
-        return 0.0;
-    }
-    if n < 8 {
-        // Too short for NN reliably; use Wallace-ish estimate.
-        let gc = gc_content(&s);
-        return 2.0 * (n as f64 - gc * n as f64 / 100.0) + 4.0 * (gc * n as f64 / 100.0);
-    }
-    // Unified NN parameters: (dH kcal/mol, dS cal/mol/K)
     let nn: HashMap<&[u8], (f64, f64)> = {
         let mut m = HashMap::new();
         m.insert(&b"AA"[..], (-7.9, -22.2));
@@ -127,6 +114,43 @@ pub fn tm_nn(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
         dh += 2.2;
         ds += 6.9;
     }
+    (dh, ds)
+}
+
+/// Approximate free energy of a perfect duplex at 37 °C in kcal/mol, from the same SantaLucia
+/// 1998 unified nearest-neighbour terms as [`tm_nn`] (1 M Na+ standard state, no salt correction).
+/// Negative values mean a favourable duplex; every stack adds roughly −1 to −2.5 kcal/mol.
+pub fn duplex_dg37(seq: &[u8]) -> f64 {
+    let s: Vec<u8> = seq
+        .iter()
+        .map(|b| b.to_ascii_uppercase())
+        .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T'))
+        .collect();
+    if s.is_empty() {
+        return 0.0;
+    }
+    let (dh, ds) = nn_terms(&s);
+    dh - 310.15 * ds / 1000.0
+}
+
+/// Melting temperature estimate (nearest-neighbour, SantaLucia 1998 unified parameters).
+/// `na_mm` sodium concentration in mM (default 50), `primer_nm` strand concentration in nM (default 250).
+pub fn tm_nn(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
+    let s: Vec<u8> = seq
+        .iter()
+        .map(|b| b.to_ascii_uppercase())
+        .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T'))
+        .collect();
+    let n = s.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n < 8 {
+        // Too short for NN reliably; use Wallace-ish estimate.
+        let gc = gc_content(&s);
+        return 2.0 * (n as f64 - gc * n as f64 / 100.0) + 4.0 * (gc * n as f64 / 100.0);
+    }
+    let (dh, ds) = nn_terms(&s);
     let r = 1.987;
     let ct = primer_nm * 1e-9;
     let salt_corr = 16.6 * (na_mm / 1000.0).max(1e-6).log10();

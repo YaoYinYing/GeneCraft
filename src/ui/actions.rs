@@ -147,20 +147,22 @@ fn apply_primer_draft(doc: &mut DnaDoc, d: PrimerDraft) {
     let circ = doc.is_circular();
     if let Some(id) = d.id {
         let sq = d.sequence.clone();
-        let bindings = model::compute_primer_bindings(&sq, &seq, circ);
+        let bindings = model::compute_primer_bindings_ex(&sq, &seq, circ, d.mutagenesis);
         if let Some(p) = doc.primer_mut(id) {
             p.name = d.name.clone();
             p.sequence = d.sequence.to_ascii_uppercase();
             p.description = d.description.clone();
             p.bindings = bindings;
             p.visible = true;
+            p.mutagenesis = d.mutagenesis;
         }
         doc.push_history(None, "Edit Primer", &format!("{} ({} nt)", d.name, d.sequence.len()), HistoryKind::Primer);
         doc.selected_primer = Some(id);
     } else {
         let mut p = Primer::new(0, &d.name, &d.sequence);
         p.description = d.description.clone();
-        p.bindings = model::compute_primer_bindings(&d.sequence, &seq, circ);
+        p.mutagenesis = d.mutagenesis;
+        p.bindings = model::compute_primer_bindings_ex(&d.sequence, &seq, circ, d.mutagenesis);
         let id = doc.add_primer(p);
         doc.push_history(None, "Add Primer", &format!("{} ({} nt)", d.name, d.sequence.len()), HistoryKind::Primer);
         doc.selected_primer = Some(id);

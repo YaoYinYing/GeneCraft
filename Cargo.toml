@@ -1,6 +1,6 @@
 [package]
 name = "genecraft"
-version = "1.10.0"
+version = "1.11.0"
 edition = "2021"
 description = "GeneCraft - a native, cross-platform molecular biology sequence viewer and cloning simulator"
 license = "MIT"

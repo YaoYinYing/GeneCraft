@@ -9,6 +9,7 @@ use super::{
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, ScrollArea, Sense, Stroke, Ui, Vec2};
 use genecraft::features_db::{self, Detection};
 use genecraft::model::{self, DnaDoc, Feature};
+use genecraft::primer_analysis::{self, SiteMatch};
 use genecraft::sequtil;
 
 // =====================================================================
@@ -163,6 +164,8 @@ pub struct PrimerEditState {
     pub sequence: String,
     pub description: String,
     pub error: String,
+    /// Mutagenesis primer: allow a mismatched 5' alignment on the map instead of a plain 5' tail.
+    pub mutagenesis: bool,
 }
 
 impl PrimerEditState {
@@ -175,6 +178,7 @@ impl PrimerEditState {
                     sequence: p.sequence.clone(),
                     description: p.description.clone(),
                     error: String::new(),
+                    mutagenesis: p.mutagenesis,
                 };
             }
         }
@@ -194,6 +198,7 @@ impl PrimerEditState {
             sequence: if seq.len() >= 8 && seq.len() <= 60 { seq } else { String::new() },
             description: String::new(),
             error: String::new(),
+            mutagenesis: false,
         }
     }
 }
@@ -227,6 +232,7 @@ impl PrimerEditState {
             sequence: seq,
             description: String::new(),
             error: String::new(),
+            mutagenesis: false,
         }
     }
 }
@@ -555,6 +561,33 @@ fn stat_tile(ui: &mut Ui, caption: &str, value: &str, color: Color32) {
         });
 }
 
+/// Small caption/value row used by the primer dialog's analysis cards.
+fn analysis_row(ui: &mut Ui, caption: &str, text: &str, warn: bool) {
+    let col = if warn { theme::lit(0x9a, 0x5b, 0x00) } else { theme::TEXT() };
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add_sized([72.0, 15.0], egui::Label::new(egui::RichText::new(caption).size(10.5).color(theme::TEXT_MUTED())));
+        ui.add(egui::Label::new(egui::RichText::new(text).size(11.0).color(col)).wrap());
+    });
+}
+
+/// One specificity hit as a single line, e.g. `35–44 · → forward · 1 mismatch (1 in the 3' terminal 5 nt)`.
+fn site_match_line(m: &SiteMatch, probe_len: usize, template_len: usize) -> String {
+    let dir = if m.strand == 1 { "→ forward" } else { "← reverse" };
+    let mm = if m.mismatches == 1 { "1 mismatch".to_string() } else { format!("{} mismatches", m.mismatches) };
+    let end = m.pos + probe_len;
+    let span = if end > template_len && template_len > 0 {
+        format!("{}–{}↻ (wraps)", m.pos + 1, end - template_len)
+    } else {
+        format!("{}–{}", m.pos + 1, end)
+    };
+    if m.anchor_mismatches > 0 {
+        format!("{} · {} · {} ({} in the 3' terminal 5 nt)", span, dir, mm, m.anchor_mismatches)
+    } else {
+        format!("{} · {} · {}", span, dir, mm)
+    }
+}
+
 pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
     let title = if st.id.is_some() { "Edit Primer" } else { "Add Primer" };
     let mut closed = false;
@@ -562,9 +595,46 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
     let invalid = st.sequence.chars().any(|c| !c.is_whitespace() && !"ACGTUacgtu".contains(c));
     let valid = !clean.is_empty() && !invalid;
     let bindings = if clean.len() >= 4 && clean.len() <= doc.len() && !invalid {
-        model::compute_primer_bindings(&String::from_utf8_lossy(&clean), &doc.seq, doc.is_circular())
+        model::compute_primer_bindings_ex(&String::from_utf8_lossy(&clean), &doc.seq, doc.is_circular(), st.mutagenesis)
     } else {
         Vec::new()
+    };
+    // Secondary structure, dimer and specificity checks for the sequence as typed.
+    let clean_str = if valid && clean.len() >= 4 { Some(String::from_utf8_lossy(&clean).to_uppercase()) } else { None };
+    let hp = clean_str.as_deref().and_then(primer_analysis::hairpin);
+    let sd = clean_str.as_deref().map(primer_analysis::self_dimer);
+    // strongest hetero-dimer with another saved primer of this document
+    let xd: Option<(String, primer_analysis::DimerReport)> = clean_str.as_deref().and_then(|p| {
+        doc.primers
+            .iter()
+            .filter(|other| Some(other.id) != st.id)
+            .filter_map(|other| {
+                let r = primer_analysis::cross_dimer(p, &other.sequence);
+                r.any().then(|| (other.name.clone(), r))
+            })
+            .min_by(|a, b| a.1.dg().partial_cmp(&b.1.dg()).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    // scan the annealed 3' part (not a 5' tail) against the template
+    let spec = clean_str.as_deref().map(|p| {
+        let probe = match bindings.first() {
+            Some(b) => primer_analysis::annealed_part(p, p.len().saturating_sub(b.annealed.len())),
+            None => p,
+        };
+        primer_analysis::specificity(probe, &doc.seq, doc.is_circular())
+    });
+    let editing_id = st.id;
+    let has_other_primers = doc.primers.iter().any(|o| Some(o.id) != editing_id);
+    // a new or renamed primer may not take the name of another primer of this document
+    let name_clash: Option<String> = {
+        let want = st.name.trim();
+        if want.is_empty() {
+            None
+        } else {
+            doc.primers
+                .iter()
+                .find(|p| Some(p.id) != editing_id && p.name.trim().eq_ignore_ascii_case(want))
+                .map(|p| tf("A primer named “{}” already exists in this document — choose another name.", &[p.name.trim()]))
+        }
     };
     let has_selection = doc.selection.map(|(s, e)| e > s && e <= doc.len()).unwrap_or(false);
     let ctrl_enter = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
@@ -575,8 +645,16 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
         // ---- name (full width) ----
         ui.horizontal(|ui| {
             ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Name").size(12.0).color(theme::TEXT_MUTED())));
-            theme::text_edit(ui, &mut st.name, "e.g. GFP_FOR", 572.0);
+            if theme::text_edit(ui, &mut st.name, "e.g. GFP_FOR", 572.0).changed() {
+                st.error.clear();
+            }
         });
+        if let Some(msg) = &name_clash {
+            ui.horizontal(|ui| {
+                ui.add_space(66.0);
+                ui.add(egui::Label::new(egui::RichText::new(msg).size(11.0).color(theme::lit(0x9a, 0x5b, 0x00))).wrap());
+            });
+        }
         ui.add_space(8.0);
         ui.horizontal_top(|ui| {
             // ================= left column: sequence, tools, description =================
@@ -708,6 +786,9 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                                     theme::badge(ui, "A/T end", theme::lit(0xfb, 0xf0, 0xd5), theme::lit(0x8a, 0x5a, 0x00));
                                 }
                             });
+                            ui.add_space(6.0);
+                            ui.checkbox(&mut st.mutagenesis, egui::RichText::new("Mutagenesis primer").size(11.0))
+                                .on_hover_text("Align the primer's 5' part to the template allowing up to 3 mismatches — mismatched bases are shown in red in the binding site below and on the map.");
                             ui.add_space(5.0);
                             let mut notes: Vec<(&str, Color32)> = Vec::new();
                             if tm < 50.0 {
@@ -732,7 +813,41 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                             }
                         }
                     });
-                ui.add_space(8.0);
+                if clean_str.is_some() {
+                    // --- hairpin & dimer card ---
+                    egui::Frame::NONE
+                        .fill(theme::BG_SOFT())
+                        .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
+                        .corner_radius(8)
+                        .inner_margin(egui::Margin::symmetric(11, 9))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(egui::RichText::new("Hairpin & dimers").font(theme::bold(12.0)).color(theme::TEXT()));
+                            ui.add_space(5.0);
+                            match &hp {
+                                Some(h) => analysis_row(ui, "Hairpin", &h.text(), h.strong()),
+                                None => analysis_row(ui, "Hairpin", "none detected", false),
+                            }
+                            if let Some(r) = &sd {
+                                analysis_row(ui, "Self-dimer", &r.text(), r.strong());
+                            }
+                            match &xd {
+                                Some((name, r)) => analysis_row(ui, "Hetero-dimer", &format!("with {}: {}", name, r.text()), r.strong()),
+                                None if has_other_primers => analysis_row(ui, "Hetero-dimer", "none detected with the other saved primers", false),
+                                None => {}
+                            }
+                            ui.add_space(3.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new("ΔG at 37 °C by nearest-neighbour stacking; stretches of 4 bp or more are scored and a 3' end paired over 5 nt or more is flagged as extendable.")
+                                        .size(10.0)
+                                        .color(theme::TEXT_FAINT()),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    ui.add_space(8.0);
+                }
                 // --- binding card ---
                 egui::Frame::NONE
                     .fill(theme::BG_SOFT())
@@ -750,8 +865,11 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                         } else if bindings.is_empty() {
                             ui.add(egui::Label::new(egui::RichText::new("No exact binding site on this template.").size(11.5).color(theme::AMBER())).wrap());
                             ui.add_space(2.0);
-                            ui.add(egui::Label::new(egui::RichText::new("A primer binds where its 3' end matches the template for at least 8 nt.").size(10.5).color(theme::TEXT_MUTED())).wrap());
-                            ui.add_space(14.0);
+                            if spec.as_ref().is_some_and(|s| !s.end_mismatch.is_empty()) {
+                                ui.add(egui::Label::new(egui::RichText::new("Its 3' end still maps with a mismatch — a mutagenesis primer with a mutated 3' base binds here (sites below).").size(10.5).color(theme::TEXT_MUTED())).wrap());
+                            } else {
+                                ui.add(egui::Label::new(egui::RichText::new("A primer binds where its 3' end matches the template for at least 8 nt.").size(10.5).color(theme::TEXT_MUTED())).wrap());
+                            }
                         } else {
                             let full = String::from_utf8_lossy(&clean).to_uppercase();
                             for (bi, b) in bindings.iter().take(4).enumerate() {
@@ -772,26 +890,119 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                                     });
                                 });
                                 let tail = clean.len().saturating_sub(b.annealed.len());
-                                let mut info = format!("anneals {} nt · Tm {:.1}°C", b.annealed.len(), b.tm);
+                                let mm = &b.mismatches;
+                                let mut info = if mm.is_empty() {
+                                    format!("anneals {} nt · Tm {:.1}°C", b.annealed.len(), b.tm)
+                                } else {
+                                    format!(
+                                        "aligns {} nt · {} mismatch{} · Tm {:.1}°C",
+                                        b.annealed.len(),
+                                        mm.len(),
+                                        if mm.len() == 1 { "" } else { "es" },
+                                        b.tm
+                                    )
+                                };
                                 if tail > 0 {
                                     info.push_str(&format!(" · 5' tail {} nt", tail));
                                 }
                                 ui.label(egui::RichText::new(info).size(11.0).color(theme::TEXT_MUTED()));
+                                if !mm.is_empty() {
+                                    let pos: Vec<String> = b.mismatch_positions(doc.len()).iter().map(|p| (p + 1).to_string()).collect();
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(format!(
+                                                "Mismatch{} at template position {} — red below.",
+                                                if mm.len() == 1 { "" } else { "es" },
+                                                pos.join(", ")
+                                            ))
+                                            .size(10.5)
+                                            .color(theme::RED()),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                                // primer sequence: grey 5' tail, accent aligned part, red mismatched bases
+                                let mm_idx: std::collections::HashSet<usize> = b.mismatch_primer_indices(full.len()).into_iter().collect();
+                                let mut runs: Vec<(Color32, String)> = Vec::new();
+                                for (i, ch) in full.chars().enumerate() {
+                                    let col = if mm_idx.contains(&i) {
+                                        theme::RED()
+                                    } else if i < tail {
+                                        theme::TEXT_FAINT()
+                                    } else {
+                                        theme::ACCENT_DARK()
+                                    };
+                                    match runs.last_mut() {
+                                        Some((c, run)) if *c == col => run.push(ch),
+                                        _ => runs.push((col, ch.to_string())),
+                                    }
+                                }
                                 ui.horizontal_wrapped(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.spacing_mut().item_spacing.y = 0.0;
-                                    if tail > 0 && tail < full.len() {
-                                        let (t, a) = full.split_at(tail);
-                                        ui.label(egui::RichText::new(t).font(theme::mono(10.5)).color(theme::TEXT_FAINT()));
-                                        ui.label(egui::RichText::new(a).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
-                                    } else {
-                                        ui.label(egui::RichText::new(full.clone()).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
+                                    for (c, run) in runs {
+                                        ui.label(egui::RichText::new(run).font(theme::mono(10.5)).color(c));
                                     }
                                 });
                             }
                             if bindings.len() > 4 {
                                 ui.add_space(2.0);
                                 ui.label(egui::RichText::new(format!("+ {} more binding site(s)", bindings.len() - 4)).size(10.5).color(theme::TEXT_FAINT()));
+                            }
+                        }
+                        if let Some(sp) = &spec {
+                            ui.add_space(6.0);
+                            theme::hline(ui, theme::BORDER_SOFT());
+                            ui.add_space(5.0);
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new("Specificity").font(theme::bold(11.5)).color(theme::TEXT()));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let (txt, col) = if sp.unique() {
+                                        ("unique on this template", theme::lit(0x1c, 0x6b, 0x3f))
+                                    } else {
+                                        ("check sites", theme::lit(0x9a, 0x5b, 0x00))
+                                    };
+                                    ui.label(egui::RichText::new(txt).size(10.5).color(col));
+                                });
+                            });
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(format!(
+                                        "3' probe of {} nt, both strands, up to {} mismatches{}",
+                                        sp.probe_len,
+                                        primer_analysis::MAX_OFF_TARGET_MISMATCHES,
+                                        if doc.is_circular() { " (circular)" } else { "" }
+                                    ))
+                                    .size(10.0)
+                                    .color(theme::TEXT_FAINT()),
+                                )
+                                .wrap(),
+                            );
+                            ui.add_space(3.0);
+                            if sp.exact.len() > 1 {
+                                analysis_row(ui, "Exact sites", &format!("{} — the primer's 3' end matches more than one place", sp.exact.len()), true);
+                            }
+                            for m in sp.near.iter().take(3) {
+                                analysis_row(ui, "Near match", &site_match_line(m, sp.probe_len, doc.len()), true);
+                            }
+                            if sp.near.len() > 3 {
+                                ui.label(egui::RichText::new(format!("+ {} more near match(es)", sp.near.len() - 3)).size(10.5).color(theme::TEXT_MUTED()));
+                            }
+                            for m in sp.end_mismatch.iter().take(3) {
+                                analysis_row(ui, "3' mismatch", &site_match_line(m, sp.probe_len, doc.len()), true);
+                            }
+                            if sp.end_mismatch.len() > 3 {
+                                ui.label(egui::RichText::new(format!("+ {} more 3' mismatch site(s)", sp.end_mismatch.len() - 3)).size(10.5).color(theme::TEXT_MUTED()));
+                            }
+                            if sp.exact.len() <= 1 && sp.near.is_empty() && sp.end_mismatch.is_empty() {
+                                let msg = if sp.exact.is_empty() {
+                                    "No match of the primer's 3' end within 3 mismatches."
+                                } else {
+                                    "No other site matches the primer's 3' end within 3 mismatches."
+                                };
+                                ui.label(egui::RichText::new(msg).size(11.0).color(theme::TEXT_MUTED()));
+                            } else if sp.near.is_empty() && sp.end_mismatch.is_empty() && sp.exact.len() == 1 {
+                                ui.label(egui::RichText::new("No near matches or 3' end mismatches.").size(10.5).color(theme::TEXT_MUTED()));
                             }
                         }
                     });
@@ -819,11 +1030,16 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
             st.error = "Primer sequence is too short".to_string();
             return true;
         }
+        if let Some(msg) = &name_clash {
+            st.error = msg.clone();
+            return true;
+        }
         actions.push(Action::SavePrimer(PrimerDraft {
             id: st.id,
             name: st.name.trim().to_string(),
             sequence: String::from_utf8_lossy(&clean).to_string(),
             description: st.description.trim().to_string(),
+            mutagenesis: st.mutagenesis,
         }));
         closed = true;
     }
@@ -1193,4 +1409,296 @@ pub fn shortcuts_dialog(ctx: &egui::Context) -> bool {
         });
     });
     !(closed || xclosed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    /// Collect the text of every text shape emitted during a pass.
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn frame(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>) -> egui::FullOutput {
+        frame_ev(ctx, st, doc, actions, Vec::new())
+    }
+
+    fn frame_ev(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>, events: Vec<egui::Event>) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 1000.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            primer_dialog(ctx, st, doc, actions);
+        })
+    }
+
+    fn pointer(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    /// On-screen rectangle of a piece of text emitted during a pass (the last match wins).
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    /// True when some text shape with exactly `label` is drawn in `color`.
+    fn text_colored(shapes: &[egui::epaint::ClippedShape], label: &str, color: Color32) -> bool {
+        fn walk(shape: &egui::Shape, label: &str, color: Color32) -> bool {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    ts.galley.text().trim() == label && ts.galley.job.sections.first().map(|s| s.format.color) == Some(color)
+                }
+                egui::Shape::Vec(v) => v.iter().any(|s| walk(s, label, color)),
+                _ => false,
+            }
+        }
+        shapes.iter().any(|cs| walk(&cs.shape, label, color))
+    }
+
+    fn click(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>, at: egui::Pos2) -> egui::FullOutput {
+        let _ = frame_ev(ctx, st, doc, actions, vec![egui::Event::PointerMoved(at), pointer(at, true)]);
+        frame_ev(ctx, st, doc, actions, vec![pointer(at, false)])
+    }
+
+    fn sample_doc() -> DnaDoc {
+        crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample")
+    }
+
+    fn new_state(seq: &str) -> PrimerEditState {
+        PrimerEditState { id: None, name: "T".into(), sequence: seq.to_string(), description: String::new(), error: String::new(), mutagenesis: false }
+    }
+
+    #[test]
+    fn primer_dialog_shows_hairpin_dimer_and_specificity_checks() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        let other = doc.primers[0].clone();
+        // a new primer that is the reverse complement of a saved primer: it pairs with that
+        // primer over its whole length and its 3' end maps back onto the template
+        let seq = sequtil::revcomp_str(&other.sequence);
+        let mut st = new_state(&seq);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+
+        // hairpin & dimer card
+        assert!(all.iter().any(|t| t == "Hairpin & dimers"), "the card is shown: {:?}", all.iter().filter(|t| t.contains("Hairpin") || t.contains("dimer")).collect::<Vec<_>>());
+        let hp_txt = primer_analysis::hairpin(&seq).map(|h| h.text()).unwrap_or_else(|| "none detected".to_string());
+        assert!(all.iter().any(|t| t == &hp_txt), "hairpin result `{}`: {:?}", hp_txt, all.iter().filter(|t| t.contains("stem") || t.contains("none detected")).collect::<Vec<_>>());
+        let sd_txt = primer_analysis::self_dimer(&seq).text();
+        assert!(all.iter().any(|t| t == &sd_txt), "self-dimer result `{}`: {:?}", sd_txt, all.iter().filter(|t| t.contains("kcal")).collect::<Vec<_>>());
+        let xd = primer_analysis::cross_dimer(&seq, &other.sequence);
+        assert!(xd.strong(), "the reverse complement pairs over the full length: {:?}", xd);
+        let xd_txt = format!("with {}: {}", other.name, xd.text());
+        assert!(all.iter().any(|t| t == &xd_txt), "hetero-dimer with {} (`{}`): {:?}", other.name, xd_txt, all.iter().filter(|t| t.contains("with ")).collect::<Vec<_>>());
+
+        // specificity on the template: the probe length, the verdict and the hit lines
+        assert!(all.iter().any(|t| t == "Specificity"), "specificity block: {:?}", all.iter().filter(|t| t.contains("Specificity")).collect::<Vec<_>>());
+        let bindings = model::compute_primer_bindings(&seq, &doc.seq, doc.is_circular());
+        let probe = match bindings.first() {
+            Some(b) => primer_analysis::annealed_part(&seq, seq.len().saturating_sub(b.annealed.len())),
+            None => seq.as_str(),
+        };
+        let sp = primer_analysis::specificity(probe, &doc.seq, doc.is_circular());
+        let probe_line = format!(
+            "3' probe of {} nt, both strands, up to {} mismatches{}",
+            sp.probe_len,
+            primer_analysis::MAX_OFF_TARGET_MISMATCHES,
+            if doc.is_circular() { " (circular)" } else { "" }
+        );
+        assert!(all.iter().any(|t| t == &probe_line), "probe line `{}`: {:?}", probe_line, all.iter().filter(|t| t.contains("probe")).collect::<Vec<_>>());
+        if sp.unique() {
+            assert!(all.iter().any(|t| t == "unique on this template"), "unique verdict");
+        }
+        for m in sp.near.iter().take(3) {
+            let line = site_match_line(m, sp.probe_len, doc.len());
+            assert!(all.iter().any(|t| t == &line), "near match line `{}`", line);
+        }
+        for m in sp.end_mismatch.iter().take(3) {
+            let line = site_match_line(m, sp.probe_len, doc.len());
+            assert!(all.iter().any(|t| t == &line), "3' mismatch line `{}`", line);
+        }
+    }
+
+    #[test]
+    fn primer_dialog_maps_a_3_prime_terminal_mismatch_to_the_template() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        // a 20-nt window of the template whose last base is changed: no exact binding, but the 3'
+        // end still maps onto that window with a terminal mismatch (a mutagenesis primer)
+        let n = doc.len();
+        let mut found = None;
+        for p in 0..n.saturating_sub(20) {
+            let mut w: Vec<u8> = doc.seq[p..p + 20].to_vec();
+            w[19] = match w[19].to_ascii_uppercase() {
+                b'A' => b'C',
+                b'C' => b'G',
+                b'G' => b'T',
+                _ => b'A',
+            };
+            let seq = String::from_utf8_lossy(&w).to_uppercase();
+            if seq.bytes().any(|c| !b"ACGT".contains(&c)) {
+                continue;
+            }
+            if !model::compute_primer_bindings(&seq, &doc.seq, doc.is_circular()).is_empty() {
+                continue;
+            }
+            let sp = primer_analysis::specificity(&seq, &doc.seq, doc.is_circular());
+            if sp.exact.is_empty() && sp.end_mismatch.iter().take(3).any(|m| m.pos == p && m.strand == 1) {
+                found = Some((seq, sp));
+                break;
+            }
+        }
+        let (seq, sp) = found.expect("a window with a clean 3'-terminal mismatch site");
+        let mut st = new_state(&seq);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "No exact binding site on this template."), "no exact binding is reported: {:?}", all.iter().filter(|t| t.contains("binding")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.starts_with("Its 3' end still maps with a mismatch")), "3' mismatch mapping hint: {:?}", all.iter().filter(|t| t.contains("maps")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == "3' mismatch"), "a 3' mismatch row: {:?}", all.iter().filter(|t| t.contains("mismatch")).collect::<Vec<_>>());
+        for m in sp.end_mismatch.iter().take(3) {
+            let line = site_match_line(m, sp.probe_len, doc.len());
+            assert!(all.iter().any(|t| t == &line), "3' mismatch line `{}`: {:?}", line, all.iter().filter(|t| t.contains("mismatch")).collect::<Vec<_>>());
+        }
+        assert!(all.iter().any(|t| t == "check sites"), "not marked unique: {:?}", all.iter().filter(|t| t.contains("unique") || t.contains("check")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn primer_dialog_shows_mutagenesis_mismatches_in_red() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        let orig = doc.primers[0].sequence.clone();
+        let mut seq = orig.clone().into_bytes();
+        seq[9] = match seq[9] {
+            b'A' => b'C',
+            b'C' => b'G',
+            b'G' => b'T',
+            _ => b'A',
+        };
+        let mutated = String::from_utf8(seq).unwrap();
+        let b_ref = model::compute_primer_bindings(&orig, &doc.seq, doc.is_circular())[0].clone();
+
+        // as a mutagenesis primer the whole stretch aligns and the changed base is shown in red
+        let mut st = new_state(&mutated);
+        st.mutagenesis = true;
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "Mutagenesis primer"), "the checkbox is shown");
+        let bindings = model::compute_primer_bindings_ex(&mutated, &doc.seq, doc.is_circular(), true);
+        let b = bindings.iter().find(|b| b.start == b_ref.start).expect("the target site");
+        let info = format!("aligns {} nt · {} mismatch · Tm {:.1}°C", b.annealed.len(), b.mismatches.len(), b.tm);
+        assert!(all.iter().any(|t| t == &info), "the binding row names the mismatch: {:?}", all.iter().filter(|t| t.contains("align")).collect::<Vec<_>>());
+        let pos_line = format!("Mismatch at template position {} — red below.", b.mismatch_positions(doc.len())[0] + 1);
+        assert!(all.iter().any(|t| t == &pos_line), "the template position is named: {:?}", all.iter().filter(|t| t.contains("Mismatch")).collect::<Vec<_>>());
+        let changed = &mutated[9..10];
+        assert!(all.iter().any(|t| t == changed), "the mismatched base is its own run in the sequence line: {:?}", all.iter().filter(|t| t.len() <= 24 && t.contains(changed)).collect::<Vec<_>>());
+        assert!(text_colored(&out.shapes, changed, theme::RED()), "the mismatched base is drawn in red");
+        assert!(text_colored(&out.shapes, &mutated[..9], theme::ACCENT_DARK()), "the aligned bases before the mismatch keep the accent colour");
+        assert!(text_colored(&out.shapes, &mutated[10..], theme::ACCENT_DARK()), "the aligned bases after the mismatch keep the accent colour");
+
+        // without the flag the primer keeps a plain 5' tail and no red base
+        let mut st2 = new_state(&mutated);
+        let mut actions2: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st2, &doc, &mut actions2);
+        let out2 = frame(&ctx, &mut st2, &doc, &mut actions2);
+        let all2 = texts(&out2.shapes);
+        assert!(!all2.iter().any(|t| t.starts_with("aligns ")), "no mismatched alignment without the flag: {:?}", all2.iter().filter(|t| t.contains("anneal")).collect::<Vec<_>>());
+        assert!(all2.iter().any(|t| t.contains("5' tail 10 nt")), "a plain 5' tail of 10 nt: {:?}", all2.iter().filter(|t| t.contains("tail")).collect::<Vec<_>>());
+        assert!(!text_colored(&out2.shapes, changed, theme::RED()), "no red base without the flag");
+    }
+
+    #[test]
+    fn primer_dialog_refuses_a_name_that_already_exists() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        let existing = doc.primers[0].name.clone();
+        let mut st = new_state("ACGTACGTACGTACGTACGT");
+        st.name = format!("  {}  ", existing.to_lowercase());
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+        let msg = tf("A primer named “{}” already exists in this document — choose another name.", &[existing.trim()]);
+        assert!(all.iter().any(|t| t == &msg), "the live warning names the existing primer: {:?}", all.iter().filter(|t| t.contains("already exists")).collect::<Vec<_>>());
+
+        // clicking Add Primer keeps the dialog open with the error and saves nothing
+        let add = text_rect(&out.shapes, "Add Primer").expect("the Add Primer button");
+        let out = click(&ctx, &mut st, &doc, &mut actions, add.center());
+        assert!(!actions.iter().any(|a| matches!(a, Action::SavePrimer(_))), "no primer is saved");
+        assert_eq!(st.error, msg);
+        assert!(texts(&out.shapes).iter().any(|t| t.contains("already exists")), "the error stays visible");
+
+        // a different name saves normally (editing the name clears the old error)
+        st.name = "Brand new primer".into();
+        st.error.clear();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        assert!(texts(&out.shapes).iter().all(|t| !t.contains("already exists")), "the warning is gone for a free name");
+        let add = text_rect(&out.shapes, "Add Primer").expect("the Add Primer button");
+        let _ = click(&ctx, &mut st, &doc, &mut actions, add.center());
+        assert!(
+            actions.iter().any(|a| matches!(a, Action::SavePrimer(d) if d.name == "Brand new primer" && d.id.is_none())),
+            "the free name is saved: {:?}",
+            actions.len()
+        );
+    }
+
+    #[test]
+    fn site_match_line_describes_strand_mismatches_and_wrapping() {
+        let near = SiteMatch { pos: 34, strand: 1, mismatches: 1, anchor_mismatches: 0 };
+        assert_eq!(site_match_line(&near, 10, 56), "35–44 · → forward · 1 mismatch");
+        let end = SiteMatch { pos: 34, strand: 0, mismatches: 2, anchor_mismatches: 1 };
+        assert_eq!(site_match_line(&end, 10, 56), "35–44 · ← reverse · 2 mismatches (1 in the 3' terminal 5 nt)");
+        let wrap = SiteMatch { pos: 36, strand: 1, mismatches: 1, anchor_mismatches: 0 };
+        assert_eq!(site_match_line(&wrap, 10, 40), "37–6↻ (wraps) · → forward · 1 mismatch");
+    }
 }

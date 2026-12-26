@@ -234,6 +234,42 @@ pub struct Binding {
     pub bound_strand: u8,
     pub annealed: String,
     pub tm: f32,
+    /// 0-based offsets inside the aligned window (`start + offset` is the template base) where the
+    /// primer differs from the template. Empty for an exact binding; filled for a mutagenesis
+    /// primer whose 5' part is aligned with mismatches.
+    pub mismatches: Vec<usize>,
+}
+
+impl Binding {
+    /// True when the primer's 5' part is aligned with mismatches (a mutagenesis primer).
+    pub fn has_mismatches(&self) -> bool {
+        !self.mismatches.is_empty()
+    }
+    /// 0-based positions in the primer sequence (5'→3', cleaned uppercase) that differ from the
+    /// template at this binding site, ascending. Empty for an exact binding.
+    pub fn mismatch_primer_indices(&self, primer_len: usize) -> Vec<usize> {
+        let t = self.annealed.len();
+        if t == 0 || primer_len < t {
+            return Vec::new();
+        }
+        let tail = primer_len - t;
+        let mut v: Vec<usize> = self
+            .mismatches
+            .iter()
+            .map(|&o| if self.bound_strand == 1 { tail + o } else { primer_len - 1 - o })
+            .filter(|&i| i < primer_len)
+            .collect();
+        v.sort_unstable();
+        v
+    }
+    /// 0-based template positions (top strand, wrapped on a circular template) of the mismatched
+    /// bases: `(start + offset) % template_len`.
+    pub fn mismatch_positions(&self, template_len: usize) -> Vec<usize> {
+        if template_len == 0 {
+            return Vec::new();
+        }
+        self.mismatches.iter().map(|&o| (self.start + o) % template_len).collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -245,6 +281,9 @@ pub struct Primer {
     pub visible: bool,
     pub bindings: Vec<Binding>,
     pub date_added: String,
+    /// A mutagenesis primer: its 5' part may be aligned to the template with mismatches (up to
+    /// [`MAX_BINDING_MISMATCHES`]) instead of being a plain 5' tail; mismatches show in red.
+    pub mutagenesis: bool,
 }
 
 impl Primer {
@@ -257,7 +296,12 @@ impl Primer {
             visible: true,
             bindings: Vec::new(),
             date_added: sequtil::now_timestamp(),
+            mutagenesis: false,
         }
+    }
+    /// Binding sites of this primer on `template`, honouring its mutagenesis flag.
+    pub fn bindings_on(&self, template: &[u8], circular: bool) -> Vec<Binding> {
+        compute_primer_bindings_ex(&self.sequence, template, circular, self.mutagenesis)
     }
     pub fn tm(&self) -> f64 {
         sequtil::tm_default(self.sequence.as_bytes())
@@ -722,7 +766,7 @@ impl DnaDoc {
         self.next_primer_id = id + 1;
         p.id = id;
         if p.bindings.is_empty() {
-            p.bindings = compute_primer_bindings(&p.sequence, &self.seq, self.is_circular());
+            p.bindings = p.bindings_on(&self.seq, self.is_circular());
         }
         self.primers.push(p);
         id
@@ -809,7 +853,7 @@ impl DnaDoc {
             for p in self.primers.iter_mut() {
                 if p.bindings.is_empty() {
                     let sq = p.sequence.clone();
-                    p.bindings = compute_primer_bindings(&sq, &self.seq, circ_now);
+                    p.bindings = compute_primer_bindings_ex(&sq, &self.seq, circ_now, p.mutagenesis);
                 }
             }
         }
@@ -885,7 +929,7 @@ impl DnaDoc {
         let seq = self.seq.clone();
         let circular = self.is_circular();
         for p in self.primers.iter_mut() {
-            p.bindings = compute_primer_bindings(&p.sequence, &seq, circular);
+            p.bindings = compute_primer_bindings_ex(&p.sequence, &seq, circular, p.mutagenesis);
         }
     }
 }
@@ -966,9 +1010,22 @@ fn transform_segment(
     }
 }
 
+/// Most mismatches a mutagenesis primer may carry inside its aligned region (5' of the exact 3'
+/// stretch) and still be shown as binding the template at that site.
+pub const MAX_BINDING_MISMATCHES: usize = 3;
+
 /// Find binding sites for a primer on a template (linear/circular), both strands.
 /// Handles primers with 5' extensions by annealing the longest 3'-terminal suffix that matches.
+/// Mismatches are never allowed; see [`compute_primer_bindings_ex`].
 pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool) -> Vec<Binding> {
+    compute_primer_bindings_ex(primer_seq, template, circular, false)
+}
+
+/// Like [`compute_primer_bindings`]; with `allow_mismatches` (a mutagenesis primer) the alignment
+/// is extended beyond the exact 3'-terminal stretch toward the primer's 5' end while it carries at
+/// most [`MAX_BINDING_MISMATCHES`] mismatched bases, and those positions are recorded in
+/// [`Binding::mismatches`].
+pub fn compute_primer_bindings_ex(primer_seq: &str, template: &[u8], circular: bool, allow_mismatches: bool) -> Vec<Binding> {
     let p: Vec<u8> = primer_seq
         .bytes()
         .map(|b| b.to_ascii_uppercase())
@@ -996,6 +1053,7 @@ pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool
                         bound_strand: 1,
                         annealed: String::from_utf8_lossy(suffix).to_string(),
                         tm,
+                        mismatches: Vec::new(),
                     });
                 }
                 if rev_match {
@@ -1005,6 +1063,7 @@ pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool
                         bound_strand: 0,
                         annealed: String::from_utf8_lossy(&rc).to_string(),
                         tm,
+                        mismatches: Vec::new(),
                     });
                 }
             }
@@ -1018,6 +1077,7 @@ pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool
                         bound_strand: 1,
                         annealed: String::from_utf8_lossy(suffix).to_string(),
                         tm,
+                        mismatches: Vec::new(),
                     });
                 }
                 if template[i..i + k].iter().zip(rc.iter()).all(|(a, b)| a.eq_ignore_ascii_case(b)) {
@@ -1027,6 +1087,7 @@ pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool
                         bound_strand: 0,
                         annealed: String::from_utf8_lossy(&rc).to_string(),
                         tm,
+                        mismatches: Vec::new(),
                     });
                 }
             }
@@ -1034,10 +1095,81 @@ pub fn compute_primer_bindings(primer_seq: &str, template: &[u8], circular: bool
         }
         candidates.dedup_by_key(|b| (b.start, b.end, b.bound_strand));
         if !candidates.is_empty() {
+            if allow_mismatches {
+                for b in &mut candidates {
+                    extend_binding_mismatches(&p, template, circular, b);
+                }
+            }
             return candidates;
         }
     }
     Vec::new()
+}
+
+/// Extend an exact 3'-suffix binding toward the primer's 5' end over mismatches: the aligned
+/// window grows while the mismatched bases stay at most [`MAX_BINDING_MISMATCHES`] and the primer
+/// has bases (and a linear template room) left. On success `annealed` becomes the primer's
+/// aligned part over the wider window, `mismatches` lists the template offsets from `start` that
+/// differ, and `tm` describes the exact 3'-terminal stretch that primes.
+fn extend_binding_mismatches(p: &[u8], template: &[u8], circular: bool, b: &mut Binding) {
+    let n = template.len();
+    let m = p.len();
+    let k0 = b.annealed.len();
+    if n == 0 || k0 == 0 || k0 >= m || m > n {
+        return;
+    }
+    let strand = b.bound_strand;
+    let (s0, e0) = (b.start, b.end);
+    let mut offsets: Vec<usize> = Vec::new();
+    let mut e_star = 0usize;
+    for e in 1..=(m - k0) {
+        // the e-th base added upstream of the exact suffix and the template base it faces
+        let primer_idx = m - k0 - e;
+        let (tpos, primer_base) = if strand == 1 {
+            if !circular && e > s0 {
+                break;
+            }
+            let tp = if circular { (s0 + n - (e % n)) % n } else { s0 - e };
+            (tp, p[primer_idx])
+        } else {
+            if !circular && e0 + e > n {
+                break;
+            }
+            let tp = if circular { (e0 + e - 1) % n } else { e0 + e - 1 };
+            (tp, sequtil::complement_base(p[primer_idx]))
+        };
+        if template[tpos].to_ascii_uppercase() != primer_base {
+            if offsets.len() == MAX_BINDING_MISMATCHES {
+                break;
+            }
+            offsets.push(e);
+        }
+        e_star = e;
+    }
+    if e_star == 0 || offsets.is_empty() {
+        return;
+    }
+    let t = k0 + e_star;
+    let suffix = &p[m - t..];
+    b.annealed = if strand == 1 {
+        String::from_utf8_lossy(suffix).to_string()
+    } else {
+        String::from_utf8_lossy(&sequtil::revcomp(suffix)).to_string()
+    };
+    // window offsets from the new start: for strand 1 the first extension step is nearest the
+    // exact suffix (offset e_star - 1), for strand 0 the window grows to the right
+    let mut mm: Vec<usize> = if strand == 1 {
+        offsets.iter().map(|&e| e_star - e).collect()
+    } else {
+        offsets.iter().map(|&e| k0 + e - 1).collect()
+    };
+    mm.sort_unstable();
+    b.mismatches = mm;
+    if strand == 1 {
+        b.start = if circular { (s0 + n - (e_star % n)) % n } else { s0 - e_star };
+    }
+    b.end = b.start + t;
+    b.tm = sequtil::tm_default(&p[m - k0..m]) as f32;
 }
 
 /// Default feature colors by type (hex strings).
@@ -1135,5 +1267,106 @@ pub fn text_on(hex: &str) -> egui::Color32 {
         egui::Color32::from_rgb(0x22, 0x2a, 0x33)
     } else {
         egui::Color32::WHITE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> DnaDoc {
+        crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample")
+    }
+
+    fn flip(b: u8) -> u8 {
+        match b {
+            b'A' => b'C',
+            b'C' => b'G',
+            b'G' => b'T',
+            _ => b'A',
+        }
+    }
+
+    #[test]
+    fn mutagenesis_primers_align_with_mismatches_when_flagged() {
+        let doc = sample();
+        let circ = doc.is_circular();
+        let orig = doc.primers[0].sequence.clone();
+        let full = compute_primer_bindings(&orig, &doc.seq, circ);
+        assert_eq!(full.len(), 1, "{:?}", full);
+        let (s_ref, e_ref, strand) = (full[0].start, full[0].end, full[0].bound_strand);
+        assert_eq!(strand, 1, "P1.FOR is a forward primer");
+        assert_eq!(e_ref - s_ref, orig.len());
+
+        // one changed base in the middle: without the flag only the exact 3' suffix binds
+        let mut seq = orig.clone().into_bytes();
+        seq[9] = flip(seq[9]);
+        let mutated = String::from_utf8(seq).unwrap();
+        let exact = compute_primer_bindings(&mutated, &doc.seq, circ);
+        assert!(exact.iter().all(|b| !b.has_mismatches()));
+        let e = exact.iter().find(|b| b.end == e_ref && b.bound_strand == 1).expect("the exact 3' suffix still binds");
+        assert_eq!((e.start, e.annealed.len()), (s_ref + 10, 12), "only the 12 nt 3' of the change are exact");
+
+        // with the flag the whole primer aligns and the changed base is the mismatch
+        let mm = compute_primer_bindings_ex(&mutated, &doc.seq, circ, true);
+        let b = mm.iter().find(|b| b.start == s_ref).expect("the target site");
+        assert_eq!((b.end, b.bound_strand), (e_ref, 1), "the whole homologous stretch is aligned");
+        assert!(b.has_mismatches());
+        assert_eq!(b.mismatches, vec![9], "one mismatch at primer offset 9");
+        assert_eq!(b.annealed, mutated, "the aligned part is the whole primer");
+        assert_eq!(b.mismatch_positions(doc.len()), vec![s_ref + 9]);
+        assert_eq!(b.mismatch_primer_indices(mutated.len()), vec![9]);
+        assert_eq!(b.tm, sequtil::tm_default(mutated[10..].as_bytes()) as f32, "Tm describes the exact 3' stretch");
+    }
+
+    #[test]
+    fn reverse_mutagenesis_primers_extend_to_the_right() {
+        let doc = sample();
+        let circ = doc.is_circular();
+        let orig = doc.primers.iter().find(|p| p.name.contains("REV")).expect("a reverse primer in the sample").sequence.clone();
+        let full = compute_primer_bindings(&orig, &doc.seq, circ);
+        assert_eq!(full.len(), 1, "{:?}", full);
+        let (s_ref, e_ref, strand) = (full[0].start, full[0].end, full[0].bound_strand);
+        assert_eq!(strand, 0, "P1.REV is a reverse primer");
+        let mut seq = orig.clone().into_bytes();
+        seq[9] = flip(seq[9]);
+        let mutated = String::from_utf8(seq).unwrap();
+
+        // without the flag only the exact 3'-terminal 12 nt bind (the left end of the window)
+        let exact = compute_primer_bindings(&mutated, &doc.seq, circ);
+        let e = exact.iter().find(|b| b.start == s_ref && b.bound_strand == 0).expect("the exact 3' suffix still binds");
+        assert_eq!(e.end, s_ref + 12);
+        assert!(!e.has_mismatches());
+
+        // with the flag the window grows to the right over the mismatch
+        let mm = compute_primer_bindings_ex(&mutated, &doc.seq, circ, true);
+        let b = mm.iter().find(|b| b.start == s_ref && b.bound_strand == 0).expect("the target site");
+        assert_eq!(b.end, e_ref, "the window now covers the whole primer");
+        assert_eq!(b.mismatches, vec![12], "the mismatch sits 12 nt from the window start");
+        assert_eq!(b.annealed, String::from_utf8_lossy(&sequtil::revcomp(mutated.as_bytes())).to_string());
+        assert_eq!(b.mismatch_positions(doc.len()), vec![s_ref + 12]);
+        assert_eq!(b.mismatch_primer_indices(mutated.len()), vec![9], "primer index 9 (the changed base)");
+    }
+
+    #[test]
+    fn mismatched_extension_stops_at_the_mismatch_limit() {
+        let doc = sample();
+        let circ = doc.is_circular();
+        let orig = doc.primers[0].sequence.clone();
+        let full = compute_primer_bindings(&orig, &doc.seq, circ);
+        let (s_ref, e_ref) = (full[0].start, full[0].end);
+        // four changed bases in the 5' part (indices 2, 4, 6, 8): only three are crossed
+        let mut seq = orig.clone().into_bytes();
+        for i in [2usize, 4, 6, 8] {
+            seq[i] = flip(seq[i]);
+        }
+        let mutated = String::from_utf8(seq).unwrap();
+        let mm = compute_primer_bindings_ex(&mutated, &doc.seq, circ, true);
+        let b = mm.iter().find(|b| b.end == e_ref && b.bound_strand == 1).expect("the site");
+        assert_eq!(b.mismatches.len(), MAX_BINDING_MISMATCHES, "{:?}", b.mismatches);
+        assert_eq!(b.mismatch_primer_indices(mutated.len()), vec![4, 6, 8]);
+        assert_eq!(b.start, s_ref + 3, "the extension stops before the fourth mismatch at primer index 2");
+        assert_eq!(b.annealed.len(), orig.len() - 3);
+        assert_eq!(b.mismatch_positions(doc.len()), vec![s_ref + 4, s_ref + 6, s_ref + 8], "the template positions of primer indices 4, 6 and 8");
     }
 }

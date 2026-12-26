@@ -5,7 +5,7 @@
 use super::cloning_dialogs::{build_sources, SourceDoc, GG_ENZYMES};
 use super::dialogs::{field_label, modal};
 use super::theme;
-use super::Action;
+use super::{Action, PrimerDraft};
 use eframe::egui::{self, Align, Color32, Layout, Stroke, Ui, Vec2};
 use genecraft::cloning;
 use genecraft::homology::{self, HomologyOptions};
@@ -234,7 +234,24 @@ fn status_pill(ui: &mut Ui, res: &DesignResult) {
     }
 }
 
-fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>) {
+/// A free primer name for `doc`: `want` itself, or `want (2)`, `want (3)`… when a primer of that
+/// name already exists (names are compared case-insensitively, ignoring surrounding spaces).
+fn unique_primer_name(doc: &DnaDoc, want: &str) -> String {
+    let taken = |name: &str| doc.primers.iter().any(|p| p.name.trim().eq_ignore_ascii_case(name));
+    if !taken(want.trim()) {
+        return want.trim().to_string();
+    }
+    let mut k = 2;
+    loop {
+        let cand = format!("{} ({})", want.trim(), k);
+        if !taken(&cand) {
+            return cand;
+        }
+        k += 1;
+    }
+}
+
+fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, target: Option<&DnaDoc>, mutagenesis: bool) {
     ui.horizontal(|ui| {
         status_pill(ui, res);
         ui.label(egui::RichText::new(&res.title).font(theme::bold(13.0)).color(theme::TEXT()));
@@ -258,6 +275,25 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>) {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.small_button(t("Copy")).clicked() {
                             actions.push(Action::CopyText { text: p.sequence.clone(), label: format!("{} sequence", p.name) });
+                        }
+                        // import the designed primer into the primer list of the open document
+                        if let Some(doc) = target {
+                            let unique = unique_primer_name(doc, &p.name);
+                            let hint = if unique != p.name.trim() {
+                                tf("“{}” already exists in {} — it will be saved as “{}”", &[p.name.trim(), &doc.display_name(), &unique])
+                            } else {
+                                tf("Adds {} to the primer list of {}", &[&p.name, &doc.display_name()])
+                            };
+                            if ui.small_button(t("Add to Primers")).on_hover_text(hint).clicked() {
+                                actions.push(Action::SavePrimer(PrimerDraft {
+                                    id: None,
+                                    name: unique,
+                                    sequence: p.sequence.clone(),
+                                    description: format!("{} — {}", t("Auto Primer Design"), res.title),
+                                    // mutagenesis primers may align to the template with mismatches
+                                    mutagenesis,
+                                }));
+                            }
                         }
                     });
                 });
@@ -320,7 +356,7 @@ fn error_lines(ui: &mut Ui, lines: &[String]) {
     });
 }
 
-fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, actions: &mut Vec<Action>) {
+fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, target: Option<&DnaDoc>, actions: &mut Vec<Action>) {
     if st.dirty || st.asm.is_none() {
         st.refresh_assembly();
     }
@@ -332,7 +368,7 @@ fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, actions: &mut Vec<Actio
                 ui.set_width(540.0);
                 egui::ScrollArea::vertical().id_salt("primer_design_asm_scroll").max_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
                     match &st.asm {
-                        Some(Ok(res)) => result_card(ui, res, actions),
+                        Some(Ok(res)) => result_card(ui, res, actions, target, false),
                         Some(Err(lines)) => error_lines(ui, lines),
                         None => {
                             ui.label(egui::RichText::new(t("Choose the substrates on the right.")).size(11.5).color(theme::TEXT_FAINT()));
@@ -484,7 +520,7 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                                             theme::hline(ui, theme::BORDER_SOFT());
                                             ui.add_space(8.0);
                                         }
-                                        result_card(ui, res, actions);
+                                        result_card(ui, res, actions, docs.get(active), true);
                                     }
                                 }
                                 Ok(_) => {
@@ -516,7 +552,7 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                                                         theme::hline(ui, theme::BORDER_SOFT());
                                                         ui.add_space(8.0);
                                                     }
-                                                    result_card(ui, res, actions);
+                                                    result_card(ui, res, actions, docs.get(active), true);
                                                 }
                                             });
                                     }
@@ -709,7 +745,7 @@ pub fn primer_design_dialog(ctx: &egui::Context, st: &mut PrimerDesignState, doc
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(8.0);
         if st.tab == 0 {
-            assembly_tab(ui, st, actions);
+            assembly_tab(ui, st, docs.get(active), actions);
         } else {
             mutagenesis_tab(ui, st, docs, active, actions);
         }
@@ -850,6 +886,134 @@ mod tests {
         st.mutation = "nonsense".into();
         st.run_mutagenesis(&[doc], 0);
         assert!(matches!(st.mut_res, Some(Err(_))));
+    }
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    /// On-screen rectangle of a piece of text emitted during a pass (the last match wins).
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    fn frame(ctx: &egui::Context, st: &mut PrimerDesignState, docs: &[DnaDoc], actions: &mut Vec<Action>, events: Vec<egui::Event>) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 1000.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            primer_design_dialog(ctx, st, docs, 0, actions);
+        })
+    }
+
+    fn pointer(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    #[test]
+    fn designed_primers_can_be_added_to_the_primer_list_of_the_document() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.tab = 1;
+        st.feature_sel = 0;
+        st.mutation = "A2V".into();
+        st.run_mutagenesis(&[doc.clone()], 0);
+        let designed: Vec<(String, String)> = st
+            .mut_res
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .iter()
+            .flat_map(|e| e.outcome.as_ref().unwrap().iter())
+            .flat_map(|r| r.primers.iter().map(|p| (p.name.clone(), p.sequence.clone())))
+            .collect();
+        assert!(!designed.is_empty(), "the mutagenesis design has primers");
+        let name_of = |seq: &str| designed.iter().find(|(_, s)| s == seq).map(|(n, _)| n.clone()).expect("a designed primer");
+        let docs = vec![doc.clone()];
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let out = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let btn = text_rect(&out.shapes, "Add to Primers").expect("an import button on each designed primer");
+
+        // the first click queues the primer as a new primer of the open document
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, vec![egui::Event::PointerMoved(btn.center()), pointer(btn.center(), true)]);
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, vec![pointer(btn.center(), false)]);
+        let (first_seq, first_name) = actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SavePrimer(d) => Some((d.sequence.clone(), d.name.clone(), d.id, d.description.clone(), d.mutagenesis)),
+                _ => None,
+            })
+            .map(|(s, n, id, desc, muta)| {
+                assert!(id.is_none(), "imported as a new primer");
+                assert!(desc.contains("Auto Primer Design"), "the description names the source: {}", desc);
+                assert!(muta, "a primer from the mutagenesis tab imports as a mutagenesis primer (mismatches show in red)");
+                (s, n)
+            })
+            .expect("SavePrimer action");
+        assert_eq!(first_name, name_of(&first_seq), "the primer keeps its designed name");
+
+        // once a primer of that name exists in the document, the next import is numbered instead
+        let mut docs2 = vec![doc.clone()];
+        let _ = docs2[0].add_primer(genecraft::model::Primer::new(0, &first_name, &first_seq));
+        let mut actions2: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs2, &mut actions2, Vec::new());
+        let out = frame(&ctx, &mut st, &docs2, &mut actions2, Vec::new());
+        let btn = text_rect(&out.shapes, "Add to Primers").expect("the import button is still there");
+        let _ = frame(&ctx, &mut st, &docs2, &mut actions2, vec![egui::Event::PointerMoved(btn.center()), pointer(btn.center(), true)]);
+        let _ = frame(&ctx, &mut st, &docs2, &mut actions2, vec![pointer(btn.center(), false)]);
+        let second = actions2
+            .iter()
+            .find_map(|a| match a {
+                Action::SavePrimer(d) => Some((d.sequence.clone(), d.name.clone())),
+                _ => None,
+            })
+            .expect("second SavePrimer action");
+        let orig = name_of(&second.0);
+        let expect = if orig.eq_ignore_ascii_case(&first_name) { format!("{} (2)", first_name) } else { orig.clone() };
+        assert_eq!(second.1, expect, "a clashing name is numbered instead of duplicated");
+        assert_eq!(unique_primer_name(&docs2[0], &first_name), format!("{} (2)", first_name));
+        assert_eq!(unique_primer_name(&docs2[0], "Fresh name"), "Fresh name");
     }
 
     #[test]

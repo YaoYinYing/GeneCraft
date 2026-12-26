@@ -8,6 +8,7 @@ use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Str
 use genecraft::cloning::{self, CloningEval, GgEval, PcrEval};
 use genecraft::enzymes::EnzymeRow;
 use genecraft::model::{self, DnaDoc, HistoryKind};
+use genecraft::primer_analysis;
 use genecraft::samples;
 use genecraft::sequtil;
 
@@ -890,7 +891,7 @@ fn pcr_primer_card(
                             .find(|b| if fwd { b.bound_strand == 1 } else { b.bound_strand == 0 })
                             .map(|b| format!("binds {}–{}", b.start + 1, b.end.min(doc.len())))
                             .unwrap_or_else(|| if fwd { "no forward site".to_string() } else { "no reverse site".to_string() });
-                        let label = format!("{}  ·  {} nt  ·  Tm {:.0}°C  ·  {}", p.name, p.len(), p.tm(), site);
+                        let label = format!("{}  ·  {} nt  ·  Tm {:.1}°C  ·  {}", p.name, p.len(), p.tm(), site);
                         if ui.selectable_label(*idx == Some(i), egui::RichText::new(label).size(11.5)).clicked() {
                             *idx = Some(i);
                             *seq = p.sequence.clone();
@@ -985,6 +986,17 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
     let can_update_doc = docs.get(active).map(|d| d.doc_id == doc.doc_id).unwrap_or(false);
     let mut closed = false;
     let mut pcr_now = false;
+    // cleaned primer sequences for the interaction, specificity and annealing-temperature checks
+    let clean_primer = |raw: &str| -> Option<String> {
+        let bad = raw.chars().any(|c| !c.is_whitespace() && !"ACGTacgt".contains(c));
+        if bad {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&sequtil::clean_seq_text(raw)).to_uppercase();
+        (s.len() >= 4).then_some(s)
+    };
+    let fwd_clean = clean_primer(&st.fwd);
+    let rev_clean = clean_primer(&st.rev);
     let (_, xclosed) = modal(ctx, "pcr_dialog", "PCR", 992.0, |ui| {
         ui.set_width(952.0);
         // ---- template picker ----
@@ -1044,6 +1056,7 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                 // ---- diagnostics ----
                 let mut dg: Vec<(&str, String, Color32)> = Vec::new();
                 let mut warns: Vec<String> = Vec::new();
+                let amber_txt = theme::lit(0x9a, 0x5b, 0x00);
                 if let Some(e) = &ev {
                     if e.ok && e.product.is_some() {
                         let tmpl_bp = e.product_len.saturating_sub(e.fwd_tail_len + e.rev_tail_len);
@@ -1062,7 +1075,6 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                             theme::TEXT(),
                         ));
                         let dtm = (e.fwd_tm - e.rev_tm).abs();
-                        let amber_txt = theme::lit(0x9a, 0x5b, 0x00);
                         let tm_col = if dtm > 5.0 { amber_txt } else { theme::TEXT() };
                         dg.push((
                             "Annealing Tm",
@@ -1070,6 +1082,31 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                             theme::TEXT(),
                         ));
                         dg.push(("Tm difference", format!("{:.1} °C", dtm), tm_col));
+                        // recommended annealing temperature: the lower primer Tm - 3 °C, held inside 50-72 °C
+                        let lower_tm = e.fwd_tm.min(e.rev_tm);
+                        let raw_ta = lower_tm - 3.0;
+                        let ta = (raw_ta.clamp(50.0, 72.0) * 10.0).round() / 10.0;
+                        let ta_clamped = raw_ta < 50.0 || raw_ta > 72.0;
+                        dg.push((
+                            "Anneal temp",
+                            if ta_clamped {
+                                format!("{:.1} °C · lower Tm - 3 °C = {:.1} °C, held at the {:.0} °C limit", ta, raw_ta, if raw_ta < 50.0 { 50.0 } else { 72.0 })
+                            } else {
+                                format!("{:.1} °C (lower Tm - 3 °C)", ta)
+                            },
+                            if ta_clamped { amber_txt } else { theme::TEXT() },
+                        ));
+                        if raw_ta < 50.0 {
+                            warns.push(format!(
+                                "The lower primer Tm is {:.1} °C — with a 3 °C margin the annealing temperature falls below 50 °C, so it is held at the 50 °C floor; lengthen the primers or raise their GC content.",
+                                lower_tm
+                            ));
+                        } else if raw_ta > 72.0 {
+                            warns.push(format!(
+                                "The lower primer Tm is {:.1} °C — the recommended annealing temperature (lower Tm - 3 °C) is capped at 72 °C; shorten the primers or lower their GC content.",
+                                lower_tm
+                            ));
+                        }
                         dg.push((
                             "Anneal length",
                             format!("{} nt forward · {} nt reverse", e.fwd_anneal_len, e.rev_anneal_len),
@@ -1120,6 +1157,66 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                                 "Reverse primer",
                                 format!("anneals {} nt · tail {} nt · Tm {:.1} °C", e.rev_anneal_len, e.rev_tail_len, e.rev_tm),
                                 theme::TEXT(),
+                            ));
+                        }
+                    }
+                }
+                // ---- primer interactions, specificity and secondary structure ----
+                if let (Some(fs), Some(rs)) = (&fwd_clean, &rev_clean) {
+                    let (fwd_tail, rev_tail) = match &ev {
+                        Some(e) if e.fwd_anneal_len > 0 && e.rev_anneal_len > 0 => (e.fwd_tail_len, e.rev_tail_len),
+                        _ => (0, 0),
+                    };
+                    let xd = primer_analysis::cross_dimer(fs, rs);
+                    let sd_f = primer_analysis::self_dimer(fs);
+                    let sd_r = primer_analysis::self_dimer(rs);
+                    let hp_f = primer_analysis::hairpin(fs);
+                    let hp_r = primer_analysis::hairpin(rs);
+                    let amber = |warn: bool| if warn { amber_txt } else { theme::TEXT() };
+                    let hp_warn = |h: &Option<primer_analysis::Hairpin>| h.as_ref().is_some_and(|h| h.strong() || h.three_prime);
+                    let hp_text = |h: &Option<primer_analysis::Hairpin>| h.as_ref().map(|h| h.text()).unwrap_or_else(|| "none detected".to_string());
+                    dg.push(("Primer dimer", xd.text(), amber(xd.strong())));
+                    dg.push(("Hairpin F", hp_text(&hp_f), amber(hp_warn(&hp_f))));
+                    dg.push(("Hairpin R", hp_text(&hp_r), amber(hp_warn(&hp_r))));
+                    dg.push(("Self-dimer F", sd_f.text(), amber(sd_f.strong())));
+                    dg.push(("Self-dimer R", sd_r.text(), amber(sd_r.strong())));
+                    // scan the annealed 3' part of each primer (a 5' tail is not part of the probe)
+                    let sp_f = primer_analysis::specificity(primer_analysis::annealed_part(fs, fwd_tail), &doc.seq, doc.is_circular());
+                    let sp_r = primer_analysis::specificity(primer_analysis::annealed_part(rs, rev_tail), &doc.seq, doc.is_circular());
+                    dg.push(("Specificity F", sp_f.text(), amber(!sp_f.unique())));
+                    dg.push(("Specificity R", sp_r.text(), amber(!sp_r.unique())));
+                    if xd.strong() {
+                        warns.push(format!(
+                            "Primer dimer predicted: {} — the two primers can pair and extend each other; shifting their 3' ends can remove it.",
+                            xd.text()
+                        ));
+                    }
+                    if sd_f.strong() {
+                        warns.push(format!("Forward primer self-dimer: {} — it can form an extendable dimer with itself.", sd_f.text()));
+                    }
+                    if sd_r.strong() {
+                        warns.push(format!("Reverse primer self-dimer: {} — it can form an extendable dimer with itself.", sd_r.text()));
+                    }
+                    if hp_warn(&hp_f) {
+                        warns.push(format!("Forward primer hairpin: {} — a stable stem can compete with template binding.", hp_text(&hp_f)));
+                    }
+                    if hp_warn(&hp_r) {
+                        warns.push(format!("Reverse primer hairpin: {} — a stable stem can compete with template binding.", hp_text(&hp_r)));
+                    }
+                    for (label, sp) in [("forward", &sp_f), ("reverse", &sp_r)] {
+                        if sp.exact.len() > 1 {
+                            warns.push(format!(
+                                "The {} primer's 3' end matches the template at {} sites — it may prime at more than one place.",
+                                label,
+                                sp.exact.len()
+                            ));
+                        }
+                        if !sp.near.is_empty() {
+                            warns.push(format!(
+                                "The {} primer's 3' end also matches {} more template site{} within 3 mismatches — check for off-target priming.",
+                                label,
+                                sp.near.len(),
+                                if sp.near.len() == 1 { "" } else { "s" }
                             ));
                         }
                     }
@@ -1244,6 +1341,7 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                                 name: pr.name.clone(),
                                 sequence: cleaned,
                                 description: pr.description.clone(),
+                                mutagenesis: pr.mutagenesis,
                             }));
                         }
                     }
@@ -1686,4 +1784,171 @@ pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ac
         closed = true;
     }
     !closed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use genecraft::model::Topology;
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    /// Collect the text of every text shape emitted during a pass.
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn frame(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], actions: &mut Vec<Action>) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 1000.0))),
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            pcr_dialog(ctx, st, docs, 0, actions);
+        })
+    }
+
+    fn clean(raw: &str) -> String {
+        String::from_utf8_lossy(&sequtil::clean_seq_text(raw)).to_uppercase()
+    }
+
+    #[test]
+    fn pcr_diagnostics_show_anneal_temp_interactions_and_specificity() {
+        let ctx = test_ctx();
+        let doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let mut st = PcrState::new(&doc);
+        let ev = cloning::evaluate_pcr(&doc, &st.fwd, &st.rev, None);
+        assert!(ev.ok && ev.product.is_some(), "the sample's auto-picked primers amplify: {:?} {} {}", ev.messages, st.fwd, st.rev);
+        let docs = vec![doc.clone()];
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs, &mut actions);
+        let out = frame(&ctx, &mut st, &docs, &mut actions);
+        let all = texts(&out.shapes);
+        // recommended annealing temperature: lower primer Tm - 3 °C held inside 50-72 °C
+        let lower = ev.fwd_tm.min(ev.rev_tm);
+        let raw_ta = lower - 3.0;
+        let ta = (raw_ta.clamp(50.0, 72.0) * 10.0).round() / 10.0;
+        let ta_txt = if raw_ta < 50.0 || raw_ta > 72.0 {
+            format!("{:.1} °C · lower Tm - 3 °C = {:.1} °C, held at the {:.0} °C limit", ta, raw_ta, if raw_ta < 50.0 { 50.0 } else { 72.0 })
+        } else {
+            format!("{:.1} °C (lower Tm - 3 °C)", ta)
+        };
+        assert!(all.iter().any(|t| t == "Anneal temp"), "anneal temp row: {:?}", all.iter().filter(|t| t.contains("Anneal")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == &ta_txt), "anneal temp value `{}`: {:?}", ta_txt, all.iter().filter(|t| t.contains("lower Tm")).collect::<Vec<_>>());
+        assert_eq!(all.iter().any(|t| t.starts_with("The lower primer Tm is ")), raw_ta < 50.0 || raw_ta > 72.0, "anneal limit warning only when clamped");
+
+        // primer interactions and specificity of the annealed 3' part
+        let (fs, rs) = (clean(&st.fwd), clean(&st.rev));
+        let xd = primer_analysis::cross_dimer(&fs, &rs);
+        let sd_f = primer_analysis::self_dimer(&fs);
+        let sd_r = primer_analysis::self_dimer(&rs);
+        let hp_f = primer_analysis::hairpin(&fs);
+        let hp_r = primer_analysis::hairpin(&rs);
+        let sp_f = primer_analysis::specificity(primer_analysis::annealed_part(&fs, ev.fwd_tail_len), &doc.seq, doc.is_circular());
+        let sp_r = primer_analysis::specificity(primer_analysis::annealed_part(&rs, ev.rev_tail_len), &doc.seq, doc.is_circular());
+        for cap in ["Primer dimer", "Hairpin F", "Hairpin R", "Self-dimer F", "Self-dimer R", "Specificity F", "Specificity R"] {
+            assert!(
+                all.iter().any(|t| t == cap),
+                "row `{}`: {:?}",
+                cap,
+                all.iter().filter(|t| t.contains("dimer") || t.contains("Hairpin") || t.contains("Specificity")).collect::<Vec<_>>()
+            );
+        }
+        assert!(all.iter().any(|t| t == &xd.text()), "primer dimer value `{}`: {:?}", xd.text(), all.iter().filter(|t| t.contains("kcal")).collect::<Vec<_>>());
+        for h in [&hp_f, &hp_r] {
+            let txt = h.as_ref().map(|h| h.text()).unwrap_or_else(|| "none detected".to_string());
+            assert!(all.iter().any(|t| t == &txt), "hairpin value `{}`", txt);
+        }
+        assert!(all.iter().any(|t| t == &sd_f.text()), "self-dimer F value `{}`", sd_f.text());
+        assert!(all.iter().any(|t| t == &sd_r.text()), "self-dimer R value `{}`", sd_r.text());
+        assert!(all.iter().any(|t| t == &sp_f.text()), "specificity F value `{}`: {:?}", sp_f.text(), all.iter().filter(|t| t.contains("exact site")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t == &sp_r.text()), "specificity R value `{}`", sp_r.text());
+
+        // warnings follow the same thresholds
+        assert_eq!(all.iter().any(|t| t.starts_with("Primer dimer predicted: ")), xd.strong());
+        assert_eq!(all.iter().any(|t| t.starts_with("Forward primer self-dimer: ")), sd_f.strong());
+        assert_eq!(all.iter().any(|t| t.starts_with("Reverse primer self-dimer: ")), sd_r.strong());
+        let hp_warn = |h: &Option<primer_analysis::Hairpin>| h.as_ref().is_some_and(|h| h.strong() || h.three_prime);
+        assert_eq!(all.iter().any(|t| t.starts_with("Forward primer hairpin: ")), hp_warn(&hp_f));
+        assert_eq!(all.iter().any(|t| t.starts_with("Reverse primer hairpin: ")), hp_warn(&hp_r));
+        assert_eq!(all.iter().any(|t| t.starts_with("The forward primer's 3' end matches the template at ")), sp_f.exact.len() > 1);
+        assert_eq!(all.iter().any(|t| t.starts_with("The reverse primer's 3' end matches the template at ")), sp_r.exact.len() > 1);
+        assert_eq!(all.iter().any(|t| t.starts_with("The forward primer's 3' end also matches ")), !sp_f.near.is_empty());
+        assert_eq!(all.iter().any(|t| t.starts_with("The reverse primer's 3' end also matches ")), !sp_r.near.is_empty());
+    }
+
+    #[test]
+    fn pcr_diagnostics_warn_about_low_annealing_temperature_and_extendable_dimers() {
+        let ctx = test_ctx();
+        let seq = b"ACGTTGCAACGGTTAACCGGTTACGTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTAGCATCGATCGTAGCTAGCTAGCATCGATCG";
+        let mut doc = DnaDoc::new(42, "pShort.dna", seq.to_vec());
+        doc.topology = Topology::Linear;
+        let fwd = String::from_utf8_lossy(&seq[..10]).to_string();
+        let rev = sequtil::revcomp_str(&String::from_utf8_lossy(&seq[seq.len() - 10..]));
+        let ev = cloning::evaluate_pcr(&doc, &fwd, &rev, None);
+        assert!(ev.ok && ev.product.is_some(), "short primers still give a product: {:?} {} {}", ev.messages, fwd, rev);
+        let lower = ev.fwd_tm.min(ev.rev_tm);
+        assert!(lower - 3.0 < 50.0, "a 10-nt primer sits below the 50 °C floor: {}", lower);
+        let mut st = PcrState::new(&doc);
+        st.fwd = fwd.clone();
+        st.rev = rev.clone();
+        st.dirty = true;
+        let docs = vec![doc.clone()];
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs, &mut actions);
+        let out = frame(&ctx, &mut st, &docs, &mut actions);
+        let all = texts(&out.shapes);
+        // the recommended annealing temperature is held at the 50 °C floor and called out
+        let ta = ((lower - 3.0).clamp(50.0, 72.0) * 10.0).round() / 10.0;
+        let ta_txt = format!("{:.1} °C · lower Tm - 3 °C = {:.1} °C, held at the {:.0} °C limit", ta, lower - 3.0, 50.0);
+        assert!(all.iter().any(|t| t == &ta_txt), "clamped anneal temp `{}`: {:?}", ta_txt, all.iter().filter(|t| t.contains("lower Tm")).collect::<Vec<_>>());
+        let warn = format!(
+            "The lower primer Tm is {:.1} °C — with a 3 °C margin the annealing temperature falls below 50 °C, so it is held at the 50 °C floor; lengthen the primers or raise their GC content.",
+            lower
+        );
+        assert!(all.iter().any(|t| t == &warn), "anneal floor warning: {:?}", all.iter().filter(|t| t.contains("lower primer Tm")).collect::<Vec<_>>());
+
+        // two designed primers that pair over their whole length and fold into 3' hairpins
+        st.fwd = "GCGCGCTTTTGCGCGC".to_string();
+        st.rev = "GCGCGCAAAAGCGCGC".to_string();
+        st.dirty = true;
+        let _ = frame(&ctx, &mut st, &docs, &mut actions);
+        let out = frame(&ctx, &mut st, &docs, &mut actions);
+        let all = texts(&out.shapes);
+        let xd = primer_analysis::cross_dimer("GCGCGCTTTTGCGCGC", "GCGCGCAAAAGCGCGC");
+        assert!(xd.strong(), "{:?}", xd);
+        let expect = format!(
+            "Primer dimer predicted: {} — the two primers can pair and extend each other; shifting their 3' ends can remove it.",
+            xd.text()
+        );
+        assert!(all.iter().any(|t| t == &expect), "primer dimer warning: {:?}", all.iter().filter(|t| t.contains("dimer")).collect::<Vec<_>>());
+        let hp = primer_analysis::hairpin("GCGCGCTTTTGCGCGC").expect("3' hairpin");
+        assert!(hp.strong(), "{:?}", hp);
+        let expect_hp = format!("Forward primer hairpin: {} — a stable stem can compete with template binding.", hp.text());
+        assert!(all.iter().any(|t| t == &expect_hp), "forward hairpin warning: {:?}", all.iter().filter(|t| t.contains("hairpin")).collect::<Vec<_>>());
+        let rp = primer_analysis::hairpin("GCGCGCAAAAGCGCGC").expect("3' hairpin");
+        assert!(rp.strong(), "{:?}", rp);
+        let expect_rp = format!("Reverse primer hairpin: {} — a stable stem can compete with template binding.", rp.text());
+        assert!(all.iter().any(|t| t == &expect_rp), "reverse hairpin warning: {:?}", all.iter().filter(|t| t.contains("hairpin")).collect::<Vec<_>>());
+    }
 }

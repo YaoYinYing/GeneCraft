@@ -215,7 +215,7 @@ fn reverse_complement_view_builds_reverse_primer() {
     assert_eq!((b[0].start, b[0].end), (530, 569));
     // saving it records the primer with a reverse binding site
     app.apply(
-        Action::SavePrimer(PrimerDraft { id: None, name, sequence: seq, description: String::new() }),
+        Action::SavePrimer(PrimerDraft { id: None, name, sequence: seq, description: String::new(), mutagenesis: false }),
         &cx,
     );
     assert_eq!(app.docs[0].primers.len(), 7);
@@ -339,6 +339,7 @@ fn feature_primer_editing_and_undo() {
             name: "NewP".into(),
             sequence: seq20.clone(),
             description: "added in test".into(),
+            mutagenesis: false,
         }),
         &cx,
     );
@@ -2365,7 +2366,7 @@ fn primer_order_xlsx_export_uses_user_template_and_remembers_it() {
     std::fs::create_dir_all(&dir).unwrap();
     // a document with an added primer plus one from the primer database
     let mut app = App::headless(vec![load("1. Annotation basics/pDemo2 - Annotated vector.dna")]);
-    app.apply(Action::SavePrimer(PrimerDraft { id: None, name: "OrderF".into(), sequence: "ACGTACGTACGTACGTACGT".into(), description: "forward test".into() }), &cx);
+    app.apply(Action::SavePrimer(PrimerDraft { id: None, name: "OrderF".into(), sequence: "ACGTACGTACGTACGTACGT".into(), description: "forward test".into(), mutagenesis: false }), &cx);
     app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "DbR".into(), sequence: "TTTTGGGGCCCCAAAA".into(), label: "Orders".into(), note: "from db".into() }), &cx);
     let doc_pid = app.docs[0].primers.iter().find(|p| p.name == "OrderF").unwrap().id;
     let db_pid = app.primer_db[0].id;

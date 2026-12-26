@@ -981,6 +981,7 @@ pub fn evaluate_pcr(template: &DnaDoc, fwd_primer: &str, rev_primer: &str, circu
         bound_strand: 1,
         annealed: String::from_utf8_lossy(&fp).to_string(),
         tm: ev.fwd_tm as f32,
+        mismatches: Vec::new(),
     }];
     p1.id = next_pid;
     next_pid += 1;
@@ -991,6 +992,7 @@ pub fn evaluate_pcr(template: &DnaDoc, fwd_primer: &str, rev_primer: &str, circu
         bound_strand: 0,
         annealed: String::from_utf8_lossy(&rp).to_string(),
         tm: ev.rev_tm as f32,
+        mismatches: Vec::new(),
     }];
     p2.id = next_pid;
     out_primers.push(p1);
