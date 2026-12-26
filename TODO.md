@@ -10,7 +10,7 @@ Use one end-to-end scenario to guide implementation. Import a small set of desig
 
 ## 2. Scope and ownership
 
-- [ ] Read CONTRIBUTING.md, the README and the provenance and interoperability notes. Inspect the current code before deciding which types need to change. Reuse existing readers, renderers and analysis functions.
+- [x] Read CONTRIBUTING.md, the README and the provenance and interoperability notes. Inspect the current code before deciding which types need to change. Reuse existing readers, renderers and analysis functions.
 - [ ] Start with the project panel in `src/ui/app.rs`, document and history state in `src/model.rs`, and action dispatch in `src/ui/actions.rs`. Keep project persistence separate from file codecs. Opening a standalone file must continue to work without creating a workspace.
 - [ ] Implement the stages in order, in small reviewable commits. Each stage needs a working user path, failure handling and tests. Record evidence against the checklist. Avoid placeholder controls.
 - [ ] Keep the campaign local and offline-capable. Cloud sync, a plugin ABI, remote execution, new scientific algorithms and release version changes are outside scope. Use original UI work and synthetic, redistributable fixtures.
@@ -19,8 +19,8 @@ Use one end-to-end scenario to guide implementation. Import a small set of desig
 
 - [ ] Support creating, opening, closing and reopening a local project. Show recent projects and user folders separately from the bundled examples. Keep the current file-open path and keyboard shortcuts.
 - [ ] Give documents stable IDs independent of paths, display names and tab positions. Distinguish the original import, the project copy and the active revision. Make the storage choice clear at import. Never silently overwrite an import or remove a source file when removing a project entry.
-- [ ] Persist folder membership, source references, revisions and selection independently of open tabs. Define how moved projects, missing files, duplicate names and external changes are handled. Relinking must preserve identity and detect changed contents.
-- [ ] Version the project format. Test interrupted writes, failed saves, read-only storage and unsupported newer schemas. Preserve the last usable state and unsaved edits. Do not treat a failed read as an empty project.
+- [x] Persist folder membership, source references, revisions and selection independently of open tabs. Define how moved projects, missing files, duplicate names and external changes are handled. Relinking must preserve identity and detect changed contents. — `src/workspace.rs`: `doc`, `folder`, `selected` records; `refresh`, `relink`, `display_label`; tests `same_basename_documents_stay_distinct_after_a_folder_move_and_restart`, `external_change_bumps_the_revision_and_missing_files_are_reported`, `relink_preserves_identity_and_detects_changed_content` (UI path still open).
+- [ ] Version the project format. Test interrupted writes, failed saves, read-only storage and unsupported newer schemas. Preserve the last usable state and unsaved edits. Do not treat a failed read as an empty project. — format version 1, atomic save + `.bak`, `UnsupportedVersion`/`Corrupt`/`NotFound` errors and the tests `newer_schemas_are_refused_and_damaged_files_fall_back_to_the_backup`, `interrupted_and_failed_saves_keep_the_last_usable_state`, `read_only_storage_reports_an_error_and_keeps_the_project` are in `src/workspace.rs`; preserving unsaved edits is still open.
 
 **Exit test** — Two files with the same basename remain distinct after a folder move and restart. Removing one project entry leaves both originals byte-identical.
 
