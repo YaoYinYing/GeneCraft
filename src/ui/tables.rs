@@ -893,6 +893,20 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                                     .font(theme::mono(10.5))
                                     .color(theme::TEXT()),
                                 );
+                                // mismatched bases of a mutagenesis primer: red, with template positions
+                                if b.has_mismatches() {
+                                    let pos: Vec<String> = b.mismatch_positions(doc.len()).iter().map(|p| (p + 1).to_string()).collect();
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "· {} mismatch{} at {} (red on the map)",
+                                            b.mismatches.len(),
+                                            if b.mismatches.len() == 1 { "" } else { "es" },
+                                            pos.join(", ")
+                                        ))
+                                        .size(11.0)
+                                        .color(theme::RED()),
+                                    );
+                                }
                             });
                         }
                         // hairpin, self-dimer and specificity of the 3' end on this sequence

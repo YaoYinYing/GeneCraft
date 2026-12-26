@@ -118,7 +118,7 @@ fn arc_points(c: Pos2, r: f32, a0: f32, a1: f32, segs: usize) -> Vec<Pos2> {
 /// at the higher-angle end (forward primer), 2 at the lower-angle start (reverse primer). Very
 /// short primers are widened just enough for the tick, a piece of shaft and the head to fit.
 #[allow(clippy::too_many_arguments)]
-fn draw_primer_arc_mark(painter: &egui::Painter, c: Pos2, r_mid: f32, a0: f32, a1: f32, heads: u8, highlight: bool) {
+fn draw_primer_arc_mark(painter: &egui::Painter, c: Pos2, r_mid: f32, a0: f32, a1: f32, heads: u8, highlight: bool, mismatches: &[(f32, f32)]) {
     let span_in = a1 - a0;
     if span_in <= 0.0005 {
         return;
@@ -159,6 +159,17 @@ fn draw_primer_arc_mark(painter: &egui::Painter, c: Pos2, r_mid: f32, a0: f32, a
         painter.add(Shape::line(line.clone(), Stroke::new(thick + 3.4, theme::lit_a(0x2d, 0x74, 0xd4, 80))));
     }
     painter.add(Shape::line(line, Stroke::new(thick, blue)));
+    // mismatched bases of a mutagenesis primer: red over the shaft
+    if !mismatches.is_empty() {
+        let (sh_lo, sh_hi) = if head_at_start { (a0 + hl, a1 - tick_ang) } else { (a0 + tick_ang, a1 - hl) };
+        for &(m0, m1) in mismatches {
+            let lo = m0.max(sh_lo);
+            let hi = m1.min(sh_hi);
+            if hi > lo + 1e-4 {
+                painter.add(Shape::line(arc_points(c, r_mid, lo, hi, 4), Stroke::new(thick, theme::RED())));
+            }
+        }
+    }
     // arrowhead at the 3' end
     let (tip_a, base_a) = if head_at_start { (a0, a0 + hl) } else { (a1, a1 - hl) };
     let tip = pt(c, tip_a, r_mid);
@@ -177,7 +188,7 @@ fn draw_primer_arc_mark(painter: &egui::Painter, c: Pos2, r_mid: f32, a0: f32, a
 /// shaft, and the arrowhead triangle at the 3' end. `dir` 1 = the primer points right (3' end at
 /// `x1`), 2 = it points left (3' end at `x0`); the tick at the 5' end always leans back over the
 /// line like a backtick.
-fn primer_linear_geometry(x0: f32, x1: f32, cy: f32, dir: u8) -> (Vec<Pos2>, [Pos2; 3]) {
+fn primer_linear_geometry(x0: f32, x1: f32, cy: f32, dir: u8) -> (Vec<Pos2>, [Pos2; 3], (f32, f32)) {
     let right = dir != 2;
     let hw = 4.8f32;
     let tick_dx = 3.4f32;
@@ -192,7 +203,7 @@ fn primer_linear_geometry(x0: f32, x1: f32, cy: f32, dir: u8) -> (Vec<Pos2>, [Po
             pts.push(Pos2::new(sx1, cy));
         }
         let head = [Pos2::new(x1, cy), Pos2::new(x1 - hl, cy - hw), Pos2::new(x1 - hl, cy + hw)];
-        (pts, head)
+        (pts, head, (foot.x, sx1))
     } else {
         let foot = Pos2::new(x1 - tick_dx, cy);
         let mut pts = vec![Pos2::new(x1, cy - tick_h), foot];
@@ -201,23 +212,31 @@ fn primer_linear_geometry(x0: f32, x1: f32, cy: f32, dir: u8) -> (Vec<Pos2>, [Po
             pts.push(Pos2::new(sx0, cy));
         }
         let head = [Pos2::new(x0, cy), Pos2::new(x0 + hl, cy - hw), Pos2::new(x0 + hl, cy + hw)];
-        (pts, head)
+        (pts, head, (sx0, foot.x))
     }
 }
 
 /// Draw a primer binding site on the linear map as a thick blue line shaped like `` `-----> ``:
 /// the backtick tick at the 5' end, a straight shaft and a solid arrowhead at the 3' end (`dir`
 /// 1 = arrow points right, 2 = points left).
-fn draw_primer_linear_mark(painter: &egui::Painter, r: Rect, dir: u8, highlight: bool) {
+fn draw_primer_linear_mark(painter: &egui::Painter, r: Rect, dir: u8, highlight: bool, mismatches: &[(f32, f32)]) {
     let cy = r.center().y;
     let blue = theme::ACCENT();
     let edge = theme::ACCENT_DARK();
     let thick = 3.2f32;
-    let (pts, head) = primer_linear_geometry(r.left(), r.right(), cy, dir);
+    let (pts, head, (sh_lo, sh_hi)) = primer_linear_geometry(r.left(), r.right(), cy, dir);
     if highlight {
         painter.add(Shape::line(pts.clone(), Stroke::new(thick + 3.4, theme::lit_a(0x2d, 0x74, 0xd4, 80))));
     }
     painter.add(Shape::line(pts, Stroke::new(thick, blue)));
+    // mismatched bases of a mutagenesis primer: red over the shaft
+    for &(m0, m1) in mismatches {
+        let lo = m0.max(sh_lo);
+        let hi = m1.min(sh_hi);
+        if hi > lo + 0.05 {
+            painter.line_segment([Pos2::new(lo, cy), Pos2::new(hi, cy)], Stroke::new(thick, theme::RED()));
+        }
+    }
     painter.add(Shape::convex_polygon(head.to_vec(), blue, Stroke::new(1.0, edge)));
 }
 
@@ -873,7 +892,9 @@ fn draw_circular(
                 let a1 = ang((s + l) as f32);
                 let dir = if b.bound_strand == 1 { 1 } else { 2 };
                 let _ = selected;
-                draw_primer_arc_mark(painter, center, p_radius, a0, a1, dir, selected || *hovered_primer == Some(pr.id));
+                // mismatched bases of a mutagenesis primer are drawn in red
+                let mism: Vec<(f32, f32)> = b.mismatches.iter().map(|&o| (ang((s + o) as f32), ang((s + o + 1) as f32))).collect();
+                draw_primer_arc_mark(painter, center, p_radius, a0, a1, dir, selected || *hovered_primer == Some(pr.id), &mism);
             }
         }
     }
@@ -1229,7 +1250,8 @@ fn draw_linear(
                 let r = Rect::from_min_max(Pos2::new(x0, cy), Pos2::new(x1, cy + 8.0));
                 let selected = doc.selected_primer == Some(pr.id);
                 let right = b.bound_strand == 1;
-                draw_primer_linear_mark(painter, r, if right { 1 } else { 2 }, selected);
+                let mism: Vec<(f32, f32)> = b.mismatches.iter().map(|&o| (x_of((s + o) as f32), x_of((s + o + 1) as f32))).collect();
+                draw_primer_linear_mark(painter, r, if right { 1 } else { 2 }, selected, &mism);
                 if mp.show_primer_labels || selected {
                     let lc = theme::ACCENT();
                     let tx = if right { x0 + 4.0 } else { x0 + 1.0 };
@@ -1359,25 +1381,27 @@ mod tests {
     #[test]
     fn primer_mark_is_a_backtick_at_the_5_prime_end_and_an_arrow_at_the_3_prime_end() {
         // forward primer: 5' at the left, arrowhead at the right
-        let (pts, head) = primer_linear_geometry(100.0, 140.0, 50.0, 1);
+        let (pts, head, shaft) = primer_linear_geometry(100.0, 140.0, 50.0, 1);
         assert_eq!(pts[0], Pos2::new(100.0, 50.0 - 4.6), "the 5' tick tip rises above the start of the line");
         assert_eq!(pts[1], Pos2::new(103.4, 50.0), "its foot is on the line, to the right of the tip: it leans back like a backtick");
         assert_eq!(head[0], Pos2::new(140.0, 50.0), "arrowhead tip at the 3' end");
         assert!(head[1].x < 140.0 && head[2].x < 140.0 && head[1].y < 50.0 && head[2].y > 50.0, "arrowhead base straddles the line: {:?}", head);
         let shaft_end = pts.last().unwrap();
         assert!(shaft_end.x > pts[1].x && (shaft_end.x - head[1].x).abs() < 0.01, "the shaft runs up to the arrowhead: {:?}", shaft_end);
+        assert_eq!(shaft, (pts[1].x, head[1].x), "the shaft span runs from the tick foot to the arrowhead base");
 
         // reverse primer: mirrored — arrowhead at the left, the 5' tick at the right leaning back
-        let (pts, head) = primer_linear_geometry(100.0, 140.0, 50.0, 2);
+        let (pts, head, shaft) = primer_linear_geometry(100.0, 140.0, 50.0, 2);
         assert_eq!(pts[0], Pos2::new(140.0, 50.0 - 4.6));
         assert_eq!(pts[1], Pos2::new(140.0 - 3.4, 50.0));
         assert_eq!(head[0], Pos2::new(100.0, 50.0));
         assert!(head[1].x > 100.0 && head[2].x > 100.0 && head[1].y < 50.0 && head[2].y > 50.0, "{:?}", head);
         let shaft_end = pts.last().unwrap();
         assert!(shaft_end.x < pts[1].x && (shaft_end.x - head[1].x).abs() < 0.01, "{:?}", shaft_end);
+        assert_eq!(shaft, (head[1].x, pts[1].x), "the reverse shaft span runs from the arrowhead base to the tick foot");
 
         // a very short primer still fits the tick and the head: the shaft just collapses
-        let (pts, head) = primer_linear_geometry(0.0, 14.0, 0.0, 1);
+        let (pts, head, _shaft) = primer_linear_geometry(0.0, 14.0, 0.0, 1);
         assert!(pts.len() >= 2 && head[0].x == 14.0);
         assert!(pts[1].x <= head[1].x + 0.01, "no shaft is drawn backwards through the head: {:?} {:?}", pts, head);
     }
@@ -1388,8 +1412,9 @@ mod tests {
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             let p = egui::Painter::new(ctx.clone(), egui::LayerId::debug(), Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0)));
             let c = Pos2::new(200.0, 200.0);
-            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 1, false);
-            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 2, true);
+            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 1, false, &[]);
+            draw_primer_arc_mark(&p, c, 120.0, 0.2, 0.6, 2, true, &[(0.3, 0.32)]);
+            draw_primer_linear_mark(&p, Rect::from_min_max(Pos2::new(10.0, 10.0), Pos2::new(60.0, 18.0)), 1, false, &[(20.0, 23.0)]);
         });
         // geometry sanity for the arc mark: the tick leans back (toward the lower angle) and rises outward
         let c = Pos2::new(0.0, 0.0);

@@ -164,6 +164,8 @@ pub struct PrimerEditState {
     pub sequence: String,
     pub description: String,
     pub error: String,
+    /// Mutagenesis primer: allow a mismatched 5' alignment on the map instead of a plain 5' tail.
+    pub mutagenesis: bool,
 }
 
 impl PrimerEditState {
@@ -176,6 +178,7 @@ impl PrimerEditState {
                     sequence: p.sequence.clone(),
                     description: p.description.clone(),
                     error: String::new(),
+                    mutagenesis: p.mutagenesis,
                 };
             }
         }
@@ -195,6 +198,7 @@ impl PrimerEditState {
             sequence: if seq.len() >= 8 && seq.len() <= 60 { seq } else { String::new() },
             description: String::new(),
             error: String::new(),
+            mutagenesis: false,
         }
     }
 }
@@ -228,6 +232,7 @@ impl PrimerEditState {
             sequence: seq,
             description: String::new(),
             error: String::new(),
+            mutagenesis: false,
         }
     }
 }
@@ -590,7 +595,7 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
     let invalid = st.sequence.chars().any(|c| !c.is_whitespace() && !"ACGTUacgtu".contains(c));
     let valid = !clean.is_empty() && !invalid;
     let bindings = if clean.len() >= 4 && clean.len() <= doc.len() && !invalid {
-        model::compute_primer_bindings(&String::from_utf8_lossy(&clean), &doc.seq, doc.is_circular())
+        model::compute_primer_bindings_ex(&String::from_utf8_lossy(&clean), &doc.seq, doc.is_circular(), st.mutagenesis)
     } else {
         Vec::new()
     };
@@ -781,6 +786,9 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                                     theme::badge(ui, "A/T end", theme::lit(0xfb, 0xf0, 0xd5), theme::lit(0x8a, 0x5a, 0x00));
                                 }
                             });
+                            ui.add_space(6.0);
+                            ui.checkbox(&mut st.mutagenesis, egui::RichText::new("Mutagenesis primer").size(11.0))
+                                .on_hover_text("Align the primer's 5' part to the template allowing up to 3 mismatches — mismatched bases are shown in red in the binding site below and on the map.");
                             ui.add_space(5.0);
                             let mut notes: Vec<(&str, Color32)> = Vec::new();
                             if tm < 50.0 {
@@ -882,20 +890,58 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
                                     });
                                 });
                                 let tail = clean.len().saturating_sub(b.annealed.len());
-                                let mut info = format!("anneals {} nt · Tm {:.1}°C", b.annealed.len(), b.tm);
+                                let mm = &b.mismatches;
+                                let mut info = if mm.is_empty() {
+                                    format!("anneals {} nt · Tm {:.1}°C", b.annealed.len(), b.tm)
+                                } else {
+                                    format!(
+                                        "aligns {} nt · {} mismatch{} · Tm {:.1}°C",
+                                        b.annealed.len(),
+                                        mm.len(),
+                                        if mm.len() == 1 { "" } else { "es" },
+                                        b.tm
+                                    )
+                                };
                                 if tail > 0 {
                                     info.push_str(&format!(" · 5' tail {} nt", tail));
                                 }
                                 ui.label(egui::RichText::new(info).size(11.0).color(theme::TEXT_MUTED()));
+                                if !mm.is_empty() {
+                                    let pos: Vec<String> = b.mismatch_positions(doc.len()).iter().map(|p| (p + 1).to_string()).collect();
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(format!(
+                                                "Mismatch{} at template position {} — red below.",
+                                                if mm.len() == 1 { "" } else { "es" },
+                                                pos.join(", ")
+                                            ))
+                                            .size(10.5)
+                                            .color(theme::RED()),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                                // primer sequence: grey 5' tail, accent aligned part, red mismatched bases
+                                let mm_idx: std::collections::HashSet<usize> = b.mismatch_primer_indices(full.len()).into_iter().collect();
+                                let mut runs: Vec<(Color32, String)> = Vec::new();
+                                for (i, ch) in full.chars().enumerate() {
+                                    let col = if mm_idx.contains(&i) {
+                                        theme::RED()
+                                    } else if i < tail {
+                                        theme::TEXT_FAINT()
+                                    } else {
+                                        theme::ACCENT_DARK()
+                                    };
+                                    match runs.last_mut() {
+                                        Some((c, run)) if *c == col => run.push(ch),
+                                        _ => runs.push((col, ch.to_string())),
+                                    }
+                                }
                                 ui.horizontal_wrapped(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.spacing_mut().item_spacing.y = 0.0;
-                                    if tail > 0 && tail < full.len() {
-                                        let (t, a) = full.split_at(tail);
-                                        ui.label(egui::RichText::new(t).font(theme::mono(10.5)).color(theme::TEXT_FAINT()));
-                                        ui.label(egui::RichText::new(a).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
-                                    } else {
-                                        ui.label(egui::RichText::new(full.clone()).font(theme::mono(10.5)).color(theme::ACCENT_DARK()));
+                                    for (c, run) in runs {
+                                        ui.label(egui::RichText::new(run).font(theme::mono(10.5)).color(c));
                                     }
                                 });
                             }
@@ -993,6 +1039,7 @@ pub fn primer_dialog(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc
             name: st.name.trim().to_string(),
             sequence: String::from_utf8_lossy(&clean).to_string(),
             description: st.description.trim().to_string(),
+            mutagenesis: st.mutagenesis,
         }));
         closed = true;
     }
@@ -1438,6 +1485,20 @@ mod tests {
         out
     }
 
+    /// True when some text shape with exactly `label` is drawn in `color`.
+    fn text_colored(shapes: &[egui::epaint::ClippedShape], label: &str, color: Color32) -> bool {
+        fn walk(shape: &egui::Shape, label: &str, color: Color32) -> bool {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    ts.galley.text().trim() == label && ts.galley.job.sections.first().map(|s| s.format.color) == Some(color)
+                }
+                egui::Shape::Vec(v) => v.iter().any(|s| walk(s, label, color)),
+                _ => false,
+            }
+        }
+        shapes.iter().any(|cs| walk(&cs.shape, label, color))
+    }
+
     fn click(ctx: &egui::Context, st: &mut PrimerEditState, doc: &DnaDoc, actions: &mut Vec<Action>, at: egui::Pos2) -> egui::FullOutput {
         let _ = frame_ev(ctx, st, doc, actions, vec![egui::Event::PointerMoved(at), pointer(at, true)]);
         frame_ev(ctx, st, doc, actions, vec![pointer(at, false)])
@@ -1448,7 +1509,7 @@ mod tests {
     }
 
     fn new_state(seq: &str) -> PrimerEditState {
-        PrimerEditState { id: None, name: "T".into(), sequence: seq.to_string(), description: String::new(), error: String::new() }
+        PrimerEditState { id: None, name: "T".into(), sequence: seq.to_string(), description: String::new(), error: String::new(), mutagenesis: false }
     }
 
     #[test]
@@ -1547,6 +1608,52 @@ mod tests {
             assert!(all.iter().any(|t| t == &line), "3' mismatch line `{}`: {:?}", line, all.iter().filter(|t| t.contains("mismatch")).collect::<Vec<_>>());
         }
         assert!(all.iter().any(|t| t == "check sites"), "not marked unique: {:?}", all.iter().filter(|t| t.contains("unique") || t.contains("check")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn primer_dialog_shows_mutagenesis_mismatches_in_red() {
+        let ctx = test_ctx();
+        let doc = sample_doc();
+        let orig = doc.primers[0].sequence.clone();
+        let mut seq = orig.clone().into_bytes();
+        seq[9] = match seq[9] {
+            b'A' => b'C',
+            b'C' => b'G',
+            b'G' => b'T',
+            _ => b'A',
+        };
+        let mutated = String::from_utf8(seq).unwrap();
+        let b_ref = model::compute_primer_bindings(&orig, &doc.seq, doc.is_circular())[0].clone();
+
+        // as a mutagenesis primer the whole stretch aligns and the changed base is shown in red
+        let mut st = new_state(&mutated);
+        st.mutagenesis = true;
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &doc, &mut actions);
+        let out = frame(&ctx, &mut st, &doc, &mut actions);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "Mutagenesis primer"), "the checkbox is shown");
+        let bindings = model::compute_primer_bindings_ex(&mutated, &doc.seq, doc.is_circular(), true);
+        let b = bindings.iter().find(|b| b.start == b_ref.start).expect("the target site");
+        let info = format!("aligns {} nt · {} mismatch · Tm {:.1}°C", b.annealed.len(), b.mismatches.len(), b.tm);
+        assert!(all.iter().any(|t| t == &info), "the binding row names the mismatch: {:?}", all.iter().filter(|t| t.contains("align")).collect::<Vec<_>>());
+        let pos_line = format!("Mismatch at template position {} — red below.", b.mismatch_positions(doc.len())[0] + 1);
+        assert!(all.iter().any(|t| t == &pos_line), "the template position is named: {:?}", all.iter().filter(|t| t.contains("Mismatch")).collect::<Vec<_>>());
+        let changed = &mutated[9..10];
+        assert!(all.iter().any(|t| t == changed), "the mismatched base is its own run in the sequence line: {:?}", all.iter().filter(|t| t.len() <= 24 && t.contains(changed)).collect::<Vec<_>>());
+        assert!(text_colored(&out.shapes, changed, theme::RED()), "the mismatched base is drawn in red");
+        assert!(text_colored(&out.shapes, &mutated[..9], theme::ACCENT_DARK()), "the aligned bases before the mismatch keep the accent colour");
+        assert!(text_colored(&out.shapes, &mutated[10..], theme::ACCENT_DARK()), "the aligned bases after the mismatch keep the accent colour");
+
+        // without the flag the primer keeps a plain 5' tail and no red base
+        let mut st2 = new_state(&mutated);
+        let mut actions2: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st2, &doc, &mut actions2);
+        let out2 = frame(&ctx, &mut st2, &doc, &mut actions2);
+        let all2 = texts(&out2.shapes);
+        assert!(!all2.iter().any(|t| t.starts_with("aligns ")), "no mismatched alignment without the flag: {:?}", all2.iter().filter(|t| t.contains("anneal")).collect::<Vec<_>>());
+        assert!(all2.iter().any(|t| t.contains("5' tail 10 nt")), "a plain 5' tail of 10 nt: {:?}", all2.iter().filter(|t| t.contains("tail")).collect::<Vec<_>>());
+        assert!(!text_colored(&out2.shapes, changed, theme::RED()), "no red base without the flag");
     }
 
     #[test]

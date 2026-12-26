@@ -1341,6 +1341,7 @@ pub fn pcr_dialog(ctx: &egui::Context, st: &mut PcrState, docs: &[DnaDoc], activ
                                 name: pr.name.clone(),
                                 sequence: cleaned,
                                 description: pr.description.clone(),
+                                mutagenesis: pr.mutagenesis,
                             }));
                         }
                     }

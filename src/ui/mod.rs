@@ -65,6 +65,8 @@ pub struct PrimerDraft {
     pub name: String,
     pub sequence: String,
     pub description: String,
+    /// Mutagenesis primer: align the 5' part with mismatches (shown in red) instead of a plain tail.
+    pub mutagenesis: bool,
 }
 
 #[derive(Clone, Debug)]

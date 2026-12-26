@@ -251,7 +251,7 @@ fn unique_primer_name(doc: &DnaDoc, want: &str) -> String {
     }
 }
 
-fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, target: Option<&DnaDoc>) {
+fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, target: Option<&DnaDoc>, mutagenesis: bool) {
     ui.horizontal(|ui| {
         status_pill(ui, res);
         ui.label(egui::RichText::new(&res.title).font(theme::bold(13.0)).color(theme::TEXT()));
@@ -290,6 +290,8 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
                                     name: unique,
                                     sequence: p.sequence.clone(),
                                     description: format!("{} — {}", t("Auto Primer Design"), res.title),
+                                    // mutagenesis primers may align to the template with mismatches
+                                    mutagenesis,
                                 }));
                             }
                         }
@@ -366,7 +368,7 @@ fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, target: Option<&DnaDoc>
                 ui.set_width(540.0);
                 egui::ScrollArea::vertical().id_salt("primer_design_asm_scroll").max_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
                     match &st.asm {
-                        Some(Ok(res)) => result_card(ui, res, actions, target),
+                        Some(Ok(res)) => result_card(ui, res, actions, target, false),
                         Some(Err(lines)) => error_lines(ui, lines),
                         None => {
                             ui.label(egui::RichText::new(t("Choose the substrates on the right.")).size(11.5).color(theme::TEXT_FAINT()));
@@ -518,7 +520,7 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                                             theme::hline(ui, theme::BORDER_SOFT());
                                             ui.add_space(8.0);
                                         }
-                                        result_card(ui, res, actions, docs.get(active));
+                                        result_card(ui, res, actions, docs.get(active), true);
                                     }
                                 }
                                 Ok(_) => {
@@ -550,7 +552,7 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                                                         theme::hline(ui, theme::BORDER_SOFT());
                                                         ui.add_space(8.0);
                                                     }
-                                                    result_card(ui, res, actions, docs.get(active));
+                                                    result_card(ui, res, actions, docs.get(active), true);
                                                 }
                                             });
                                     }
@@ -979,12 +981,13 @@ mod tests {
         let (first_seq, first_name) = actions
             .iter()
             .find_map(|a| match a {
-                Action::SavePrimer(d) => Some((d.sequence.clone(), d.name.clone(), d.id, d.description.clone())),
+                Action::SavePrimer(d) => Some((d.sequence.clone(), d.name.clone(), d.id, d.description.clone(), d.mutagenesis)),
                 _ => None,
             })
-            .map(|(s, n, id, desc)| {
+            .map(|(s, n, id, desc, muta)| {
                 assert!(id.is_none(), "imported as a new primer");
                 assert!(desc.contains("Auto Primer Design"), "the description names the source: {}", desc);
+                assert!(muta, "a primer from the mutagenesis tab imports as a mutagenesis primer (mismatches show in red)");
                 (s, n)
             })
             .expect("SavePrimer action");

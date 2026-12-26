@@ -219,6 +219,7 @@ fn parse_primers_xml(xml: &str, seq_len: usize) -> Result<Vec<Primer>, String> {
                     visible: a.get("visible").map(|v| v != "0").unwrap_or(true),
                     bindings: Vec::new(),
                     date_added: a.get("dateAdded").cloned().unwrap_or_default(),
+                    mutagenesis: a.get("mutagenesis").map(|v| v == "1").unwrap_or(false),
                 });
             }
             "BindingSite" => {
@@ -239,6 +240,10 @@ fn parse_primers_xml(xml: &str, seq_len: usize) -> Result<Vec<Primer>, String> {
                                 .get("meltingTemperature")
                                 .and_then(|v| v.parse().ok())
                                 .unwrap_or(0.0),
+                            mismatches: a
+                                .get("mismatchOffsets")
+                                .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect())
+                                .unwrap_or_default(),
                         });
                     }
                 }
@@ -527,16 +532,25 @@ fn primers_to_xml(primers: &[Primer], seq_len: usize) -> String {
         if !p.date_added.is_empty() {
             let _ = write!(out, " dateAdded=\"{}\"", sequtil::xml_escape(&p.date_added));
         }
+        if p.mutagenesis {
+            out.push_str(" mutagenesis=\"1\"");
+        }
         out.push('>');
         for b in &p.bindings {
             let loc = sequtil::format_range(b.start, b.end, seq_len);
+            let mm = if b.mismatches.is_empty() {
+                String::new()
+            } else {
+                format!(" mismatchOffsets=\"{}\"", b.mismatches.iter().map(|o| o.to_string()).collect::<Vec<_>>().join(","))
+            };
             let _ = write!(
                 out,
-                "<BindingSite location=\"{}\" boundStrand=\"{}\" annealedBases=\"{}\" meltingTemperature=\"{:.0}\"><Component hybridizedRange=\"{}\" bases=\"{}\"/></BindingSite>",
+                "<BindingSite location=\"{}\" boundStrand=\"{}\" annealedBases=\"{}\" meltingTemperature=\"{:.0}\"{}><Component hybridizedRange=\"{}\" bases=\"{}\"/></BindingSite>",
                 loc,
                 b.bound_strand,
                 sequtil::xml_escape(&b.annealed),
                 b.tm,
+                mm,
                 loc,
                 sequtil::xml_escape(&b.annealed)
             );
@@ -692,6 +706,40 @@ mod tests {
         assert_eq!(doc2.features.len(), 12);
         assert_eq!(doc2.primers.len(), 6);
         assert_eq!(doc2.seq, doc.seq);
+    }
+
+    #[test]
+    fn mutagenesis_primer_flag_and_mismatch_offsets_survive_a_roundtrip() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna");
+        let mut doc = read_dna(&std::fs::read(path).unwrap()).unwrap();
+        let seq = doc.seq.clone();
+        let base = doc.primers[0].sequence.clone();
+        // mutate one middle base: with the mutagenesis flag the primer still binds with 1 mismatch
+        let mut mutated: Vec<u8> = base.clone().into_bytes();
+        let pos = mutated.len() / 2;
+        mutated[pos] = match mutated[pos] {
+            b'A' => b'C',
+            b'C' => b'G',
+            b'G' => b'T',
+            _ => b'A',
+        };
+        let mutated = String::from_utf8(mutated).unwrap();
+        let mut p = Primer::new(0, "Mut primer", &mutated);
+        p.mutagenesis = true;
+        p.bindings = p.bindings_on(&seq, doc.is_circular());
+        assert!(p.bindings.iter().any(|b| b.has_mismatches()), "mismatch binding: {:?}", p.bindings);
+        let expected = p.bindings.clone();
+        doc.add_primer(p);
+        let back = read_dna(&write_dna(&doc)).unwrap();
+        let bp = back.primers.iter().find(|x| x.name == "Mut primer").expect("primer survived");
+        assert!(bp.mutagenesis, "the mutagenesis flag is written and read back");
+        assert_eq!(bp.bindings, expected, "bindings keep their mismatch offsets");
+        assert!(back.primers.iter().filter(|x| x.name != "Mut primer").all(|x| !x.mutagenesis), "other primers stay plain");
+        // a second roundtrip keeps it as well
+        let back2 = read_dna(&write_dna(&back)).unwrap();
+        let bp2 = back2.primers.iter().find(|x| x.name == "Mut primer").unwrap();
+        assert!(bp2.mutagenesis);
+        assert_eq!(bp2.bindings, expected);
     }
 
     #[test]
