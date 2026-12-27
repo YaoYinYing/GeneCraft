@@ -201,7 +201,11 @@ fn walk(root: &Path, dir: &Path, skip: &Path, out: &mut Vec<(String, PathBuf)>, 
             }
             walk(root, &p, skip, out, depth + 1);
         } else if ft.is_file() && name.to_ascii_lowercase().ends_with(".dna") {
-            let rel = p.strip_prefix(root).map(|r| r.display().to_string()).unwrap_or_else(|_| name.clone());
+            // forward slashes on every OS so the relative path reads the same everywhere
+            let rel = p
+                .strip_prefix(root)
+                .map(|r| r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+                .unwrap_or_else(|_| name.clone());
             out.push((rel, p));
         }
     }
