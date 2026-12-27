@@ -392,7 +392,8 @@ everyone who can reach it:
   only; once it has been seen (or closed) it does not appear again on later launches — tick *Show
   the quick tour on startup* in Preferences, or replay it any time from there.
 - **Preferences** – **Edit → Preferences…** (`--dialog prefs`) gathers every setting in one
-  dialog: appearance (System / Light / Dark), language, project and description panels, map
+  dialog, laid out like a system preferences window with group tags on the left (Appearance, Language,
+  Panels, Map view, Sequence view, Tour): appearance (System / Light / Dark), language, project and description panels, map
   display options (enzymes, features, primers, labels, colours, translations), sequence view
   options (reverse complement, all restriction sites) and the tour. The dialog shows where the
   settings file is saved. Choices made inside other dialogs are remembered too: the map watermark

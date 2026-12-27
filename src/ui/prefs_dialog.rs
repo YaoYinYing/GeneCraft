@@ -1,5 +1,7 @@
 //! Preferences dialog (Edit → Preferences…): all application and document display settings in
-//! one place — appearance, language, panels, map and sequence options, and the guided tour.
+//! one place, laid out like a system preferences window — a column of group tags on the left and
+//! the settings of the selected group on the right: appearance, language, panels, map view,
+//! sequence view and the guided tour.
 
 use super::dialogs::modal_icon;
 use super::icons::Icon;
@@ -9,19 +11,60 @@ use eframe::egui::{self, Align, Layout, Ui};
 use genecraft::i18n::{self, t as tr, Lang};
 use genecraft::model::DnaDoc;
 
+/// Group tags of the preferences window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PrefsTab {
+    #[default]
+    Appearance,
+    Language,
+    Panels,
+    Map,
+    Sequence,
+    Tour,
+}
+
+impl PrefsTab {
+    pub const ALL: [PrefsTab; 6] = [
+        PrefsTab::Appearance,
+        PrefsTab::Language,
+        PrefsTab::Panels,
+        PrefsTab::Map,
+        PrefsTab::Sequence,
+        PrefsTab::Tour,
+    ];
+    /// English label of the tag (also the translation key).
+    pub fn label(self) -> &'static str {
+        match self {
+            PrefsTab::Appearance => "Appearance",
+            PrefsTab::Language => "Language",
+            PrefsTab::Panels => "Panels",
+            PrefsTab::Map => "Map view",
+            PrefsTab::Sequence => "Sequence view",
+            PrefsTab::Tour => "Tour",
+        }
+    }
+}
+
 fn choice(ui: &mut Ui, label: &str, selected: bool) -> bool {
     ui.add(egui::Button::new(egui::RichText::new(label).size(12.0)).selected(selected)).clicked()
 }
 
-fn section(ui: &mut Ui, title: &'static str) {
-    ui.add_space(9.0);
-    ui.label(egui::RichText::new(tr(title)).font(theme::bold(12.0)).color(theme::TEXT()));
-    ui.add_space(2.0);
+/// One group tag in the left column: a full-width button, highlighted when it is the open group.
+fn tag(ui: &mut Ui, label: &str, selected: bool) -> bool {
+    let text = egui::RichText::new(label).size(12.5);
+    let text = if selected { text.strong() } else { text };
+    ui.add(egui::Button::new(text).selected(selected).min_size(egui::vec2(148.0, 28.0))).clicked()
+}
+
+fn hint(ui: &mut Ui, text: &str) {
+    ui.add_space(8.0);
+    ui.add(egui::Label::new(egui::RichText::new(text).size(11.0).color(theme::TEXT_FAINT())).wrap());
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn prefs_dialog(
     ctx: &egui::Context,
+    tab: &mut PrefsTab,
     theme_mode: &mut theme::ThemeMode,
     show_sidebar: &mut bool,
     show_desc_panel: &mut bool,
@@ -31,79 +74,104 @@ pub fn prefs_dialog(
 ) -> bool {
     let mut doc = doc;
     let mut closed = false;
-    let (_, xclosed) = modal_icon(ctx, "prefs_dialog", Some(Icon::Prefs), tr("Preferences"), 620.0, |ui| {
-        // ---- Appearance ----
-        section(ui, "Appearance");
-        ui.horizontal(|ui| {
-            for m in [theme::ThemeMode::System, theme::ThemeMode::Light, theme::ThemeMode::Dark] {
-                if choice(ui, tr(m.label()), *theme_mode == m) {
-                    *theme_mode = m;
+    let (_, xclosed) = modal_icon(ctx, "prefs_dialog", Some(Icon::Prefs), tr("Preferences"), 680.0, |ui| {
+        ui.horizontal_top(|ui| {
+            // ---- left column: group tags (like a system preferences window) ----
+            ui.allocate_ui_with_layout(egui::vec2(148.0, 244.0), Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for t in PrefsTab::ALL {
+                    if tag(ui, tr(t.label()), *tab == t) {
+                        *tab = t;
+                    }
                 }
-            }
-        });
-        // ---- Language ----
-        section(ui, "Language");
-        ui.horizontal(|ui| {
-            let cur = i18n::lang();
-            for l in Lang::ALL {
-                if choice(ui, l.native_name(), cur == l) {
-                    i18n::set_lang(l);
-                    ui.ctx().request_repaint();
-                }
-            }
-        });
-        // ---- Panels ----
-        section(ui, "Panels");
-        ui.horizontal(|ui| {
-            ui.checkbox(show_sidebar, tr("Project Panel"));
+            });
+            ui.add_space(12.0);
+            // vertical hairline between the tags and the settings of the open group
+            let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, 244.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 0.0, theme::BORDER_SOFT());
             ui.add_space(14.0);
-            ui.checkbox(show_desc_panel, tr("Description Panel"));
-        });
-        // ---- Document display options ----
-        section(ui, "Map view");
-        if let Some(d) = doc.as_deref_mut() {
-            let mp = &mut d.map_view;
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut mp.show_enzymes, tr("Show Enzymes"));
-                ui.add_space(14.0);
-                ui.checkbox(&mut mp.show_features, tr("Show Features"));
-            });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut mp.show_primers, tr("Show Primers"));
-                ui.add_space(14.0);
-                ui.checkbox(&mut mp.show_colors, tr("Show Colors"));
-            });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut mp.show_feature_labels, tr("Show Feature Labels"));
-                ui.add_space(14.0);
-                ui.checkbox(&mut mp.show_enzyme_labels, tr("Show Enzyme Labels"));
-            });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut mp.show_primer_labels, tr("Show Primer Labels"));
-                ui.add_space(14.0);
-                ui.checkbox(&mut mp.show_translations, tr("Show Translations"));
-            });
-            section(ui, "Sequence view");
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut d.seq_show_rc, tr("Show Reverse Complement (Sequence View)"));
-                ui.add_space(14.0);
-                ui.checkbox(&mut d.seq_show_all_sites, tr("Show All Sites in Sequence View"));
-            });
-        } else {
-            ui.label(egui::RichText::new(tr("Open a document to change its map and sequence options.")).size(11.5).color(theme::TEXT_FAINT()));
-            section(ui, "Sequence view");
-            ui.label(egui::RichText::new(tr("Open a document to change its map and sequence options.")).size(11.5).color(theme::TEXT_FAINT()));
-        }
-        // ---- Guided tour ----
-        section(ui, "Tour");
-        ui.horizontal(|ui| {
-            ui.checkbox(tour_on_start, tr("Show the quick tour on startup"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::soft_button(ui, tr("Start the Tour")).clicked() {
-                    actions.push(Action::StartTour);
-                    closed = true;
+            // ---- right column: the settings of the selected group ----
+            ui.allocate_ui_with_layout(egui::vec2(446.0, 244.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(446.0);
+                ui.label(egui::RichText::new(tr(tab.label())).font(theme::bold(14.0)).color(theme::TEXT()));
+                ui.add_space(10.0);
+                match tab {
+                    PrefsTab::Appearance => {
+                        ui.horizontal(|ui| {
+                            for m in [theme::ThemeMode::System, theme::ThemeMode::Light, theme::ThemeMode::Dark] {
+                                if choice(ui, tr(m.label()), *theme_mode == m) {
+                                    *theme_mode = m;
+                                }
+                            }
+                        });
+                        hint(ui, tr("System follows the operating system."));
+                    }
+                    PrefsTab::Language => {
+                        ui.horizontal(|ui| {
+                            let cur = i18n::lang();
+                            for l in Lang::ALL {
+                                if choice(ui, l.native_name(), cur == l) {
+                                    i18n::set_lang(l);
+                                    ui.ctx().request_repaint();
+                                }
+                            }
+                        });
+                    }
+                    PrefsTab::Panels => {
+                        ui.checkbox(show_sidebar, tr("Project Panel"));
+                        ui.add_space(4.0);
+                        ui.checkbox(show_desc_panel, tr("Description Panel"));
+                    }
+                    PrefsTab::Map => match doc.as_deref_mut() {
+                        Some(d) => {
+                            let mp = &mut d.map_view;
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut mp.show_enzymes, tr("Show Enzymes"));
+                                ui.add_space(14.0);
+                                ui.checkbox(&mut mp.show_features, tr("Show Features"));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut mp.show_primers, tr("Show Primers"));
+                                ui.add_space(14.0);
+                                ui.checkbox(&mut mp.show_colors, tr("Show Colors"));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut mp.show_feature_labels, tr("Show Feature Labels"));
+                                ui.add_space(14.0);
+                                ui.checkbox(&mut mp.show_enzyme_labels, tr("Show Enzyme Labels"));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut mp.show_primer_labels, tr("Show Primer Labels"));
+                                ui.add_space(14.0);
+                                ui.checkbox(&mut mp.show_translations, tr("Show Translations"));
+                            });
+                        }
+                        None => {
+                            ui.add(egui::Label::new(egui::RichText::new(tr("Open a document to change its map and sequence options.")).size(11.5).color(theme::TEXT_FAINT())).wrap());
+                        }
+                    },
+                    PrefsTab::Sequence => match doc.as_deref_mut() {
+                        Some(d) => {
+                            ui.checkbox(&mut d.seq_show_rc, tr("Show Reverse Complement (Sequence View)"));
+                            ui.add_space(4.0);
+                            ui.checkbox(&mut d.seq_show_all_sites, tr("Show All Sites in Sequence View"));
+                        }
+                        None => {
+                            ui.add(egui::Label::new(egui::RichText::new(tr("Open a document to change its map and sequence options.")).size(11.5).color(theme::TEXT_FAINT())).wrap());
+                        }
+                    },
+                    PrefsTab::Tour => {
+                        ui.checkbox(tour_on_start, tr("Show the quick tour on startup"));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if theme::soft_button(ui, tr("Start the Tour")).clicked() {
+                                actions.push(Action::StartTour);
+                                closed = true;
+                            }
+                            ui.label(egui::RichText::new(tr("A guided tour of the main window.")).size(11.5).color(theme::TEXT_MUTED()));
+                        });
+                    }
                 }
-                ui.label(egui::RichText::new(tr("A guided tour of the main window.")).size(11.5).color(theme::TEXT_MUTED()));
             });
         });
         ui.add_space(10.0);
@@ -126,4 +194,151 @@ pub fn prefs_dialog(
         });
     });
     !(closed || xclosed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Vec2;
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn frame(
+        ctx: &egui::Context,
+        tab: &mut PrefsTab,
+        theme_mode: &mut theme::ThemeMode,
+        show_sidebar: &mut bool,
+        show_desc_panel: &mut bool,
+        tour_on_start: &mut bool,
+        doc: Option<&mut DnaDoc>,
+        actions: &mut Vec<Action>,
+        events: Vec<egui::Event>,
+    ) -> (egui::FullOutput, bool) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1100.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let mut doc = doc;
+        let mut open = true;
+        let out = ctx.run(input, |ctx| {
+            open = prefs_dialog(ctx, tab, theme_mode, show_sidebar, show_desc_panel, tour_on_start, doc.as_deref_mut(), actions);
+        });
+        (out, open)
+    }
+
+    fn click_at(ctx: &egui::Context, at: egui::Pos2, tab: &mut PrefsTab, theme_mode: &mut theme::ThemeMode, sidebar: &mut bool, desc: &mut bool, tour: &mut bool, doc: &mut DnaDoc, actions: &mut Vec<Action>) -> (egui::FullOutput, bool) {
+        let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+        let release = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
+        let _ = frame(ctx, tab, theme_mode, sidebar, desc, tour, Some(doc), actions, vec![egui::Event::PointerMoved(at), press]);
+        frame(ctx, tab, theme_mode, sidebar, desc, tour, Some(doc), actions, vec![release])
+    }
+
+    #[test]
+    fn preferences_are_grouped_into_tags_like_a_system_preferences_window() {
+        let ctx = test_ctx();
+        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let (mut tab, mut theme_mode, mut sidebar, mut desc, mut tour) = (PrefsTab::default(), theme::ThemeMode::System, true, true, false);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
+        let (out, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
+        assert!(open);
+        let all = texts(&out.shapes);
+        // every group is a tag in the left column
+        for t in PrefsTab::ALL {
+            assert!(all.iter().any(|s| s == t.label()), "tag `{}` is shown: {:?}", t.label(), all);
+        }
+        // the first group is open: its choices are shown, the other groups' settings are not
+        for label in ["System", "Light", "Dark"] {
+            assert!(all.iter().any(|s| s == label), "Appearance choice `{}`: {:?}", label, all);
+        }
+        assert!(!all.iter().any(|s| s == "Show Enzymes"), "map options belong to another tag");
+        assert!(!all.iter().any(|s| s == "Show the quick tour on startup"), "tour options belong to another tag");
+
+        // clicking a tag opens its group: Map view shows the map options of the open document
+        let r = text_rect(&out.shapes, "Map view").expect("the Map view tag");
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        assert_eq!(tab, PrefsTab::Map);
+        let all = texts(&out.shapes);
+        for label in ["Show Enzymes", "Show Features", "Show Primers", "Show Colors", "Show Feature Labels", "Show Enzyme Labels", "Show Primer Labels", "Show Translations"] {
+            assert!(all.iter().any(|s| s == label), "map option `{}` is shown in the Map view group: {:?}", label, all);
+        }
+        assert!(!all.iter().any(|s| s == "Show Reverse Complement (Sequence View)"), "sequence options are in their own group");
+
+        // the Panels tag shows its two switches and nothing from the map group
+        let r = text_rect(&out.shapes, "Panels").expect("the Panels tag");
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        assert_eq!(tab, PrefsTab::Panels);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s == "Project Panel") && all.iter().any(|s| s == "Description Panel"));
+        assert!(!all.iter().any(|s| s == "Show Enzymes"));
+
+        // Sequence view and Tour groups
+        let r = text_rect(&out.shapes, "Sequence view").expect("the Sequence view tag");
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        assert_eq!(tab, PrefsTab::Sequence);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s == "Show Reverse Complement (Sequence View)") && all.iter().any(|s| s == "Show All Sites in Sequence View"));
+        let r = text_rect(&out.shapes, "Tour").expect("the Tour tag");
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        assert_eq!(tab, PrefsTab::Tour);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s == "Show the quick tour on startup") && all.iter().any(|s| s == "Start the Tour"));
+
+        // Close still closes the window from any group
+        let r = text_rect(&out.shapes, "Close").expect("the Close button");
+        let press = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+        let release = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![egui::Event::PointerMoved(r.center()), press]);
+        let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![release]);
+        assert!(!open, "the Close button closes the preferences window");
+    }
 }

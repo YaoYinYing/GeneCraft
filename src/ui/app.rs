@@ -71,6 +71,8 @@ pub struct App {
     pub focus_find: bool,
     /// Light / dark preference; `System` follows the operating system at runtime.
     pub theme_mode: theme::ThemeMode,
+    /// Group tag selected in the Preferences window (kept while the app runs).
+    pub prefs_tab: super::prefs_dialog::PrefsTab,
     /// Clicks on the wordmark and when the last one happened (drives the party-popper easter egg).
     pub brand_clicks: u32,
     pub brand_last_click: Option<f64>,
@@ -186,6 +188,7 @@ impl App {
             find_buf: String::new(),
             focus_find: false,
             theme_mode,
+            prefs_tab: super::prefs_dialog::PrefsTab::default(),
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -511,6 +514,7 @@ impl App {
             find_buf: String::new(),
             focus_find: false,
             theme_mode: theme::ThemeMode::System,
+            prefs_tab: super::prefs_dialog::PrefsTab::default(),
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -2168,6 +2172,7 @@ impl App {
             Dialog::Assemble(st) => super::assemble_dialog::assemble_dialog(ctx, st, &self.docs, &mut dacts),
             Dialog::Prefs => super::prefs_dialog::prefs_dialog(
                 ctx,
+                &mut self.prefs_tab,
                 &mut self.theme_mode,
                 &mut self.show_sidebar,
                 &mut self.show_desc_panel,
