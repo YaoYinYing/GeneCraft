@@ -44,21 +44,32 @@ The dependencies in `Cargo.toml` are pinned to exact versions and `Cargo.lock` i
 `--locked` builds always resolve the same versions; CI and the release workflow run
 `cargo test --locked`. Please keep it that way and add tests for new behaviour.
 
-## Bundled demonstration data
+## Test data and the biosamples collection
 
-Everything under `assets/samples/` and `assets/common_features.tsv` is generated, not hand-edited.
-To change a demonstration file, edit `examples/gen_samples.rs` and regenerate:
+GeneCraft ships no bundled sample documents. The tests open real files from the
+[DNALinux/biosamples](https://github.com/DNALinux/biosamples) reference collection, pinned as the
+git submodule `third_party/biosamples` (the fork `YaoYinYing/biosamples` is the backup
+remote). Check it out before running the tests; CI and the release workflow do the same step:
 
 ```sh
-cargo run --locked --example gen_samples
+git submodule update --init --depth 1 third_party/biosamples
+cargo test --locked
 ```
 
-The generator uses fixed seeds, so its output is byte-for-byte reproducible. After regenerating,
-update the SHA-256 checksums in `assets/SOURCES.toml` (for example with
-`sha256sum assets/samples/**/*.dna`) and mention the change in `docs/development-provenance.md` if
-new kinds of data are introduced. Do not add real-world sequences, published vectors or third-party
-sample files unless their license clearly permits redistribution and they are recorded in
-`assets/SOURCES.toml` with the accession, source and license.
+The shared fixtures live in `src/test_fixtures.rs` and `src/biosamples.rs` (`fixture_doc`,
+`fixture_path`, `fixture_bytes`): unit tests and `tests/flows.rs` open `genbank/pBAD30.gb` and
+`genbank/addgene-plasmid-11664-sequence-180430.gbk` (or FASTA files of the collection) and build
+purpose-made constructs — a Golden Gate acceptor/insert, a Gateway donor, destination and attB
+product, a restriction-cloning pair, SCF reads — from those sequences plus deterministic filler.
+For SCF bytes, project folders and small FASTA/GenBank snippets prefer writing them inside the
+test (`test_fixtures::scf_bytes`, `DnaDoc::new`).
+
+`assets/common_features.tsv` is a static asset curated from the feature annotations of those two
+biosample plasmids (20 entries; see `assets/SOURCES.toml` for the exact origin). When you change
+it, update its size and SHA-256 in `assets/SOURCES.toml` and mention the change in
+`docs/development-provenance.md`. Do not add real-world sequences, published vectors or
+third-party sample files unless their license clearly permits redistribution and they are
+recorded in `assets/SOURCES.toml` with the accession, source and license.
 
 ## Adding an external asset
 

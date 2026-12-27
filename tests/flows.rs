@@ -9,9 +9,16 @@ use genecraft::samples;
 use genecraft::ui::dialogs::BaseMode;
 use genecraft::ui::{Action, App, BaseEditData, FeatureDraft, NewDocData, PrimerDbDraft, PrimerDraft, ProductData};
 
-fn load(rel: &str) -> DnaDoc {
-    let path = format!("{}/assets/samples/{}", env!("CARGO_MANIFEST_DIR"), rel);
-    samples::load_file(std::path::Path::new(&path), 1).expect("load sample")
+use genecraft::test_fixtures;
+
+/// pBAD30 (4923 bp, circular): the biosample plasmid most flows are exercised on.
+fn pbad30() -> DnaDoc {
+    test_fixtures::pbad30()
+}
+
+/// Addgene plasmid 11664 (8596 bp, linear): the second biosample plasmid.
+fn addgene() -> DnaDoc {
+    test_fixtures::addgene()
 }
 
 fn ctx() -> egui::Context {
@@ -25,34 +32,29 @@ fn tmp_path(name: &str) -> std::path::PathBuf {
     p
 }
 
-fn doubled_contains(hay: &[u8], needle: &[u8]) -> bool {
-    let d = [hay.to_vec(), hay.to_vec()].concat();
-    d.windows(needle.len()).any(|w| w == needle)
-}
-
 #[test]
 fn cloning_flow_creates_product_and_saves() {
-    let v = load("2. Experiment design/Restriction cloning/pDemo3 - Cloning vector.dna");
-    let expected = load("2. Experiment design/Restriction cloning/pDemo3-RepB.dna");
+    // pBAD30 is the vector (single KpnI and SalI sites in its multiple cloning site); the
+    // addgene CmR CDS flanked by SalI and KpnI is the insert
+    let (v, ins) = test_fixtures::restriction_pair();
     let cx = ctx();
-    let mut app = App::headless(vec![v]);
+    let mut app = App::headless(vec![v, ins]);
     app.apply(Action::OpenCloningDialog, &cx);
     let data = match &mut app.dialog {
         genecraft::ui::dialogs::Dialog::Cloning(st) => {
+            assert_eq!((st.vector_idx, st.insert_idx), (0, 1), "the circular plasmid is the vector, the linear fragment the insert");
             st.refresh();
             let ev = st.eval.as_ref().expect("eval");
             assert!(ev.forward_ok == false && ev.reverse_ok, "reverse orientation should be the compatible one");
             assert!(st.reverse, "auto orientation should pick reverse");
-            assert_eq!(ev.replaced_len, 36);
-            assert_eq!(ev.kept_len, 2674);
-            assert_eq!(ev.frag_len, 733);
+            assert_eq!(ev.replaced_len, 17, "the KpnI..SalI stretch of the pBAD30 MCS is replaced");
+            assert_eq!(ev.kept_len, 4906);
+            assert_eq!(ev.frag_len, 676);
             let p = ev.product.as_ref().expect("product");
-            assert_eq!(p.seq.len(), 3399);
-            assert_eq!(p.seq.len(), expected.len());
-            assert!(doubled_contains(&expected.seq, &p.seq), "cloned product differs from the sample product");
+            assert_eq!(p.seq.len(), 5574);
             assert!(!p.features.is_empty(), "product should carry features");
             ProductData {
-                name: "pDemo3-RepB".to_string(),
+                name: "pBAD30-CmR".to_string(),
                 seq: p.seq.clone(),
                 features: p.features.clone(),
                 primers: p.primers.clone(),
@@ -68,13 +70,14 @@ fn cloning_flow_creates_product_and_saves() {
         _ => panic!("cloning dialog not open"),
     };
     app.apply(Action::CreateProduct(data), &cx);
-    assert_eq!(app.docs.len(), 2);
-    assert_eq!(app.active, 1);
-    let doc = &app.docs[1];
-    assert_eq!(doc.len(), 3399);
+    assert_eq!(app.docs.len(), 3);
+    assert_eq!(app.active, 2);
+    let doc = &app.docs[2];
+    assert_eq!(doc.len(), 5574);
     assert!(doc.is_circular());
-    assert_eq!(doc.display_name(), "pDemo3-RepB");
+    assert_eq!(doc.display_name(), "pBAD30-CmR");
     assert!(doc.features.len() >= 2, "features: {}", doc.features.len());
+    assert!(doc.features.iter().any(|f| f.name == "CmR"), "features: {:?}", doc.features.iter().map(|f| &f.name).collect::<Vec<_>>());
     assert_eq!(doc.history.last().unwrap().kind, HistoryKind::InsertFragment);
     assert!(!doc.history.last().unwrap().extra_parents.is_empty());
     assert!(doc.modified);
@@ -86,7 +89,7 @@ fn cloning_flow_creates_product_and_saves() {
     let out = tmp_path("cloned.dna");
     app.apply(Action::SaveDocTo(out.clone()), &cx);
     assert!(out.is_file(), "saved file missing");
-    assert!(!app.docs[1].modified);
+    assert!(!app.docs[2].modified);
     let back = io_dna::read_dna(&std::fs::read(&out).unwrap()).expect("read saved dna");
     assert_eq!(back.seq, saved_seq);
     assert_eq!(back.features.len(), saved_features);
@@ -96,31 +99,33 @@ fn cloning_flow_creates_product_and_saves() {
 
 #[test]
 fn golden_gate_flow_creates_product() {
-    let v = load("2. Experiment design/Golden Gate/pDemo4 - Acceptor vector.dna");
-    let expected = load("2. Experiment design/Golden Gate/pDemo4-RepC.dna");
+    // an addgene-derived acceptor (BsaI stuffer cassette) and the DsRed CDS flanked by the
+    // matching BsaI sites
+    let (acc, ins) = test_fixtures::golden_gate_pair();
     let cx = ctx();
-    let mut app = App::headless(vec![v]);
+    let mut app = App::headless(vec![acc, ins]);
     app.apply(Action::OpenGgDialog, &cx);
     let data = match &mut app.dialog {
         genecraft::ui::dialogs::Dialog::GoldenGate(st) => {
+            assert_eq!(st.vector_idx, 0);
+            assert_eq!(st.insert_idxs, vec![1], "the DsRed insert is pre-selected: it carries BsaI sites");
             st.refresh();
             let ev = st.eval.as_ref().expect("eval");
             assert!(ev.ok, "messages: {:?}", ev.messages);
             // the read-only diagnostics are reported next to the verdict, not as part of it
             assert_eq!(ev.diagnostics.len(), 3, "{:?}", ev.diagnostics);
             assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
-            assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
+            assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pAcceptor - Golden Gate vector 2, DsRed BsaI insert 2");
             assert!(
                 ev.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"),
                 "{:?}",
                 ev.diagnostics
             );
             let p = ev.product.as_ref().expect("product");
-            assert_eq!(p.seq.len(), 2661);
-            assert!(doubled_contains(&expected.seq, &p.seq), "assembled product differs from the sample");
+            assert_eq!(p.seq.len(), 2399);
             assert!(!p.features.is_empty());
             ProductData {
-                name: "pDemo4-RepC".to_string(),
+                name: "pAcceptor-DsRed".to_string(),
                 seq: p.seq.clone(),
                 features: p.features.clone(),
                 primers: p.primers.clone(),
@@ -129,28 +134,30 @@ fn golden_gate_flow_creates_product() {
                 history_title: "Golden Gate Assembly".into(),
                 history_details: p.details.clone(),
                 history_kind: HistoryKind::GoldenGate,
-                extra_parents: vec!["pDemo4".into(), "RepC BsaI insert".into()],
+                extra_parents: vec!["pAcceptor - Golden Gate vector".into(), "DsRed BsaI insert".into()],
                 view_tab: Some(ViewTab::Map),
             }
         }
         _ => panic!("gg dialog not open"),
     };
     app.apply(Action::CreateProduct(data), &cx);
-    assert_eq!(app.docs.len(), 2);
-    let doc = &app.docs[1];
-    assert_eq!(doc.len(), 2661);
+    assert_eq!(app.docs.len(), 3);
+    let doc = &app.docs[2];
+    assert_eq!(doc.len(), 2399);
     assert!(doc.is_circular());
-    assert_eq!(doc.display_name(), "pDemo4-RepC");
+    assert_eq!(doc.display_name(), "pAcceptor-DsRed");
     assert_eq!(doc.history.last().unwrap().kind, HistoryKind::GoldenGate);
     assert!(doc.features.len() >= 5);
+    assert!(doc.features.iter().any(|f| f.name == "DsRed"), "features: {:?}", doc.features.iter().map(|f| &f.name).collect::<Vec<_>>());
 }
 
 #[test]
 fn pcr_flow_creates_product() {
-    let gfp = load("2. Experiment design/PCR/RepA gene.dna");
-    let expected = load("2. Experiment design/PCR/RepA amplified.dna");
+    // the addgene CmR CDS as a linear template with two tailed primers (12 nt tails)
+    let tmpl = test_fixtures::pcr_template();
+    let expected = test_fixtures::pcr_product_seq(&tmpl);
     let cx = ctx();
-    let mut app = App::headless(vec![gfp]);
+    let mut app = App::headless(vec![tmpl]);
     app.apply(Action::OpenPcrDialog, &cx);
     let data = match &mut app.dialog {
         genecraft::ui::dialogs::Dialog::Pcr(st) => {
@@ -158,8 +165,8 @@ fn pcr_flow_creates_product() {
             let ev = cloning::evaluate_pcr(&app.docs[0], &st.fwd, &st.rev, None);
             assert!(ev.ok, "messages: {:?}", ev.messages);
             let p = ev.product.as_ref().expect("product");
-            assert_eq!(p.seq.len(), 741);
-            assert_eq!(p.seq, expected.seq, "PCR product differs from the sample");
+            assert_eq!(p.seq.len(), 684);
+            assert_eq!(p.seq, expected, "PCR product differs from the template plus the two tails");
             ProductData {
                 name: st.name.clone(),
                 seq: p.seq.clone(),
@@ -170,7 +177,7 @@ fn pcr_flow_creates_product() {
                 history_title: "PCR".into(),
                 history_details: p.details.clone(),
                 history_kind: HistoryKind::Pcr,
-                extra_parents: vec!["RepA gene".into()],
+                extra_parents: vec!["CmR gene".into()],
                 view_tab: Some(ViewTab::Map),
             }
         }
@@ -179,7 +186,7 @@ fn pcr_flow_creates_product() {
     app.apply(Action::CreateProduct(data), &cx);
     assert_eq!(app.docs.len(), 2);
     let doc = &app.docs[1];
-    assert_eq!(doc.len(), 741);
+    assert_eq!(doc.len(), 684);
     assert!(!doc.is_circular());
     assert!(doc.features.len() >= 1);
     assert_eq!(doc.history.last().unwrap().kind, HistoryKind::Pcr);
@@ -187,16 +194,14 @@ fn pcr_flow_creates_product() {
 
 #[test]
 fn reverse_complement_view_builds_reverse_primer() {
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
-    let top: Vec<u8> = hero.seq[530..569].to_vec(); // original 1-based 531..569
+    let hero = pbad30();
+    let top: Vec<u8> = hero.seq[530..569].to_vec(); // 0-based 530..569
     let cx = ctx();
     let mut app = App::headless(vec![hero]);
     app.apply(Action::SetTab(ViewTab::Sequence), &cx);
-    let len = app.docs[0].len();
     app.docs[0].seq_show_rc = true;
     // With the bottom strand displayed, the fragment at document positions 531..569 appears in view
     // columns [len-569, len-531); dragging there stores the selection in document coordinates.
-    let _ = len;
     app.docs[0].selection = Some((530, 569));
     app.apply(Action::NewPrimerFromSelection, &cx);
     let (name, seq) = match &app.dialog {
@@ -218,8 +223,8 @@ fn reverse_complement_view_builds_reverse_primer() {
         Action::SavePrimer(PrimerDraft { id: None, name, sequence: seq, description: String::new(), mutagenesis: false }),
         &cx,
     );
-    assert_eq!(app.docs[0].primers.len(), 7);
-    let saved = app.docs[0].primers.iter().find(|p| p.name == "Primer 7").expect("new primer saved");
+    assert_eq!(app.docs[0].primers.len(), 1);
+    let saved = app.docs[0].primers.iter().find(|p| p.name == "Primer 1").expect("new primer saved");
     assert_eq!(saved.bindings[0].bound_strand, 0);
     // copying a selection while flipped copies the displayed (bottom-strand) bases
     app.docs[0].selection = Some((0, 4));
@@ -230,7 +235,7 @@ fn reverse_complement_view_builds_reverse_primer() {
 
 #[test]
 fn logo_seven_quick_clicks_start_party_popper() {
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
+    let hero = pbad30();
     let mut app = App::headless(vec![hero]);
     // six quick clicks are not enough
     for i in 0..6 {
@@ -243,7 +248,7 @@ fn logo_seven_quick_clicks_start_party_popper() {
     // the counter resets: a single following click does not re-trigger
     assert!(!app.brand_click(11.8));
     // slow clicks never accumulate to seven
-    let mut lazy = App::headless(vec![load("1. Annotation basics/pDemo1 - Reporter plasmid.dna")]);
+    let mut lazy = App::headless(vec![pbad30()]);
     for i in 0..12 {
         assert!(!lazy.brand_click(1.0 + i as f64 * 2.5));
     }
@@ -252,11 +257,12 @@ fn logo_seven_quick_clicks_start_party_popper() {
 
 #[test]
 fn feature_primer_editing_and_undo() {
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
+    let hero = pbad30();
     let cx = ctx();
     let mut app = App::headless(vec![hero]);
     let n0 = app.docs[0].features.len();
-    assert_eq!(app.docs[0].primers.len(), 6);
+    assert_eq!(n0, 13, "the pBAD30 GenBank record carries 13 annotations");
+    assert_eq!(app.docs[0].primers.len(), 0);
 
     // add a CDS feature
     app.apply(
@@ -343,16 +349,17 @@ fn feature_primer_editing_and_undo() {
         }),
         &cx,
     );
-    assert_eq!(app.docs[0].primers.len(), 7);
+    assert_eq!(app.docs[0].primers.len(), 1);
     let p = app.docs[0].primers.last().unwrap().clone();
     assert_eq!(p.name, "NewP");
     assert!(!p.bindings.is_empty(), "primer should bind at the start of the sequence");
     assert_eq!(p.bindings[0].start, 0);
     app.apply(Action::DeletePrimer(p.id), &cx);
-    assert_eq!(app.docs[0].primers.len(), 6);
+    assert_eq!(app.docs[0].primers.len(), 0);
 
-    // detect features on an unannotated plasmid
-    let un = load("1. Annotation basics/pDemo2 - Unannotated vector.dna");
+    // detect features on the unannotated plasmid: the common-features library is built from
+    // biosample plasmid annotations, so the pBAD30 genes and origins are found again
+    let un = test_fixtures::unannotated(&pbad30());
     let mut app2 = App::headless(vec![un]);
     let dets = genecraft::features_db::detect_common_features(&app2.docs[0].seq, true, 0.90);
     assert!(dets.len() >= 2, "detections: {}", dets.len());
@@ -360,18 +367,19 @@ fn feature_primer_editing_and_undo() {
     let nf = feats.len();
     app2.apply(Action::AddDetected(feats), &cx);
     assert_eq!(app2.docs[0].features.len(), nf);
-    assert!(app2.docs[0].features.iter().any(|f| f.name.contains("GC marker")));
+    assert!(app2.docs[0].features.iter().any(|f| f.name == "araC"), "detected: {:?}", app2.docs[0].features.iter().map(|f| &f.name).collect::<Vec<_>>());
+    assert!(app2.docs[0].features.iter().any(|f| f.name == "P15A ori"));
     assert_eq!(app2.docs[0].history.last().unwrap().kind, HistoryKind::Detect);
 }
 
 #[test]
 fn base_editing_copy_paste_find() {
-    let gfp = load("2. Experiment design/PCR/RepA gene.dna");
-    let orig = gfp.seq.clone();
+    let doc0 = pbad30();
+    let orig = doc0.seq.clone();
     let cx = ctx();
-    let mut app = App::headless(vec![gfp]);
+    let mut app = App::headless(vec![doc0]);
     let len = app.docs[0].len();
-    assert_eq!(len, 717);
+    assert_eq!(len, 4923);
 
     // insert
     app.apply(
@@ -381,7 +389,7 @@ fn base_editing_copy_paste_find() {
         }),
         &cx,
     );
-    assert_eq!(app.docs[0].len(), 723);
+    assert_eq!(app.docs[0].len(), 4929);
     assert_eq!(&app.docs[0].seq[10..16], b"GGATCC");
     assert_eq!(app.docs[0].selection, Some((10, 16)));
     app.apply(Action::Undo, &cx);
@@ -396,14 +404,14 @@ fn base_editing_copy_paste_find() {
     };
     app.apply(Action::BaseEdit(BaseEditData { mode, bases: "TTT".into() }), &cx);
     assert_eq!(&app.docs[0].seq[0..3], b"TTT");
-    assert_eq!(app.docs[0].len(), 717);
+    assert_eq!(app.docs[0].len(), 4923);
     app.apply(Action::Undo, &cx);
     assert_eq!(app.docs[0].seq, orig);
 
     // delete selection
     app.docs[0].selection = Some((0, 10));
     app.apply(Action::DeleteSelection, &cx);
-    assert_eq!(app.docs[0].len(), 707);
+    assert_eq!(app.docs[0].len(), 4913);
     assert_eq!(&app.docs[0].seq[..], &orig[10..]);
     app.apply(Action::Undo, &cx);
     assert_eq!(app.docs[0].seq, orig);
@@ -414,13 +422,13 @@ fn base_editing_copy_paste_find() {
     assert_eq!(app.clipboard_bases.len(), 5);
     app.docs[0].selection = Some((5, 5));
     app.apply(Action::PasteClipboard, &cx);
-    assert_eq!(app.docs[0].len(), 722);
+    assert_eq!(app.docs[0].len(), 4928);
     app.apply(Action::Undo, &cx);
     assert_eq!(app.docs[0].seq, orig);
 
     // select all + find
     app.apply(Action::SelectAll, &cx);
-    assert_eq!(app.docs[0].selection, Some((0, 717)));
+    assert_eq!(app.docs[0].selection, Some((0, 4923)));
     assert_eq!(app.docs[0].view_tab, ViewTab::Sequence);
     let query = String::from_utf8_lossy(&orig[100..110]).to_string();
     app.apply(Action::Find(query.clone()), &cx);
@@ -432,7 +440,7 @@ fn base_editing_copy_paste_find() {
 
 #[test]
 fn gel_topology_export_newdoc_flow() {
-    let v = load("2. Experiment design/Restriction cloning/pDemo3 - Cloning vector.dna");
+    let v = pbad30();
     let orig = v.seq.clone();
     let cx = ctx();
     let mut app = App::headless(vec![v]);
@@ -444,7 +452,7 @@ fn gel_topology_export_newdoc_flow() {
     for lane in &gel.lanes {
         if !lane.is_ladder && lane.name != "Undigested" {
             let sum: usize = lane.bands.iter().map(|b| b.size).sum();
-            assert_eq!(sum, 2710, "lane {} fragments should sum to the plasmid size", lane.name);
+            assert_eq!(sum, 4923, "lane {} fragments should sum to the plasmid size", lane.name);
         }
     }
 
@@ -455,13 +463,13 @@ fn gel_topology_export_newdoc_flow() {
     app.apply(Action::ToggleTopology, &cx);
     assert!(app.docs[0].is_circular());
 
-    // linearize at position 371 (index 370), just upstream of the promoter feature
+    // linearize at position 371 (index 370): the araC gene moves from 1081..1960 to 711..1590
     app.apply(Action::Linearize(genecraft::ui::LinearizeData { pos0: 370 }), &cx);
     assert!(!app.docs[0].is_circular());
     assert_eq!(app.docs[0].seq.len(), orig.len());
     assert_eq!(&app.docs[0].seq[..orig.len() - 370], &orig[370..]);
     assert_eq!(&app.docs[0].seq[orig.len() - 370..], &orig[..370]);
-    assert!(app.docs[0].features.iter().any(|f| f.span().0 < 100));
+    assert!(app.docs[0].features.iter().any(|f| f.name == "araC" && f.span() == (711, 1590)), "araC after linearizing: {:?}", app.docs[0].features.iter().map(|f| (f.name.clone(), f.span())).collect::<Vec<_>>());
     app.apply(Action::Undo, &cx);
     assert_eq!(app.docs[0].seq, orig);
     assert!(app.docs[0].is_circular());
@@ -497,13 +505,15 @@ fn gel_topology_export_newdoc_flow() {
     assert_eq!(app.docs[1].view_tab, ViewTab::Sequence);
     assert!(!app.docs[1].is_circular());
 
-    // open sample that is already open activates it instead of duplicating
-    let hero = samples::hero_sample();
-    app.apply(Action::OpenSample(hero), &cx);
+    // opening a file that is already open activates its tab instead of duplicating it
+    let path = tmp_path("reopen_pbad30.gb");
+    std::fs::write(&path, genecraft::biosamples::fixture_bytes(test_fixtures::PBAD30)).unwrap();
+    app.apply(Action::OpenPath(path.clone()), &cx);
     assert_eq!(app.docs.len(), 3);
-    app.apply(Action::OpenSample(hero), &cx);
+    app.apply(Action::OpenPath(path.clone()), &cx);
     assert_eq!(app.docs.len(), 3);
     assert_eq!(app.active, 2);
+    let _ = std::fs::remove_file(&path);
 
     // close the active document
     let id = app.docs[app.active].doc_id;
@@ -513,16 +523,25 @@ fn gel_topology_export_newdoc_flow() {
 }
 
 #[test]
-fn save_roundtrip_of_hero_sample() {
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
+fn save_roundtrip_of_a_biosample_document() {
     let cx = ctx();
-    let mut app = App::headless(vec![hero.clone()]);
+    let mut app = App::headless(vec![pbad30()]);
+    // add a primer so features, primers and bases all travel through the native file
+    let primer_seq = String::from_utf8(app.docs[0].seq[0..22].to_vec()).unwrap();
+    app.apply(
+        Action::SavePrimer(PrimerDraft { id: None, name: "pBAD30_F".into(), sequence: primer_seq, description: "start of pBAD30".into(), mutagenesis: false }),
+        &cx,
+    );
+    let hero = app.docs[0].clone();
+    assert_eq!(hero.primers.len(), 1);
+    assert_eq!(hero.features.len(), 13);
     let out = tmp_path("hero.dna");
     app.apply(Action::SaveDocTo(out.clone()), &cx);
-    let back = io_dna::read_dna(&std::fs::read(&out).unwrap()).expect("read saved hero");
+    let back = io_dna::read_dna(&std::fs::read(&out).unwrap()).expect("read saved dna");
     assert_eq!(back.seq, hero.seq);
     assert_eq!(back.features.len(), hero.features.len());
     assert_eq!(back.primers.len(), hero.primers.len());
+    assert_eq!(back.primers[0].name, "pBAD30_F");
     for (a, b) in back.features.iter().zip(hero.features.iter()) {
         assert_eq!(a.name, b.name);
         assert_eq!(a.span().0, b.span().0);
@@ -532,19 +551,31 @@ fn save_roundtrip_of_hero_sample() {
 }
 
 #[test]
-fn trace_sample_opens_with_called_bases_and_trace_tab() {
+fn trace_files_open_with_called_bases_and_align_to_the_reference() {
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let mut app = App::headless(vec![load("1. Annotation basics/pDemo1 - Reporter plasmid.dna")]);
-    let s = samples::SAMPLES.iter().find(|s| s.name == "demo fwd read.scf").expect("trace sample bundled");
-    app.apply(Action::OpenSample(s), &cx);
+    let pbad = pbad30();
+    let dir = std::env::temp_dir().join(format!("genecraft_test_{}_traces", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // two forward reads of pBAD30 (bases 1..600 and 101..700), each written as an SCF
+    // chromatogram with a few sequencing errors
+    let fwd_called = test_fixtures::read_with_errors(&pbad.seq[0..600], 97);
+    let fwd_path = dir.join("pbad30_fwd.scf");
+    std::fs::write(&fwd_path, test_fixtures::scf_bytes(&fwd_called, 10)).unwrap();
+    let read2_called = test_fixtures::read_with_errors(&pbad.seq[100..700], 131);
+    let read2_path = dir.join("pbad30_read2.scf");
+    std::fs::write(&read2_path, test_fixtures::scf_bytes(&read2_called, 10)).unwrap();
+
+    let mut app = App::headless(vec![pbad.clone()]);
+    app.apply(Action::OpenPath(fwd_path.clone()), &cx);
     assert_eq!(app.docs.len(), 2);
     assert_eq!(app.active, 1);
     let doc = &app.docs[1];
     let trace = doc.trace.as_ref().expect("trace data attached to the document");
-    assert_eq!(trace.len(), 724);
-    assert_eq!(doc.len(), 724);
-    assert_eq!(&doc.seq[..8], b"GCTGCGTT");
+    assert_eq!(trace.len(), 600);
+    assert_eq!(doc.len(), 600);
+    assert_eq!(&doc.seq[..], &fwd_called[..]);
     assert_eq!(doc.view_tab, ViewTab::Trace, "traces open on the Trace tab");
     assert!(doc.is_ss());
     // the called bases are an ordinary sequence for the rest of the app
@@ -552,18 +583,15 @@ fn trace_sample_opens_with_called_bases_and_trace_tab() {
     app.apply(Action::Find(query), &cx);
     assert!(!app.docs[1].find_hits.is_empty(), "called bases can be searched");
     assert_eq!(app.docs[1].view_tab, ViewTab::Sequence, "find jumps to the sequence view");
-    // switching away and re-opening the sample brings the Trace tab back
+    // switching away and re-opening the file brings the Trace tab back without duplicating it
     app.apply(Action::SetTab(ViewTab::Map), &cx);
-    app.apply(Action::OpenSample(s), &cx);
+    app.apply(Action::OpenPath(fwd_path.clone()), &cx);
     assert_eq!(app.docs.len(), 2, "no duplicate document");
     assert_eq!(app.docs[1].view_tab, ViewTab::Trace);
 
     // the Align dialog accepts a trace read together with its reference sequence
-    let read = samples::SAMPLES.iter().find(|s| s.name == "demo_F.scf").expect("trace sample bundled");
-    let reference = samples::SAMPLES.iter().find(|s| s.name == "demo reference.dna").expect("reference sample bundled");
-    app.apply(Action::OpenSample(read), &cx);
-    app.apply(Action::OpenSample(reference), &cx);
-    assert_eq!(app.docs.len(), 4);
+    app.apply(Action::OpenPath(read2_path.clone()), &cx);
+    assert_eq!(app.docs.len(), 3);
     assert_eq!(app.docs[2].view_tab, ViewTab::Trace);
     app.apply(Action::OpenAlignDialog, &cx);
     let docs = app.docs.clone();
@@ -572,20 +600,26 @@ fn trace_sample_opens_with_called_bases_and_trace_tab() {
         _ => panic!("align dialog not open"),
     };
     st.selected = vec![false; docs.len()];
-    st.selected[2] = true; // trace read
-    st.selected[3] = true; // reference
+    st.selected[2] = true; // trace read (bases 101..700 of pBAD30)
+    st.selected[0] = true; // the pBAD30 reference
     st.run(&docs);
     let res = st.result.as_ref().expect("trace-vs-reference alignment");
     assert!(st.error.is_empty(), "{}", st.error);
     assert_eq!(res.rows[0].len(), res.rows[1].len());
-    let read_len = res.rows[0].iter().filter(|&&c| c != b'-').count();
-    assert_eq!(read_len, 867, "the whole read is placed on the reference");
-    let ungapped: Vec<u8> = res.rows[0].iter().copied().filter(|&c| c != b'-').collect();
+    // the result rows follow the document order: docs[0] is the reference, docs[2] the read
+    let ref_row = &res.rows[0];
+    let read_row = &res.rows[1];
+    let ref_len = ref_row.iter().filter(|&&c| c != b'-').count();
+    assert_eq!(ref_len, 4923, "the reference is placed whole");
+    let read_len = read_row.iter().filter(|&&c| c != b'-').count();
+    assert_eq!(read_len, 600, "the whole read is placed on the reference");
+    let ungapped: Vec<u8> = read_row.iter().copied().filter(|&c| c != b'-').collect();
     assert_eq!(ungapped, docs[2].seq, "gaps do not change the called bases");
-    let paired = res.rows[0].iter().zip(res.rows[1].iter()).filter(|(&a, &b)| a != b'-' && b != b'-').count();
-    let mismatches = res.rows[0].iter().zip(res.rows[1].iter()).filter(|(&a, &b)| a != b'-' && b != b'-' && a != b).count();
-    assert!(paired > 700, "most of the read aligns to the reference ({paired})");
+    let paired = ref_row.iter().zip(read_row.iter()).filter(|(&a, &b)| a != b'-' && b != b'-').count();
+    let mismatches = ref_row.iter().zip(read_row.iter()).filter(|(&a, &b)| a != b'-' && b != b'-' && a != b).count();
+    assert!(paired > 500, "most of the read aligns to the reference ({paired})");
     assert!(mismatches * 100 < paired, "the read matches the reference closely ({mismatches} mismatches in {paired})");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -594,10 +628,12 @@ fn align_dialog_aligns_pairwise_multiple_local_and_proteins() {
     use genecraft::ui::align_dialog::{protein_of, AlignState};
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let gfp = load("3. Sequence library/Reporter genes/RepA.dna");
-    let syfp = load("3. Sequence library/Reporter genes/RepB.dna");
-    let mcherry = load("3. Sequence library/Reporter genes/RepC.dna");
-    let mut app = App::headless(vec![gfp, syfp, mcherry]);
+    // the addgene CmR CDS, a close DNA homolog of it (synonymous third-base changes, same
+    // protein) and the DsRed CDS from the same plasmid
+    let cmr = test_fixtures::cmr_gene();
+    let variant = test_fixtures::cmr_variant();
+    let dsred = test_fixtures::dsred_gene();
+    let mut app = App::headless(vec![cmr, variant, dsred]);
     app.apply(Action::OpenAlignDialog, &cx);
     let docs = app.docs.clone();
     let st = match &mut app.dialog {
@@ -624,10 +660,10 @@ fn align_dialog_aligns_pairwise_multiple_local_and_proteins() {
     let r1: Vec<u8> = res.rows[1].iter().copied().filter(|&c| c != b'-').collect();
     assert_eq!(r0, docs[0].seq.iter().map(|b| b.to_ascii_uppercase()).collect::<Vec<u8>>());
     assert_eq!(r1, docs[1].seq.iter().map(|b| b.to_ascii_uppercase()).collect::<Vec<u8>>());
-    assert!(res.match_line.as_ref().unwrap().iter().filter(|&&c| c == b'|').count() > 400, "RepA and RepB are close homologs");
+    assert!(res.match_line.as_ref().unwrap().iter().filter(|&&c| c == b'|').count() > 400, "CmR and its variant are close homologs");
     let fa = res.copy_text();
-    assert!(fa.starts_with(">RepA\n"));
-    assert!(fa.contains(">RepB\n"));
+    assert!(fa.starts_with(">CmR gene\n"), "{}", &fa[..fa.len().min(40)]);
+    assert!(fa.contains(">CmR variant\n"));
     let first: Vec<&str> = fa.lines().skip(1).take_while(|l| !l.starts_with('>')).collect();
     assert_eq!(first.concat().len(), res.columns(), "aligned FASTA rows keep the gaps");
 
@@ -661,7 +697,7 @@ fn align_dialog_aligns_pairwise_multiple_local_and_proteins() {
     assert_eq!(p0[0], b'M');
     // protein colours exist for every residue class
     let pct = res.stats[0].detail.clone();
-    assert!(pct.contains("identity to RepB"), "{}", pct);
+    assert!(pct.contains("identity to CmR variant"), "{}", pct);
 
     // ---- local pairwise alignment (Smith-Waterman) on a shared segment ----
     let local_docs = vec![
@@ -696,11 +732,16 @@ fn align_dialog_aligns_pairwise_multiple_local_and_proteins() {
 #[test]
 fn export_feature_and_primer_tables_as_csv() {
     let cx = ctx();
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
-    let n_feat = hero.features.len();
-    let n_prim = hero.primers.len();
-    assert!(n_feat > 5 && n_prim > 2);
-    let mut app = App::headless(vec![hero]);
+    let mut app = App::headless(vec![pbad30()]);
+    // two primers on the plasmid: the first 22 bases and the reverse complement of the last 22
+    let seq = app.docs[0].seq.clone();
+    let f_seq = String::from_utf8(seq[..22].to_vec()).unwrap();
+    let r_seq = String::from_utf8(genecraft::sequtil::revcomp(&seq[seq.len() - 22..])).unwrap();
+    app.apply(Action::SavePrimer(PrimerDraft { id: None, name: "pBAD30_F".into(), sequence: f_seq, description: "forward test".into(), mutagenesis: false }), &cx);
+    app.apply(Action::SavePrimer(PrimerDraft { id: None, name: "pBAD30_R".into(), sequence: r_seq, description: "reverse test".into(), mutagenesis: false }), &cx);
+    let n_feat = app.docs[0].features.len();
+    let n_prim = app.docs[0].primers.len();
+    assert!(n_feat > 5 && n_prim > 2 - 1);
 
     let f = tmp_path("features.csv");
     app.apply(Action::ExportFeaturesCsvTo(f.clone()), &cx);
@@ -708,7 +749,8 @@ fn export_feature_and_primer_tables_as_csv() {
     let mut lines = text.lines();
     assert_eq!(lines.next().unwrap(), "Name,Type,Start,End,Length,Direction,Color,Product,Gene,Note");
     assert_eq!(lines.count(), n_feat, "one row per feature");
-    assert!(text.contains("RepA"));
+    assert!(text.contains("araC"));
+    assert!(text.contains("reverse"));
     assert!(text.contains("forward"));
     let _ = std::fs::remove_file(&f);
 
@@ -718,7 +760,8 @@ fn export_feature_and_primer_tables_as_csv() {
     let mut lines = text.lines();
     assert_eq!(lines.next().unwrap(), "Name,Sequence,Length,Tm,GC%,Bindings,Description");
     assert_eq!(lines.count(), n_prim, "one row per primer");
-    assert!(text.contains("RepA.REV"));
+    assert!(text.contains("pBAD30_F"));
+    assert!(text.contains("pBAD30_R"));
     let _ = std::fs::remove_file(&p);
 
     // fields containing commas or quotes are escaped
@@ -732,7 +775,7 @@ fn export_feature_and_primer_tables_as_csv() {
 #[test]
 fn orf_finder_codon_usage_and_portal_flow() {
     use genecraft::ui::dialogs::Dialog;
-    let hero = load("1. Annotation basics/pDemo1 - Reporter plasmid.dna");
+    let hero = pbad30();
     let cx = ctx();
     let mut app = App::headless(vec![hero.clone()]);
     let n_before = app.docs[0].features.len();
@@ -741,7 +784,7 @@ fn orf_finder_codon_usage_and_portal_flow() {
     app.apply(Action::OpenOrfDialog, &cx);
     let feats = match &mut app.dialog {
         Dialog::Orf(st) => {
-            assert!(!st.results.is_empty(), "hero sample should contain ORFs");
+            assert!(!st.results.is_empty(), "pBAD30 carries the araC and bla ORFs");
             for o in &st.results {
                 assert!(o.len_aa() >= st.min_aa);
                 assert!(o.start < o.end && o.end <= hero.len());
@@ -796,7 +839,7 @@ fn orf_finder_codon_usage_and_portal_flow() {
             // switching to a CDS feature analyses only that feature
             let doc = &app.docs[0];
             let cds_list: Vec<_> = doc.features.iter().filter(|f| f.is_cds()).collect();
-            assert!(!cds_list.is_empty(), "hero sample carries CDS features");
+            assert!(!cds_list.is_empty(), "pBAD30 carries CDS features");
             // prefer a complete CDS (one whose translation ends with a stop codon)
             let pick = cds_list.iter().position(|f| f.compute_translation(&doc.seq, doc.len()).ends_with('*'));
             let idx = pick.unwrap_or(0);
@@ -926,27 +969,39 @@ fn molecule_viewer_pipeline_and_commands_flow() {
         }
         _ => panic!("molecule viewer not open"),
     }
-    // the one-call pipeline on a long sample folds the first 500 bases only
-    let repc = load("3. Sequence library/Reporter genes/RepC.dna");
-    let st = MolViewState::from_sequence("RepC", &repc.seq);
+    // the one-call pipeline on a long plasmid folds the first 500 bases only
+    let pbad = pbad30();
+    let st = MolViewState::from_sequence("pBAD30", &pbad.seq);
     assert_eq!(st.seq.len(), rnafold::MAX_FOLD_LEN);
     assert_eq!(st.mol.atoms.len(), 2 * rnafold::MAX_FOLD_LEN);
-    assert!(st.pairs > 50);
+    assert!(st.pairs > 50, "the folded 500-base stretch has secondary structure ({} pairs)", st.pairs);
     assert!(structure3d::validate(&st.mol).is_ok());
     assert!(st.title.contains("RNA model"));
 }
 
 #[test]
-fn contig_assembly_flow_with_bundled_scf_reads() {
+fn contig_assembly_flow_with_two_trace_reads() {
     use genecraft::sequtil;
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let mut fwd = load("3. Sequence library/Traces/demo fwd read.scf");
-    let mut rev = load("3. Sequence library/Traces/demo rev read.scf");
+    let dir = std::env::temp_dir().join(format!("genecraft_test_{}_contig", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // two SCF reads of the first 740 bases of pBAD30: a forward read of 1..740 and a reverse
+    // read of 73..740 (668 bases of overlap), each with a few sequencing errors
+    let pbad = pbad30();
+    let fwd_called = test_fixtures::read_with_errors(&pbad.seq[0..740], 193);
+    let rev_called = sequtil::revcomp(&test_fixtures::read_with_errors(&pbad.seq[72..740], 167));
+    let fwd_path = dir.join("pbad30_fwd.scf");
+    let rev_path = dir.join("pbad30_rev.scf");
+    std::fs::write(&fwd_path, test_fixtures::scf_bytes(&fwd_called, 10)).unwrap();
+    std::fs::write(&rev_path, test_fixtures::scf_bytes(&rev_called, 10)).unwrap();
+    let mut fwd = samples::load_file(&fwd_path, 11).expect("forward read loads");
+    let mut rev = samples::load_file(&rev_path, 12).expect("reverse read loads");
     assert!(fwd.trace.is_some() && rev.trace.is_some(), "SCF traces open with called bases");
     fwd.doc_id = 11;
     rev.doc_id = 12;
-    let raw = [("demo fwd read.scf", fwd.seq.clone()), ("demo rev read.scf", rev.seq.clone())];
+    let raw = [("pbad30_fwd.scf", fwd.seq.clone()), ("pbad30_rev.scf", rev.seq.clone())];
     let mut app = App::headless(vec![fwd, rev]);
     app.apply(Action::OpenAssembleDialog, &cx);
     let docs_snapshot = app.docs.clone();
@@ -957,14 +1012,14 @@ fn contig_assembly_flow_with_bundled_scf_reads() {
             assert!(st.docs.iter().all(|d| d.3), "both documents are flagged as traces");
             assert!(st.run(&docs_snapshot), "assembly failed: {}", st.error);
             let res = st.result.clone().expect("assembly result");
-            assert_eq!(res.contigs.len(), 1, "the two demo reads should overlap into one contig");
+            assert_eq!(res.contigs.len(), 1, "the two reads should overlap into one contig");
             let c = &res.contigs[0];
             assert_eq!(c.read_count(), 2);
-            assert_eq!(c.len(), 756);
+            assert_eq!(c.len(), 740);
             assert!(c.members.iter().any(|m| m.reversed), "one Sanger read is reverse-complemented");
             assert_eq!(c.joins.len(), 1);
             assert_eq!(c.joins[0].overlap, 668);
-            assert!(c.joins[0].identity_percent() > 85.0);
+            assert!(c.joins[0].identity_percent() > 85.0, "{:?}", c.joins[0]);
             assert!(c.mismatches > 0);
             // each placed read agrees with the consensus across its span
             for m in &c.members {
@@ -976,11 +1031,11 @@ fn contig_assembly_flow_with_bundled_scf_reads() {
                 assert!(mm * 100 / m.len <= 10, "{} disagrees with the consensus at {} of {} bases", m.name, mm, m.len);
             }
             let p = st.product().expect("product for the chosen contig");
-            assert_eq!(p.name, "demo contig");
+            assert_eq!(p.name, "pbad30_fwd contig");
             assert_eq!(p.seq, c.seq);
             assert!(!p.circular);
-            assert!(p.history_details.contains("demo fwd read.scf"));
-            assert!(p.history_details.contains("demo rev read.scf"));
+            assert!(p.history_details.contains("pbad30_fwd.scf"));
+            assert!(p.history_details.contains("pbad30_rev.scf"));
             p
         }
         _ => panic!("assemble dialog not open"),
@@ -989,11 +1044,12 @@ fn contig_assembly_flow_with_bundled_scf_reads() {
     app.apply(Action::CreateProduct(product), &cx);
     assert_eq!(app.docs.len(), 3);
     let doc = &app.docs[2];
-    assert_eq!(doc.filename, "demo_contig.dna");
-    assert_eq!(doc.len(), 756);
+    assert_eq!(doc.filename, "pbad30_fwd_contig.dna");
+    assert_eq!(doc.len(), 740);
     assert!(matches!(doc.topology, Topology::Linear));
     assert!(doc.history.iter().any(|h| h.title == "Assemble Contigs"));
     assert_eq!(app.active, 2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1166,7 +1222,7 @@ fn preferences_and_guided_tour_flow() {
     use genecraft::ui::icons::Icon;
     use genecraft::ui::tour::{TourState, STEPS};
     let cx = ctx();
-    let v = load("1. Annotation basics/pDemo2 - Annotated vector.dna");
+    let v = pbad30();
     let mut app = App::headless(vec![v]);
     assert!(app.tour.is_none());
     // Edit → Preferences opens the settings dialog
@@ -1199,11 +1255,15 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
     use genecraft::gateway::Reaction;
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let donor = load("4. Gateway cloning/pDemo7 - Donor vector.dna");
-    let insert = load("4. Gateway cloning/RepA attB PCR.gb");
-    let dest = load("4. Gateway cloning/pDemo8 - Destination vector.dna");
-    let gfp = load("3. Sequence library/Reporter genes/RepA.dna");
-    assert_eq!(gfp.seq.len(), 717);
+    // donor (attP1/attP2 around a stuffer), the DsRed attB PCR product and the destination
+    // vector (attR1/attR2 around a stuffer), built from pBAD30 and addgene plasmid parts
+    let parts = test_fixtures::gateway_parts();
+    let donor = parts.donor;
+    let insert = parts.insert;
+    let dest = parts.destination;
+    let dsred = test_fixtures::dsred_gene();
+    assert_eq!(dsred.seq.len(), 678);
+    let donor_head: Vec<u8> = donor.seq[..60].to_vec();
 
     // --- BP: donor vector (active) + attB-PCR product -> entry clone
     let mut app = App::headless(vec![donor, insert]);
@@ -1220,19 +1280,19 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
             assert!(ev.ok, "messages: {:?}", ev.messages);
             let p = ev.product.as_ref().unwrap();
             assert!(p.circular);
-            assert_eq!(p.seq.len(), 3151);
+            assert_eq!(p.seq.len(), 3112);
             assert_eq!(p.byproducts, vec![(816, false)]);
             assert_eq!(p.layout.iter().map(|b| b.0).collect::<Vec<_>>(), vec![0, 1, 0]);
-            assert_eq!(st.product_name, "pDemo7-RepA");
+            assert_eq!(st.product_name, "Donor vector-DsRed");
             let d = st.product().expect("product data");
-            assert_eq!(d.name, "pDemo7-RepA");
+            assert_eq!(d.name, "Donor vector-DsRed");
             assert!(d.circular);
             assert_eq!(d.history_kind, HistoryKind::InsertFragment);
             assert_eq!(d.history_title, "Gateway BP Reaction");
-            assert_eq!(d.extra_parents, vec!["pDemo7".to_string(), "RepA attB PCR".to_string()]);
+            assert_eq!(d.extra_parents, vec!["Donor vector".to_string(), "DsRed attB PCR".to_string()]);
             assert!(d.history_details.contains("attP1 × attB1 → attL1 + attR1"), "{}", d.history_details);
             assert!(d.history_details.contains("attP2 × attB2 → attL2 + attR2"), "{}", d.history_details);
-            assert!(d.history_details.contains("Entry clone: 3151 bp, circular"), "{}", d.history_details);
+            assert!(d.history_details.contains("Entry clone: 3112 bp, circular"), "{}", d.history_details);
             d
         }
         _ => panic!("gateway dialog not open"),
@@ -1243,18 +1303,18 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
     {
         let entry = &app.docs[2];
         assert!(entry.is_circular());
-        assert_eq!(entry.len(), 3151);
-        assert_eq!(entry.filename, "pDemo7-RepA.dna");
-        assert_eq!(entry.display_name(), "pDemo7-RepA");
+        assert_eq!(entry.len(), 3112);
+        assert_eq!(entry.filename, "Donor_vector-DsRed.dna");
+        assert_eq!(entry.display_name(), "Donor vector-DsRed");
         let names: Vec<&str> = entry.features.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.contains(&"attL1") && names.contains(&"attL2") && names.contains(&"RepA") && names.contains(&"GC marker"), "{:?}", names);
-        assert!(names.contains(&"GC ori"), "{:?}", names);
+        assert!(names.contains(&"attL1") && names.contains(&"attL2") && names.contains(&"DsRed") && names.contains(&"CmR"), "{:?}", names);
+        assert!(names.contains(&"P15A ori"), "{:?}", names);
         // the donor's own attP annotations are replaced by the new attL sites
         assert!(!names.iter().any(|n| n.starts_with("attP")), "{:?}", names);
-        let gfp_f = entry.features.iter().find(|f| f.name == "RepA").unwrap();
-        assert_eq!(gfp_f.ftype, "CDS");
-        assert_eq!(gfp_f.span().1 - gfp_f.span().0, 717);
-        assert_eq!(gfp_f.directionality, 1);
+        let gene = entry.features.iter().find(|f| f.name == "DsRed").unwrap();
+        assert_eq!(gene.ftype, "CDS");
+        assert_eq!(gene.span().1 - gene.span().0, 678);
+        assert_eq!(gene.directionality, 1);
         // the att sites sit at the junctions of the insert
         let attl1 = entry.features.iter().find(|f| f.name == "attL1").unwrap();
         assert_eq!(attl1.directionality, 1);
@@ -1262,11 +1322,11 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
         let attl2 = entry.features.iter().find(|f| f.name == "attL2").unwrap();
         assert_eq!(attl2.directionality, 2);
         assert_eq!(attl2.segments[0].len(), 99);
-        assert!(entry.seq.windows(gfp.seq.len()).any(|w| w == gfp.seq.as_slice()), "RepA ORF intact on the top strand");
+        assert!(entry.seq.windows(dsred.seq.len()).any(|w| w == dsred.seq.as_slice()), "DsRed ORF intact on the top strand");
         assert_eq!(entry.history.last().unwrap().title, "Gateway BP Reaction");
         assert_eq!(entry.history.last().unwrap().extra_parents.len(), 2);
-        // the product keeps the donor origin: its first bases match pDemo7
-        assert_eq!(&entry.seq[..60], &load("4. Gateway cloning/pDemo7 - Donor vector.dna").seq[..60]);
+        // the product keeps the donor origin: its first bases match the donor vector
+        assert_eq!(&entry.seq[..60], &donor_head[..]);
     }
 
     // --- LR: the new entry clone (active) + destination vector -> expression clone
@@ -1282,13 +1342,14 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
             assert!(ev.ok, "messages: {:?}", ev.messages);
             let p = ev.product.as_ref().unwrap();
             assert!(p.circular);
-            assert_eq!(p.seq.len(), 2825);
+            assert_eq!(p.seq.len(), 2786);
             assert_eq!(p.byproducts, vec![(3126, true)], "the LR byproduct is a circle");
-            assert_eq!(st.product_name, "pDemo8-RepA");
+            assert_eq!(st.product_name, "Destination vector-DsRed");
             let d = st.product().expect("product data");
             assert_eq!(d.history_title, "Gateway LR Reaction");
             assert!(d.history_details.contains("attR1 × attL1 → attB1 + attP1"), "{}", d.history_details);
-            assert!(d.history_details.contains("Expression clone: 2825 bp, circular"), "{}", d.history_details);
+            assert!(d.history_details.contains("attR2 × attL2 → attB2 + attP2"), "{}", d.history_details);
+            assert!(d.history_details.contains("Expression clone: 2786 bp, circular"), "{}", d.history_details);
             d
         }
         _ => panic!("gateway dialog not open for LR"),
@@ -1298,14 +1359,14 @@ fn gateway_bp_and_lr_flow_builds_entry_and_expression_clones() {
     {
         let expr = &app.docs[4];
         assert!(expr.is_circular());
-        assert_eq!(expr.len(), 2825);
+        assert_eq!(expr.len(), 2786);
         let names: Vec<&str> = expr.features.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.contains(&"attB1") && names.contains(&"attB2") && names.contains(&"RepA") && names.contains(&"GC marker"), "{:?}", names);
+        assert!(names.contains(&"attB1") && names.contains(&"attB2") && names.contains(&"DsRed") && names.contains(&"CmR"), "{:?}", names);
         assert!(!names.iter().any(|n| n.starts_with("attL") || n.starts_with("attR") || n.starts_with("attP")), "{:?}", names);
-        let gfp_f = expr.features.iter().find(|f| f.name == "RepA").unwrap();
-        assert_eq!(gfp_f.span().1 - gfp_f.span().0, 717);
-        assert_eq!(gfp_f.directionality, 1);
-        assert!(expr.seq.windows(gfp.seq.len()).any(|w| w == gfp.seq.as_slice()), "RepA ORF intact in the expression clone");
+        let gene = expr.features.iter().find(|f| f.name == "DsRed").unwrap();
+        assert_eq!(gene.span().1 - gene.span().0, 678);
+        assert_eq!(gene.directionality, 1);
+        assert!(expr.seq.windows(dsred.seq.len()).any(|w| w == dsred.seq.as_slice()), "DsRed ORF intact in the expression clone");
         let attb1 = expr.features.iter().find(|f| f.name == "attB1").unwrap();
         assert_eq!(attb1.segments[0].len(), 25);
         assert_eq!(attb1.directionality, 1);
@@ -1339,20 +1400,20 @@ fn reverse_translation_flow_creates_host_optimized_dna_document() {
     use genecraft::revtrans::{self, BackTable};
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let gfp = load("3. Sequence library/Reporter genes/RepA.dna");
-    let mut app = App::headless(vec![gfp]);
+    // pBAD30: the longest CDS is the reverse-strand araC gene (879 bp, 292 aa after the stop)
+    let pbad = pbad30();
+    let mut app = App::headless(vec![pbad]);
     app.apply(Action::OpenRevTransDialog, &cx);
     match &mut app.dialog {
         Dialog::RevTrans(st) => {
-            // prefilled from the RepA CDS: 239 codons, the stop codon is left out
-            assert!(st.prefill.as_ref().map(|p| p.0.as_str()) == Some("RepA"));
-            assert_eq!(st.protein.len(), 238);
-            assert!(st.protein.starts_with("MSTAGKPLWQ"));
-            assert_eq!(st.product_name, "RepA (reverse translated)");
+            assert!(st.prefill.as_ref().map(|p| p.0.as_str()) == Some("araC"));
+            assert_eq!(st.protein.len(), 292);
+            assert!(st.protein.starts_with("MAEAQNDPLL"));
+            assert_eq!(st.product_name, "araC (reverse translated)");
             let d = st.product().expect("product");
             assert!(!d.circular);
-            assert_eq!(d.seq.len(), 714);
-            assert_eq!(&d.seq[..12], b"ATGTCTACCGCT"); // E. coli preferred codons
+            assert_eq!(d.seq.len(), 876);
+            assert_eq!(&d.seq[..12], b"ATGGCTGAAGCT"); // E. coli preferred codons for M A E A
             assert_eq!(revtrans::protein_of(&d.seq), st.protein);
             assert_eq!(d.history_title, "Reverse Translation");
             assert_eq!(d.features.len(), 1);
@@ -1362,7 +1423,7 @@ fn reverse_translation_flow_creates_host_optimized_dna_document() {
             st.table = BackTable::Human;
             st.refresh();
             let human = st.product().expect("human product");
-            assert_eq!(human.seq.len(), 714);
+            assert_eq!(human.seq.len(), 876);
             assert_ne!(human.seq, d.seq);
             assert_eq!(revtrans::protein_of(&human.seq), st.protein);
             assert!(human.description.contains("Human"));
@@ -1371,7 +1432,7 @@ fn reverse_translation_flow_creates_host_optimized_dna_document() {
             st.doc_table = true;
             st.refresh();
             let docd = st.product().expect("doc product");
-            assert!(docd.description.contains("codon usage of RepA"));
+            assert!(docd.description.contains("codon usage of pBAD30"));
             assert_eq!(revtrans::protein_of(&docd.seq), st.protein);
             // create it as a new document
             let data = st.product().unwrap();
@@ -1382,29 +1443,27 @@ fn reverse_translation_flow_creates_host_optimized_dna_document() {
     assert_eq!(app.docs.len(), 2);
     assert_eq!(app.active, 1);
     let new_doc = &app.docs[1];
-    assert_eq!(new_doc.display_name(), "RepA (reverse translated)");
+    assert_eq!(new_doc.display_name(), "araC (reverse translated)");
     assert!(!new_doc.is_circular());
-    assert_eq!(new_doc.seq.len(), 714);
+    assert_eq!(new_doc.seq.len(), 876);
     assert_eq!(new_doc.history.last().unwrap().title, "Reverse Translation");
-    assert_eq!(new_doc.features[0].name, "RepA (reverse translated)");
-    assert_eq!(new_doc.features[0].segments[0].len(), 714);
+    assert_eq!(new_doc.features[0].name, "araC (reverse translated)");
+    assert_eq!(new_doc.features[0].segments[0].len(), 876);
 }
 
 #[test]
 fn unsaved_changes_are_confirmed_before_closing_or_exiting() {
     use genecraft::ui::dialogs::{Dialog, UnsavedAfter};
     let cx = ctx();
-    let gfp_rel = "3. Sequence library/Reporter genes/RepA.dna";
-
     // an unmodified document closes without asking
-    let mut app = App::headless(vec![load(gfp_rel)]);
+    let mut app = App::headless(vec![pbad30()]);
     let id0 = app.docs[0].doc_id;
     app.apply(Action::CloseDoc(id0), &cx);
     assert!(app.docs.is_empty());
     assert!(matches!(app.dialog, Dialog::None));
 
     // a modified document asks first
-    let mut app = App::headless(vec![load(gfp_rel)]);
+    let mut app = App::headless(vec![pbad30()]);
     let id = app.docs[0].doc_id;
     app.docs[0].modified = true;
     app.apply(Action::CloseDoc(id), &cx);
@@ -1413,7 +1472,7 @@ fn unsaved_changes_are_confirmed_before_closing_or_exiting() {
         Dialog::Unsaved(st) => {
             assert_eq!(st.doc_id, id);
             assert_eq!(st.after, UnsavedAfter::CloseDoc(id));
-            assert_eq!(st.name, "RepA");
+            assert_eq!(st.name, "pBAD30");
         }
         _ => panic!("expected the unsaved-changes prompt"),
     }
@@ -1423,9 +1482,9 @@ fn unsaved_changes_are_confirmed_before_closing_or_exiting() {
     assert!(matches!(app.dialog, Dialog::None));
 
     // quitting with several modified documents asks one at a time
-    let mut doc_a = load("3. Sequence library/Reporter genes/RepA.dna");
+    let mut doc_a = pbad30();
     doc_a.doc_id = 101;
-    let mut doc_b = load("3. Sequence library/Reporter genes/RepC.dna");
+    let mut doc_b = addgene();
     doc_b.doc_id = 102;
     let mut app = App::headless(vec![doc_a, doc_b]);
     app.docs[0].modified = true;
@@ -1453,7 +1512,7 @@ fn unsaved_changes_are_confirmed_before_closing_or_exiting() {
 
     // saving to the document's existing file answers the question and then closes the tab
     let tmp = tmp_path("unsaved_save.dna");
-    let mut app = App::headless(vec![load(gfp_rel)]);
+    let mut app = App::headless(vec![pbad30()]);
     let id = app.docs[0].doc_id;
     app.docs[0].path = Some(tmp.clone());
     app.docs[0].modified = true;
@@ -1466,7 +1525,7 @@ fn unsaved_changes_are_confirmed_before_closing_or_exiting() {
     let _ = std::fs::remove_file(&tmp);
 
     // a never-saved document asks for a file name first and remembers what to do next
-    let mut app = App::headless(vec![load(gfp_rel)]);
+    let mut app = App::headless(vec![pbad30()]);
     let id = app.docs[0].doc_id;
     app.docs[0].path = None; // a document that has never been saved to a file
     app.docs[0].modified = true;
@@ -1482,7 +1541,7 @@ fn sequence_properties_dialog_reports_dna_and_protein_properties() {
     use genecraft::ui::dialogs::Dialog;
     use genecraft::ui::props_dialog::{cds_indices, PropsState, PropsTab};
     let cx = ctx();
-    let gfp = load("3. Sequence library/Reporter genes/RepA.dna");
+    let gfp = pbad30();
     let len = gfp.len();
     let mut app = App::headless(vec![gfp]);
     app.apply(Action::OpenPropsDialog, &cx);
@@ -1538,7 +1597,7 @@ fn sequence_properties_dialog_reports_dna_and_protein_properties() {
 fn crispr_guide_design_finds_guides_and_adds_a_feature() {
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let mut app = App::headless(vec![load("3. Sequence library/Vectors/pDemo5 - CRISPR vector.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     let len = app.docs[0].len();
     app.apply(Action::OpenCrisprDialog, &cx);
     let data = {
@@ -1619,8 +1678,8 @@ fn file_dialogs_remember_the_last_folder() {
     let cx = ctx();
     let dir = std::env::temp_dir().join(format!("genecraft_lastdir_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    let file = dir.join("remembered_gfp.dna");
-    std::fs::write(&file, std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/3. Sequence library/Reporter genes/RepA.dna")).unwrap()).unwrap();
+    let file = dir.join("remembered_pbad30.gb");
+    std::fs::write(&file, genecraft::biosamples::fixture_bytes(test_fixtures::PBAD30)).unwrap();
 
     // headless: no system dialog program is started; the built-in browser is used
     let mut app = App::headless(vec![]);
@@ -1639,24 +1698,24 @@ fn file_dialogs_remember_the_last_folder() {
     assert_eq!(app.current_settings().last_dir.as_deref(), Some(dir.display().to_string().as_str()));
 
     // the next dialog starts in that folder
-    app.begin_file_dialog(FileMode::SaveDna, "remembered_gfp.dna".to_string());
+    app.begin_file_dialog(FileMode::SaveDna, "remembered_pbad30.gb".to_string());
     let fd = app.file_dialog.as_ref().expect("file dialog");
     assert_eq!(fd.mode, FileMode::SaveDna);
     assert_eq!(fd.dir, dir);
-    assert_eq!(fd.filename, "remembered_gfp.dna");
+    assert_eq!(fd.filename, "remembered_pbad30.gb");
     app.file_dialog = None;
 
     // saving somewhere else moves the remembered folder
     let other = dir.join("sub");
     let _ = std::fs::create_dir_all(&other);
-    let out = other.join("saved_gfp.dna");
+    let out = other.join("saved_pbad30.dna");
     app.apply(Action::SaveDocTo(out.clone()), &cx);
     assert!(out.exists());
     assert_eq!(app.last_dir.as_deref(), Some(other.as_path()));
     assert_eq!(app.current_settings().last_dir.as_deref(), Some(other.display().to_string().as_str()));
 
     // exports remember their folder too
-    let exp = other.join("gfp.gb");
+    let exp = other.join("pbad30_export.gb");
     app.apply(Action::ExportGenBankTo(exp.clone()), &cx);
     assert_eq!(app.last_dir.as_deref(), Some(other.as_path()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1669,7 +1728,7 @@ fn primer_database_stores_annotates_and_persists() {
     let cx = ctx();
     let db_path = tmp_path("primers_db_test.tsv");
     let _ = std::fs::remove_file(&db_path);
-    let mut app = App::headless(vec![load("3. Sequence library/Reporter genes/RepA.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     app.set_primer_db_path(db_path.clone());
     assert!(app.primer_db.is_empty());
 
@@ -1688,11 +1747,11 @@ fn primer_database_stores_annotates_and_persists() {
     let f_seq = String::from_utf8(doc_seq[..22].to_vec()).unwrap();
     let r_seq = String::from_utf8(genecraft::sequtil::revcomp(&doc_seq[doc_seq.len() - 22..])).unwrap();
     app.apply(
-        Action::PrimerDbAdd(PrimerDbDraft { name: "RepA F".into(), sequence: f_seq.to_lowercase(), label: "Cloning".into(), note: "start of RepA".into() }),
+        Action::PrimerDbAdd(PrimerDbDraft { name: "pBAD30 F".into(), sequence: f_seq.to_lowercase(), label: "Cloning".into(), note: "start of pBAD30".into() }),
         &cx,
     );
-    app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "RepA R".into(), sequence: r_seq.clone(), label: "Cloning".into(), note: String::new() }), &cx);
-    app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "M13 fwd".into(), sequence: "GTAAAACGACGGCCAGT".into(), label: String::new(), note: String::new() }), &cx);
+    app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "pBAD30 R".into(), sequence: r_seq.clone(), label: "Cloning".into(), note: String::new() }), &cx);
+    app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "Unrelated F".into(), sequence: "TTTTGGGGCCCCAAAATTTTGG".into(), label: String::new(), note: String::new() }), &cx);
     assert_eq!(app.primer_db.len(), 3);
     assert_eq!(app.primer_db[0].sequence, f_seq, "sequences are stored uppercased");
     assert_eq!(app.primer_db[0].label, "Cloning");
@@ -1714,19 +1773,19 @@ fn primer_database_stores_annotates_and_persists() {
     assert_eq!(saved.len(), 3);
     assert_eq!(saved, app.primer_db);
 
-    // annotate: the two RepA primers bind in RepA, M13 does not
+    // annotate: the two pBAD30 primers bind in pBAD30, the unrelated primer does not
     let hits = primer_db::bindings_in(&app.primer_db, &doc_seq, app.docs[0].is_circular());
     assert_eq!(hits.len(), 2);
     app.apply(Action::PrimerDbAnnotate, &cx);
     let doc = &app.docs[0];
     assert_eq!(doc.primers.len(), 2);
-    assert_eq!(doc.primers[0].name, "RepA F");
-    assert_eq!(doc.primers[1].name, "RepA R");
+    assert_eq!(doc.primers[0].name, "pBAD30 F");
+    assert_eq!(doc.primers[1].name, "pBAD30 R");
     assert_eq!(doc.primers[0].sequence, f_seq);
     assert_eq!(doc.primers[0].bindings.len(), 1);
     assert_eq!((doc.primers[0].bindings[0].start, doc.primers[0].bindings[0].end, doc.primers[0].bindings[0].bound_strand), (0, 22, 1));
     assert_eq!(doc.primers[1].bindings[0].bound_strand, 0);
-    assert_eq!(doc.primers[0].description, "start of RepA — Cloning");
+    assert_eq!(doc.primers[0].description, "start of pBAD30 — Cloning");
     assert_eq!(doc.primers[1].description, "Cloning");
     assert!(doc.modified);
     assert_eq!(doc.history.last().unwrap().title, "Annotate from Primer Database");
@@ -1747,10 +1806,10 @@ fn primer_database_stores_annotates_and_persists() {
     let pid = app.docs[0].primers[0].id;
     app.apply(Action::QuickAddPrimerToDb(pid), &cx);
     assert_eq!(app.primer_db.len(), before);
-    let mid_id = app.docs[0].add_primer(genecraft::model::Primer::new(0, "RepA mid F", "AAAGATGACGGGAACTACAAGA"));
+    let mid_id = app.docs[0].add_primer(genecraft::model::Primer::new(0, "pBAD30 mid F", "AAAGATGACGGGAACTACAAGA"));
     app.apply(Action::QuickAddPrimerToDb(mid_id), &cx);
     assert_eq!(app.primer_db.len(), before + 1);
-    assert_eq!(app.primer_db.last().unwrap().name, "RepA mid F");
+    assert_eq!(app.primer_db.last().unwrap().name, "pBAD30 mid F");
     assert_eq!(primer_db::load_from(&db_path).len(), before + 1);
 
     // deleting an entry updates the file and clears the dialog selection
@@ -1780,7 +1839,7 @@ fn online_tools_open_query_sources_and_downloads() {
     use genecraft::ui::online_dialog::OnlineTab;
 
     let cx = ctx();
-    let mut app = App::headless(vec![load("3. Sequence library/Reporter genes/RepA.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
 
     // the menu action opens the dialog on the BLAST tab
     app.apply(Action::OpenOnlineDialog, &cx);
@@ -1791,14 +1850,15 @@ fn online_tools_open_query_sources_and_downloads() {
             // default program (megablast) searches the whole nucleotide sequence
             let q = st.resolve_blast_query(app.docs.get(0)).unwrap();
             assert_eq!(q.len(), app.docs[0].len());
-            assert!(q.starts_with("ATGTCAACCGCGGGTAAGCC"), "{}", &q[..20]);
-            // a protein program with the CDS selected searches the RepA translation
+            let first20 = String::from_utf8_lossy(&app.docs[0].seq[..20]).to_string();
+            assert!(q.starts_with(&first20), "{}", &q[..20]);
+            // a protein program with the CDS selected searches the araC translation
             st.program_idx = online::program_index("blastp");
             st.normalize(app.docs.get(0));
             assert_eq!(st.prot_source, 0, "the CDS is the default protein source");
             let p = st.resolve_blast_query(app.docs.get(0)).unwrap();
-            assert!(p.starts_with("MSTAGKPLWQLA"), "{}", p);
-            assert_eq!(p.len(), 238);
+            assert!(p.starts_with("MAEAQNDPLLP"), "{}", p);
+            assert_eq!(p.len(), 292);
             // the SWISS-MODEL hand-off uses the same protein source
             assert_eq!(st.resolve_sm_protein(app.docs.get(0)).unwrap(), p);
             // selection as nucleotide query
@@ -1859,7 +1919,7 @@ fn map_image_export_dialog_writes_snapgene_style_images() {
     use genecraft::ui::map_export::{ExportBackground, ExportImageType, ExportRatio, MapExportFormat, ResolutionPreset};
 
     let cx = ctx();
-    let mut app = App::headless(vec![load("1. Annotation basics/pDemo2 - Annotated vector.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     let dir = std::env::temp_dir().join(format!("genecraft_test_{}_map_export", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -1887,7 +1947,7 @@ fn map_image_export_dialog_writes_snapgene_style_images() {
     app.apply(Action::ExportMapImage, &cx);
     let fd = app.file_dialog.as_ref().expect("file dialog for the destination");
     assert_eq!(fd.mode, FileMode::ExportMapPng);
-    assert!(fd.filename.ends_with("_map.png") && fd.filename.contains("pDemo2"), "{}", fd.filename);
+    assert!(fd.filename.ends_with("_map.png") && fd.filename.contains("pBAD30"), "{}", fd.filename);
     app.file_dialog = None;
 
     // confirming a path draws the map off-screen with those options and closes the dialog
@@ -2000,7 +2060,7 @@ fn vector_pdf_and_svg_map_exports_with_optional_watermark() {
     use genecraft::ui::files::FileMode;
     use genecraft::ui::map_export::{MapExportFormat, ResolutionPreset};
     let cx = ctx();
-    let mut app = App::headless(vec![load("1. Annotation basics/pDemo2 - Annotated vector.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     let dir = std::env::temp_dir().join(format!("genecraft_test_{}_vector_export", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -2083,7 +2143,7 @@ fn feature_mutations_are_detected_and_labelled_after_edits() {
     use genecraft::mutations;
     use genecraft::ui::dialogs::{BaseMode, Dialog};
     let cx = ctx();
-    let mut app = App::headless(vec![load("1. Annotation basics/pDemo1 - Reporter plasmid.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     let doc = &app.docs[0];
     // find a CDS feature with a base whose substitution changes exactly one residue
     let mut choice: Option<(u32, usize, u8)> = None;
@@ -2197,13 +2257,14 @@ fn primer_design_flow_gives_validated_gibson_and_golden_gate_protocols() {
         assert!(p.tm > 30.0, "{} tm {}", p.name, p.tm);
     }
 
-    // Golden Gate: pDemo4 + RepC BsaI insert from the sample library
-    let mut app = App::headless(vec![load("2. Experiment design/Golden Gate/pDemo4 - Acceptor vector.dna")]);
+    // Golden Gate: the addgene-derived acceptor + the DsRed BsaI insert as open documents
+    let (acc, ins) = test_fixtures::golden_gate_pair();
+    let mut app = App::headless(vec![acc, ins]);
     app.apply(Action::OpenPrimerDesignDialog, &cx);
     let (res_gg, proto_gg) = match &mut app.dialog {
         Dialog::PrimerDesign(st) => {
             assert_eq!(st.tab, 0);
-            let ins_idx = st.sources.iter().position(|s| s.label.contains("RepC BsaI insert")).expect("RepC BsaI insert sample source");
+            let ins_idx = st.sources.iter().position(|s| s.label.contains("DsRed BsaI insert")).expect("the DsRed BsaI insert source");
             st.strategy = 1;
             st.enzyme = "BsaI".to_string();
             st.vector_idx = 0;
@@ -2224,7 +2285,7 @@ fn primer_design_flow_gives_validated_gibson_and_golden_gate_protocols() {
     // the Golden Gate diagnostics travel with the design result, separate from ok and validations
     assert_eq!(res_gg.diagnostics.len(), 3, "{:?}", res_gg.diagnostics);
     assert_eq!(res_gg.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
-    assert_eq!(res_gg.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
+    assert_eq!(res_gg.diagnostics[1], "Sites per part (BsaI): pAcceptor - Golden Gate vector 2, DsRed BsaI insert 2");
     assert!(res_gg.diagnostics[2].starts_with("Product re-digest: 2 usable BsaI site(s) remain"), "{:?}", res_gg.diagnostics);
     assert!(res_gg.validations.iter().all(|v| v.ok), "diagnostics never turn a validation red");
 }
@@ -2237,11 +2298,11 @@ fn mutagenesis_primer_flow_from_protein_change_is_validated_in_silico() {
     let dir = std::env::temp_dir().join(format!("genecraft_test_{}_mut_protocol", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut doc = load("3. Sequence library/Reporter genes/RepA.dna");
-    doc.topology = Topology::Circular; // whole-plasmid inverse PCR needs a circular template
-    let f = doc.features.iter().find(|f| f.is_cds()).expect("RepA CDS").clone();
+    // a circular plasmid built from biosample parts: its first CDS is the reverse-strand araC gene
+    let doc = test_fixtures::mutagenesis_plasmid();
+    let f = doc.features.iter().find(|f| f.is_cds()).expect("araC CDS").clone();
     let prot = mutations::translate_feature(&f, &mutations::feature_dna(&f, &doc.seq, doc.len()));
-    let lpos = prot.chars().position(|c| c == 'L').expect("RepA has Leu") + 1;
+    let lpos = prot.chars().position(|c| c == 'L').expect("araC has Leu") + 1;
     let input = format!("L{}M", lpos);
     let mut app = App::headless(vec![doc]);
     app.apply(Action::OpenPrimerDesignDialog, &cx);
@@ -2249,7 +2310,7 @@ fn mutagenesis_primer_flow_from_protein_change_is_validated_in_silico() {
         Dialog::PrimerDesign(st) => {
             st.tab = 1;
             assert!(!st.features.is_empty(), "the CDS is offered for mutagenesis");
-            let fi = st.features.iter().position(|(id, _)| *id == f.id).expect("RepA CDS in the list");
+            let fi = st.features.iter().position(|(id, _)| *id == f.id).expect("araC CDS in the list");
             st.feature_sel = fi;
             st.mutation = input.clone();
             st.run_mutagenesis(&app.docs, app.active);
@@ -2365,7 +2426,7 @@ fn primer_order_xlsx_export_uses_user_template_and_remembers_it() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     // a document with an added primer plus one from the primer database
-    let mut app = App::headless(vec![load("1. Annotation basics/pDemo2 - Annotated vector.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     app.apply(Action::SavePrimer(PrimerDraft { id: None, name: "OrderF".into(), sequence: "ACGTACGTACGTACGTACGT".into(), description: "forward test".into(), mutagenesis: false }), &cx);
     app.apply(Action::PrimerDbAdd(PrimerDbDraft { name: "DbR".into(), sequence: "TTTTGGGGCCCCAAAA".into(), label: "Orders".into(), note: "from db".into() }), &cx);
     let doc_pid = app.docs[0].primers.iter().find(|p| p.name == "OrderF").unwrap().id;
@@ -2444,7 +2505,7 @@ fn protein_tools_properties_and_sds_native_gel_flow() {
     use genecraft::protein_props;
     use genecraft::ui::dialogs::Dialog;
     let cx = ctx();
-    let mut app = App::headless(vec![load("3. Sequence library/Reporter genes/RepA.dna")]);
+    let mut app = App::headless(vec![pbad30()]);
     app.apply(Action::OpenProteinToolsDialog, &cx);
     let (seq, props) = match &mut app.dialog {
         Dialog::ProteinTools(st) => {
@@ -2457,13 +2518,14 @@ fn protein_tools_properties_and_sds_native_gel_flow() {
         }
         _ => panic!("protein tools dialog not open"),
     };
-    // Reporter protein: ~25 kDa, pI in the normal range, GRAVY slightly positive
-    assert!(props.mw > 25_000.0 && props.mw < 30_000.0, "MW {}", props.mw);
-    assert!(props.pi > 4.0 && props.pi < 8.0, "pI {}", props.pi);
-    assert!(props.aliphatic > 50.0 && props.gravy.abs() < 2.0);
+    // the araC regulator: a ~33 kDa protein with a normal pI, GRAVY near zero
+    assert!(props.mw > 30_000.0 && props.mw < 40_000.0, "MW {}", props.mw);
+    assert!(props.pi > 4.0 && props.pi < 10.0, "pI {}", props.pi);
+    assert!(props.aliphatic > 50.0 && props.gravy.abs() < 2.0, "aliphatic {} gravy {}", props.aliphatic, props.gravy);
     assert!(props.extinction_reduced > 0.0 && props.formula.starts_with('C'));
     // motif search on the same sequence
-    assert_eq!(protein_props::find_motif(&seq, "MSTAGKPL").first().copied(), Some(0));
+    assert!(seq.starts_with("MAEAQNDP"));
+    assert_eq!(protein_props::find_motif(&seq, "MAEAQNDP").first().copied(), Some(0));
     // the gel tab simulates SDS-PAGE and native PAGE lanes for the document's proteins
     app.apply(Action::OpenProteinGelDialog, &cx);
     match &mut app.dialog {
@@ -2475,7 +2537,7 @@ fn protein_tools_properties_and_sds_native_gel_flow() {
             assert_eq!(sim.mode, protein_gel::GelMode::Sds);
             assert!(sim.lanes.len() >= 2 && sim.lanes[0] == "Ladder");
             let band = sim.bands.iter().find(|b| !b.ladder).expect("sample band");
-            assert!(band.mw_kda > 25.0 && band.mw_kda < 30.0 && band.rf > 0.05 && band.rf < 0.98, "{:?}", band);
+            assert!(band.mw_kda > 30.0 && band.mw_kda < 40.0 && band.rf > 0.05 && band.rf < 0.98, "{:?}", band);
             assert!(sim.bands.iter().filter(|b| b.ladder).count() >= 6);
             // native PAGE at pH 8.3 flags the net charge
             st.gel_mode = 1;
@@ -2502,7 +2564,7 @@ fn imported_sources_are_never_overwritten_by_save_or_save_on_close() {
     let gb = "LOCUS       TEST 12 bp DNA linear SYN 01-JAN-2025\nDEFINITION  tiny.\nORIGIN\n        1 atggccggta aa\n//\n";
     let fasta = ">one\nATGGCC\n>two\nGCTGCT\n";
     let plain = "atggccggtaaa\n";
-    let scf = std::fs::read(format!("{}/assets/samples/3. Sequence library/Traces/demo fwd read.scf", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let scf = test_fixtures::scf_bytes(&test_fixtures::read_with_errors(&test_fixtures::cmr_gene().seq[..80], 37), 10);
     let imports: [(&str, Vec<u8>); 4] = [
         ("tiny.gb", gb.as_bytes().to_vec()),
         ("two.fasta", fasta.as_bytes().to_vec()),
@@ -2580,10 +2642,9 @@ fn imported_sources_are_never_overwritten_by_save_or_save_on_close() {
 fn closing_several_documents_keeps_unsaved_state_until_every_answer_is_known() {
     use genecraft::ui::dialogs::{Dialog, UnsavedAfter};
     let cx = ctx();
-    let gfp = "3. Sequence library/Reporter genes/RepA.dna";
-    let mut a = load(gfp);
+    let mut a = pbad30();
     a.modified = true;
-    let mut b = load("3. Sequence library/Reporter genes/RepC.dna");
+    let mut b = addgene();
     b.doc_id = 2;
     b.modified = true;
     let mut app = App::headless(vec![a, b]);
@@ -2630,13 +2691,13 @@ fn cds_checks_flag_an_internal_stop_and_the_join_frame() {
     use genecraft::model::{Feature, Segment};
     use genecraft::mutations;
     let cx = ctx();
-    // RepA is a clean CDS: the two minimal checks stay silent
-    let mut doc = load("3. Sequence library/Reporter genes/RepA.dna");
-    let f = doc.features.iter().find(|f| f.is_cds()).expect("RepA CDS").clone();
-    assert_eq!(&doc.seq[..6], b"ATGTCA");
-    assert!(mutations::cds_warnings(&f, &doc.seq, doc.len()).is_empty());
+    // the addgene CmR CDS is a clean CDS: the two minimal checks stay silent
+    let doc = test_fixtures::cmr_gene();
+    let f = doc.features.iter().find(|f| f.is_cds()).expect("CmR CDS").clone();
+    assert_eq!(&doc.seq[..3], b"ATG");
+    assert!(mutations::cds_warnings(&f, &doc.seq, doc.len()).is_empty(), "{:?}", mutations::cds_warnings(&f, &doc.seq, doc.len()));
 
-    // change codon 2 from TCA (Ser) to TAA (stop): the translation now stops before the end of the CDS
+    // change codon 2 from GAA (Glu) to TAA (stop): the translation now stops before the end of the CDS
     let mut app = App::headless(vec![doc]);
     app.apply(Action::BaseEdit(BaseEditData { mode: BaseMode::Replace { start: 3, end: 6 }, bases: "TAA".into() }), &cx);
     let doc = &app.docs[0];

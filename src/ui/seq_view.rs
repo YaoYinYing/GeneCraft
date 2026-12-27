@@ -1233,7 +1233,7 @@ mod tests {
 
     #[test]
     fn sequence_rows_fit_available_width() {
-        let hero = genecraft::samples::load_sample(genecraft::samples::hero_sample(), 1).expect("hero sample");
+        let hero = genecraft::test_fixtures::pbad30();
         let rows: Vec<EnzymeRow> = Vec::new();
         let vm = ViewMap::new(&hero);
         for &w in &[220.0f32, 320.0, 420.0, 520.0, 700.0, 900.0, 1400.0] {

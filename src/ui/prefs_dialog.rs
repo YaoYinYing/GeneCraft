@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn preferences_are_grouped_into_tags_like_a_system_preferences_window() {
         let ctx = test_ctx();
-        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let mut doc = crate::test_fixtures::pbad30();
         let (mut tab, mut theme_mode, mut cb, mut sidebar, mut desc, mut tour) = (PrefsTab::default(), theme::ThemeMode::System, false, true, true, false);
         let mut actions: Vec<Action> = Vec::new();
         let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());

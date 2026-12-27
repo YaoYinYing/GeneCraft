@@ -10,8 +10,7 @@ use super::{tables, Action};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Sense, Stroke, Vec2};
 use genecraft::enzymes::{self, EnzymeRow};
 use genecraft::model::{DnaDoc, ViewTab};
-use genecraft::{samples, sequtil};
-use std::collections::HashSet;
+use genecraft::sequtil;
 use std::path::PathBuf;
 
 pub struct EnzymeCache {
@@ -40,7 +39,6 @@ pub struct App {
     pub active: usize,
     pub next_doc_id: u64,
     pub sidebar_filter: String,
-    pub sidebar_closed: HashSet<String>,
     pub show_sidebar: bool,
     pub show_desc_panel: bool,
     pub status: String,
@@ -168,7 +166,6 @@ impl App {
             active: 0,
             next_doc_id: 1,
             sidebar_filter: String::new(),
-            sidebar_closed: HashSet::new(),
             show_sidebar: stored_settings.show_sidebar,
             show_desc_panel: stored_settings.show_desc_panel,
             status: String::new(),
@@ -221,12 +218,8 @@ impl App {
             primer_db_path,
         };
         let screenshot_mode = app.screenshot.is_some();
-        if open_files.is_empty() {
-            app.open_sample(samples::hero_sample());
-        } else {
-            for p in open_files {
-                app.open_path(p);
-            }
+        for p in open_files {
+            app.open_path(p);
         }
         if app.status.is_empty() {
             app.status = "Ready".to_string();
@@ -503,7 +496,6 @@ impl App {
             active: 0,
             next_doc_id: 1,
             sidebar_filter: String::new(),
-            sidebar_closed: HashSet::new(),
             show_sidebar: true,
             show_desc_panel: true,
             status: String::new(),
@@ -929,18 +921,6 @@ impl App {
             actions.push(Action::OpenWorkspace);
             ui.close_menu();
         }
-        ui.menu_button(tr("Open Sample"), |ui| {
-            for folder in samples::sample_folders() {
-                ui.menu_button(folder, |ui| {
-                    for s in samples::samples_in_folder(folder) {
-                        if ui.button(s.name).clicked() {
-                            actions.push(Action::OpenSample(s));
-                            ui.close_menu();
-                        }
-                    }
-                });
-            }
-        });
         ui.separator();
         let has_doc = !self.docs.is_empty();
         if ui.add_enabled(has_doc, egui::Button::new(tr("Save")).shortcut_text("Ctrl+S")).clicked() {
@@ -1362,7 +1342,7 @@ impl App {
                 });
                 theme::hline(ui, theme::BORDER_SOFT());
                 let filter = self.sidebar_filter.trim().to_lowercase();
-                let active_label = self.docs.get(self.active.min(self.docs.len().saturating_sub(1))).and_then(|d| d.sample_label.clone());
+                let active_idx = if self.docs.is_empty() { None } else { Some(self.active.min(self.docs.len() - 1)) };
                 let list_h = (ui.available_height() - 46.0).max(60.0);
                 egui::ScrollArea::vertical()
                     .id_salt("project_tree")
@@ -1374,77 +1354,39 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.add_space(4.0);
                                 ui.label(egui::RichText::new("▾").size(10.0).color(theme::TEXT_MUTED()));
-                                ui.label(egui::RichText::new(tr("Sample Projects")).font(theme::bold(12.0)).color(theme::TEXT()));
+                                ui.label(egui::RichText::new(tr("Documents")).font(theme::bold(12.0)).color(theme::TEXT()));
                             });
                             ui.add_space(2.0);
-                            for folder in samples::sample_folders() {
-                                let all = samples::samples_in_folder(folder);
-                                let matching: Vec<&'static samples::SampleFile> = all
-                                    .iter()
-                                    .copied()
-                                    .filter(|s| filter.is_empty() || s.name.to_lowercase().contains(&filter) || folder.to_lowercase().contains(&filter))
-                                    .collect();
-                                if matching.is_empty() {
+                            if self.docs.is_empty() {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(tr("No documents are open. Open a file, browse the Biosamples collection or sync a SnapGene folder."))
+                                            .size(11.5)
+                                            .color(theme::TEXT_FAINT()),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+                            for (i, d) in self.docs.iter().enumerate() {
+                                let name = d.display_name();
+                                if !filter.is_empty() && !name.to_lowercase().contains(&filter) {
                                     continue;
                                 }
-                                let open = filter.is_empty() && !self.sidebar_closed.contains(folder);
-                                let resp = folder_row(ui, folder, open, matching.len());
-                                if resp.clicked() {
-                                    if self.sidebar_closed.contains(folder) {
-                                        self.sidebar_closed.remove(folder);
-                                    } else {
-                                        self.sidebar_closed.insert(folder.to_string());
-                                    }
+                                let row = file_row(ui, &name, active_idx == Some(i));
+                                if row.clicked() {
+                                    actions.push(Action::SetActive(d.doc_id));
                                 }
-                                resp.context_menu(|ui| {
-                                    ui.set_min_width(204.0);
-                                    theme::menu_header(ui, folder);
+                                row.context_menu(|ui| {
+                                    ui.set_min_width(210.0);
+                                    theme::menu_header(ui, &name);
                                     ui.separator();
-                                    let closed = self.sidebar_closed.contains(folder);
-                                    if theme::menu_item(ui, if closed { tr("Expand Folder") } else { tr("Collapse Folder") }) {
-                                        if closed {
-                                            self.sidebar_closed.remove(folder);
-                                        } else {
-                                            self.sidebar_closed.insert(folder.to_string());
-                                        }
+                                    if theme::menu_item(ui, tr("Copy File Name")) {
+                                        actions.push(Action::CopyText { text: name.clone(), label: "file name".into() });
                                     }
-                                    if theme::menu_item(ui, &tf("Open All Files ({})", &[&all.len().to_string()])) {
-                                        self.sidebar_closed.remove(folder);
-                                        for sample in samples::samples_in_folder(folder) {
-                                            actions.push(Action::OpenSample(sample));
-                                        }
-                                    }
-                                    if theme::menu_item(ui, tr("Copy Folder Name")) {
-                                        actions.push(Action::CopyText { text: folder.to_string(), label: "folder name".into() });
+                                    if theme::menu_item(ui, tr("Close")) {
+                                        actions.push(Action::CloseDoc(d.doc_id));
                                     }
                                 });
-                                if open || !filter.is_empty() {
-                                    for s in matching {
-                                        let label = format!("{}/{}", s.folder, s.name);
-                                        let active = active_label.as_deref() == Some(label.as_str());
-                                        let row = file_row(ui, s.name, active);
-                                        if row.clicked() {
-                                            actions.push(Action::OpenSample(s));
-                                        }
-                                        if row.double_clicked() {
-                                            actions.push(Action::OpenSample(s));
-                                        }
-                                        row.context_menu(|ui| {
-                                            ui.set_min_width(210.0);
-                                            theme::menu_header(ui, s.name);
-                                            ui.separator();
-                                            if theme::menu_item(ui, tr("Open")) {
-                                                actions.push(Action::OpenSample(s));
-                                            }
-                                            if theme::menu_item(ui, tr("Copy File Name")) {
-                                                actions.push(Action::CopyText { text: s.name.to_string(), label: "file name".into() });
-                                            }
-                                            if theme::menu_item(ui, tr("Copy Sample Path")) {
-                                                actions.push(Action::CopyText { text: format!("{}/{}", s.folder, s.name), label: "sample path".into() });
-                                            }
-                                        });
-                                    }
-                                }
                             }
                         });
                     });
@@ -2517,22 +2459,6 @@ fn file_row(ui: &mut egui::Ui, name: &str, active: bool) -> egui::Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name)
 }
 
-fn folder_row(ui: &mut egui::Ui, name: &str, open: bool, count: usize) -> egui::Response {
-    let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 23.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 5.0, theme::BG_SOFT());
-    }
-    let tri = if open { "▾" } else { "▸" };
-    ui.painter().text(Pos2::new(rect.left() + 12.0, rect.center().y), Align2::CENTER_CENTER, tri, FontId::proportional(10.0), theme::TEXT_MUTED());
-    let avail = rect.width() - 22.0 - 30.0;
-    let txt = fit_text(ui.painter(), name, theme::bold(11.5), avail);
-    let clipped = ui.painter().with_clip_rect(Rect::from_min_max(Pos2::new(rect.left() + 20.0, rect.top()), Pos2::new(rect.right() - 22.0, rect.bottom())));
-    clipped.text(Pos2::new(rect.left() + 22.0, rect.center().y), Align2::LEFT_CENTER, txt, theme::bold(11.5), theme::lit(0x3b, 0x4a, 0x5c));
-    ui.painter().text(Pos2::new(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(10.0), theme::TEXT_FAINT());
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name)
-}
-
 fn welcome_screen(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     let rect = ui.max_rect();
     let center = rect.center() + Vec2::new(0.0, -30.0);
@@ -2553,12 +2479,12 @@ fn welcome_screen(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                 if ui.add(egui::Button::new(egui::RichText::new(tr("New DNA/RNA File")).font(theme::bold(12.5))).min_size(Vec2::new(bw, 34.0)).corner_radius(7)).clicked() {
                     actions.push(Action::NewDocDialog);
                 }
-                if ui.add(egui::Button::new(egui::RichText::new(tr("Open Sample")).font(theme::bold(12.5))).min_size(Vec2::new(bw, 34.0)).corner_radius(7)).clicked() {
-                    actions.push(Action::OpenSample(samples::hero_sample()));
+                if ui.add(egui::Button::new(egui::RichText::new(tr("Biosamples…")).font(theme::bold(12.5))).min_size(Vec2::new(bw, 34.0)).corner_radius(7)).clicked() {
+                    actions.push(Action::OpenBiosamplesDialog);
                 }
             });
             ui.add_space(18.0);
-            ui.label(egui::RichText::new("Or pick a bundled sample from the project panel on the left.").size(12.0).color(theme::TEXT_FAINT()));
+            ui.label(egui::RichText::new(tr("Or pick a file from the Biosamples collection in the project panel on the left.")).size(12.0).color(theme::TEXT_FAINT()));
         });
     });
     let _ = rect;
@@ -2629,8 +2555,7 @@ mod tests {
     }
 
     fn sample_doc() -> DnaDoc {
-        let path = format!("{}/assets/samples/3. Sequence library/Reporter genes/RepA.dna", env!("CARGO_MANIFEST_DIR"));
-        crate::samples::load_file(std::path::Path::new(&path), 1).expect("load sample")
+        crate::test_fixtures::pbad30()
     }
 
     #[test]

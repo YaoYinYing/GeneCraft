@@ -22,7 +22,26 @@ Each entry says what happened, what we do differently now and where the guard li
 - Tests write their own FASTA, SCF and project bytes (`tests/flows.rs`,
   `tests/workspace_flow.rs`, the unit tests) instead of loading bundled files: a fixture generated
   inside the test cannot carry third-party data, and it makes visible exactly what the test
-  depends on.
+  depends on. Document fixtures open real files from the biosamples submodule (MIT) or assemble
+  constructs in `src/test_fixtures.rs` from those sequences.
+
+### Link sample data as a submodule; do not own a demo-data generator
+
+- **What happened:** 1.10.0 replaced questionable bundled samples with 27 synthetic files
+  produced by `examples/gen_samples.rs`. Keeping them in step with the app and the tests cost a
+  generator, a checksum registry and a private set of conventions (GC parts, pDemo names, demo
+  traces) that existed nowhere else. Once real sample files were one submodule away, the whole
+  workflow was dead weight.
+- **What we do now:** sample documents are never vendored or generated. The DNALinux/biosamples
+  collection is pinned as the git submodule `third_party/biosamples` (forked to
+  `YaoYinYing/biosamples` as a backup remote) and used at run time (Biosamples dialog) and
+  by the tests (`biosamples::fixture_doc`); a second submodule pins patinae as the upstream
+  reference for the molecule viewer instead of re-implementing it from scratch.
+  `assets/common_features.tsv` is derived from the annotations of two biosample plasmids. CI
+  checks out the submodule before `cargo test`.
+- **Guard:** `src/biosamples.rs` panics with the checkout hint when the submodule is missing;
+  `docs/development-provenance.md`, `CONTRIBUTING.md` and `assets/SOURCES.toml` record the origin
+  of the collection and of the derived library.
 
 ## State that is saved to disk
 

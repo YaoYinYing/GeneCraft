@@ -1,10 +1,14 @@
 # Third-party licenses and notices
 
-GeneCraft's own code, documentation, artwork, interface translations and generated demonstration
-data are MIT licensed (see `LICENSE`). The components below are bundled with, or required to build,
-GeneCraft. Nothing else in this repository comes from a third party: in particular the files under
-`assets/samples/`, the part library `assets/common_features.tsv`, the icons, the logo, the DMG
-background and the team-portal page are original GeneCraft work (see `assets/SOURCES.toml`).
+GeneCraft's own code, documentation, artwork and interface translations are MIT licensed (see
+`LICENSE`). The components below are bundled with, or required to build, GeneCraft. GeneCraft
+ships no sample documents: sample data is opened at run time from the DNALinux/biosamples
+collection, pinned as the git submodule `third_party/biosamples` (MIT License, Copyright (c)
+2026 DNALinux; fork backup `YaoYinYing/biosamples`). The part library
+`assets/common_features.tsv` is derived from the feature annotations of two plasmids of that
+collection (`genbank/pBAD30.gb`, `genbank/addgene-plasmid-11664-sequence-180430.gbk`). The icons,
+the logo, the DMG background and the team-portal page are original GeneCraft work (see
+`assets/SOURCES.toml`).
 
 ## Bundled fonts (`assets/fonts/`)
 

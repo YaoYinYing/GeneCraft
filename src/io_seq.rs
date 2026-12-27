@@ -640,23 +640,22 @@ mod tests {
 
     #[test]
     fn genbank_roundtrip() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let doc = io_dna::read_dna(&std::fs::read(path).unwrap()).unwrap();
+        let doc = crate::test_fixtures::pbad30();
         let gb = write_genbank(&doc);
-        let doc2 = read_genbank(&gb, "pDemo2.gb").unwrap();
+        let doc2 = read_genbank(&gb, "pBAD30.gb").unwrap();
         assert_eq!(doc2.seq, doc.seq);
         assert_eq!(doc2.topology, Topology::Circular);
         assert_eq!(doc2.features.len(), doc.features.len());
-        assert!(doc2.features.iter().any(|f| f.name == "GC marker" && f.directionality == 2));
-        assert!(doc2.features.iter().any(|f| f.name == "GC alpha-peptide" && f.translation().is_some()));
+        assert!(doc2.features.iter().any(|f| f.name == "araC" && f.directionality == 2));
+        assert!(doc2.features.iter().any(|f| f.name == "araC" && f.translation().is_some()));
+        assert!(doc2.features.iter().any(|f| f.name == "AP(R)" && f.directionality == 1));
     }
 
     #[test]
     fn fasta_roundtrip() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let doc = io_dna::read_dna(&std::fs::read(path).unwrap()).unwrap();
+        let doc = crate::test_fixtures::pbad30();
         let fa = write_fasta(&doc);
-        let doc2 = read_fasta(&fa, "pDemo2.fa").unwrap();
+        let doc2 = read_fasta(&fa, "pBAD30.fa").unwrap();
         assert_eq!(doc2.seq, doc.seq);
         assert_eq!(doc2.topology, Topology::Linear);
         assert_eq!(doc2.features.len(), 0);

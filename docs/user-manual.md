@@ -72,23 +72,27 @@ system file dialog, and `GENECRAFT_PRIMER_DB` points the primer database at anot
 
 Examples:
 
+GeneCraft ships no bundled sample files. The examples use files of the pinned biosamples
+collection (`git submodule update --init --depth 1 third_party/biosamples`); the same files are
+available from **Actions → Biosamples…**.
+
 ```sh
-genecraft "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
-genecraft --dialog orf "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
-genecraft --dialog mol "assets/samples/3. Sequence library/Reporter genes/RepC.dna"
-genecraft --dialog assemble_run "assets/samples/3. Sequence library/Traces/demo fwd read.scf" "assets/samples/3. Sequence library/Traces/demo rev read.scf"
+genecraft third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog orf third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog mol third_party/biosamples/formats/genbank/addgene-plasmid-11664-sequence-180430.gbk
+genecraft --dialog props third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog crispr third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog primerdb third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog primerdesign third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog order third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog proteintools third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog proteingel third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog revtrans third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --lang ja --dialog gibson vector.gb insert.fasta
-genecraft --dialog gateway_run "assets/samples/4. Gateway cloning/pDemo7 - Donor vector.dna" "assets/samples/4. Gateway cloning/RepA attB PCR.gb"
-genecraft --dialog revtrans "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
-genecraft --dialog props "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
-genecraft --dialog crispr "assets/samples/3. Sequence library/Vectors/pDemo5 - CRISPR vector.dna"
-genecraft --dialog primerdb "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
-genecraft --dialog primerdesign "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
-genecraft --dialog order "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
-genecraft --dialog proteintools "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
-genecraft --dialog proteingel "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --dialog assemble_run read_fwd.scf read_rev.scf
+genecraft --dialog gateway_run donor.gb attB_pcr.gb
 genecraft --tour --dialog prefs
-genecraft --lang zh "assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna"
+genecraft --lang zh third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --portal ./shared_dna --port 8787
 genecraft --check-update
 ```

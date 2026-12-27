@@ -6,10 +6,9 @@ use super::theme;
 use super::{Action, PrimerDraft, ProductData};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Stroke, Ui, Vec2};
 use genecraft::cloning::{self, CloningEval, GgEval, PcrEval};
-use genecraft::enzymes::EnzymeRow;
+use genecraft::enzymes::{self, EnzymeRow};
 use genecraft::model::{self, DnaDoc, HistoryKind};
 use genecraft::primer_analysis;
-use genecraft::samples;
 use genecraft::sequtil;
 
 // =====================================================================
@@ -33,16 +32,6 @@ pub fn build_sources(open_docs: &[DnaDoc]) -> Vec<SourceDoc> {
             doc: d.clone(),
             is_open: true,
         });
-    }
-    for s in samples::SAMPLES {
-        if let Ok(d) = samples::load_sample(s, 0) {
-            v.push(SourceDoc {
-                label: format!("Sample: {} ({} bp)", s.name, sequtil::fmt_int(d.len())),
-                short: d.display_name(),
-                doc: d,
-                is_open: false,
-            });
-        }
     }
     v
 }
@@ -99,19 +88,12 @@ impl CloningState {
     pub fn new(open_docs: &[DnaDoc], active: usize) -> Self {
         let sources = build_sources(open_docs);
         let vector_idx = active.min(sources.len().saturating_sub(1));
-        let mut insert_idx = sources
+        let insert_idx = sources
             .iter()
-            .position(|s| s.label.contains("RepB SalI-KpnI insert"))
-            .unwrap_or(usize::MAX);
-        if insert_idx == usize::MAX || insert_idx == vector_idx {
-            insert_idx = sources
-                .iter()
-                .enumerate()
-                .find(|(i, s)| *i != vector_idx && !s.doc.is_circular() && s.is_open)
-                .or_else(|| sources.iter().enumerate().find(|(i, s)| *i != vector_idx && !s.doc.is_circular()))
-                .map(|(i, _)| i)
-                .unwrap_or((vector_idx + 1).min(sources.len().saturating_sub(1)));
-        }
+            .enumerate()
+            .find(|(i, s)| *i != vector_idx && !s.doc.is_circular())
+            .map(|(i, _)| i)
+            .unwrap_or((vector_idx + 1).min(sources.len().saturating_sub(1)));
         CloningState {
             sources,
             vector_idx,
@@ -1388,9 +1370,17 @@ impl GgState {
     pub fn new(open_docs: &[DnaDoc], active: usize) -> Self {
         let sources = build_sources(open_docs);
         let vector_idx = if active < sources.len() { active } else { 0 };
-        let mut insert_idxs = Vec::new();
-        if let Some(i) = sources.iter().position(|s| s.label.contains("RepC BsaI insert")) {
-            if i != vector_idx {
+        // parts other than the vector that carry at least one site for the default enzyme
+        // (BsaI) are offered as inserts right away; otherwise the first other part is chosen
+        let bsa = enzymes::enzyme_by_name("BsaI");
+        let mut insert_idxs: Vec<usize> = sources
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| *i != vector_idx && bsa.map(|e| !enzymes::find_sites(&s.doc.seq, e, s.doc.is_circular()).is_empty()).unwrap_or(false))
+            .map(|(i, _)| i)
+            .collect();
+        if insert_idxs.is_empty() {
+            if let Some(i) = sources.iter().enumerate().position(|(i, _)| i != vector_idx) {
                 insert_idxs.push(i);
             }
         }
@@ -1835,7 +1825,7 @@ mod tests {
     #[test]
     fn pcr_diagnostics_show_anneal_temp_interactions_and_specificity() {
         let ctx = test_ctx();
-        let doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let doc = crate::test_fixtures::pcr_template();
         let mut st = PcrState::new(&doc);
         let ev = cloning::evaluate_pcr(&doc, &st.fwd, &st.rev, None);
         assert!(ev.ok && ev.product.is_some(), "the sample's auto-picked primers amplify: {:?} {} {}", ev.messages, st.fwd, st.rev);

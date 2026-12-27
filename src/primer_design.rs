@@ -258,7 +258,7 @@ pub struct CloningProcess {
     /// Type IIS enzyme of a Golden Gate design (empty otherwise).
     pub enzyme: String,
     pub fragments: Vec<ProcessFragment>,
-    /// Name of the final product (for example `pUC19-GFP` or `pDemo (L8M)`).
+    /// Name of the final product (for example `pUC19-GFP` or `pUC19 (L8M)`).
     pub product_name: String,
     pub product_len: usize,
     pub circular: bool,
@@ -1773,9 +1773,9 @@ mod tests {
     use super::*;
     use crate::model::{Feature, Topology};
 
+    /// A circular 3.9 kb plasmid whose first CDS is the reverse-strand pBAD30 araC gene.
     fn gfp() -> DnaDoc {
-        let path = format!("{}/assets/samples/3. Sequence library/Reporter genes/RepA.dna", env!("CARGO_MANIFEST_DIR"));
-        crate::samples::load_file(std::path::Path::new(&path), 1).expect("RepA sample")
+        crate::test_fixtures::mutagenesis_plasmid()
     }
 
     #[test]
@@ -1809,12 +1809,12 @@ mod tests {
     }
 
     #[test]
-    fn plan_mutation_for_gfp_l72_and_reverse_strand_support() {
+    fn plan_mutation_for_arac_and_reverse_strand_support() {
         let d = gfp();
-        let f = d.features.iter().find(|f| f.is_cds()).expect("GFP CDS");
+        let f = d.features.iter().find(|f| f.is_cds()).expect("araC CDS");
         let prot = crate::mutations::translate_feature(f, &crate::mutations::feature_dna(f, &d.seq, d.len()));
-        assert_eq!(prot.chars().nth(1), Some('S'), "GFP starts M S K G E E…");
-        let lpos = prot.chars().position(|c| c == 'L').expect("GFP has Leu residues") + 1;
+        assert!(prot.starts_with("MAEAQNDPLL"), "araC starts M A E A Q N D P L L…");
+        let lpos = prot.chars().position(|c| c == 'L').expect("araC has Leu residues") + 1;
         let input = format!("L{}M", lpos);
         let pm = parse_protein_mutation(&input).unwrap();
         let plan = plan_mutation(&d, f, &pm).unwrap();
@@ -2020,14 +2020,19 @@ mod tests {
     }
 
     #[test]
-    fn reverse_strand_cds_mutagenesis_validates_on_the_megfp_plasmid() {
-        // RepA is on the bottom strand of pDemo1: the codon sits on the top strand as
+    fn reverse_strand_cds_mutagenesis_validates_on_the_arac_gene() {
+        // araC is on the bottom strand of the plasmid: the codon sits on the top strand as
         // CAG (rc of CTG) and becomes CAT; both designs must validate in silico.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna");
-        let d = crate::samples::load_file(&root, 1).unwrap();
-        let f = d.features.iter().find(|f| f.is_cds() && f.name == "RepA").expect("RepA CDS").clone();
-        assert_eq!(f.directionality, 2, "RepA is on the reverse strand");
-        let res = design_mutagenesis(&d, &f, "L8M").unwrap();
+        let d = gfp();
+        let f = d.features.iter().find(|f| f.is_cds() && f.name == "araC").expect("araC CDS").clone();
+        assert_eq!(f.directionality, 2, "araC is on the reverse strand");
+        let coding = crate::mutations::feature_dna(&f, &d.seq, d.len());
+        let prot = crate::mutations::translate_feature(&f, &coding);
+        let pos = (0..prot.chars().count())
+            .find(|&i| prot.chars().nth(i) == Some('L') && &coding[i * 3..i * 3 + 3] == b"CTG")
+            .expect("a Leu encoded by CTG");
+        let input = format!("L{}M", pos + 1);
+        let res = design_mutagenesis(&d, &f, &input).unwrap();
         assert_eq!(res.len(), 2);
         for r in &res {
             assert!(

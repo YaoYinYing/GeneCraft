@@ -713,7 +713,7 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.set_fonts(theme::fonts());
         theme::apply(&ctx, false);
-        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let mut doc = crate::test_fixtures::pbad30();
         doc.features.push(Feature::new(99, "test CDS", "CDS", 0, 30, 1, "#2b8f54"));
         let mut st = CodonState::new(&doc);
         assert_eq!(st.source, 0);

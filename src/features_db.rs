@@ -278,36 +278,48 @@ pub fn detect_common_features(seq: &[u8], circular: bool, threshold: f64) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io_dna;
 
     #[test]
-    fn detects_features_in_unannotated_demo_vector() {
-        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Unannotated vector.dna");
-        let doc = io_dna::read_dna(&std::fs::read(p).unwrap()).unwrap();
+    fn detects_biosample_features_in_unannotated_pbad30() {
+        let ann = crate::test_fixtures::pbad30();
+        let doc = crate::test_fixtures::unannotated(&ann);
         let dets = detect_common_features(&doc.seq, doc.is_circular(), 0.90);
         let names: Vec<&str> = dets.iter().map(|d| d.name.as_str()).collect();
-        assert!(names.contains(&"GC marker"), "names: {:?}", names);
-        assert!(names.contains(&"GC ori"), "names: {:?}", names);
-        assert!(names.contains(&"GC alpha-peptide"), "names: {:?}", names);
-        assert!(names.contains(&"GC promoter P1"), "names: {:?}", names);
-        assert!(names.contains(&"GC primer F"), "names: {:?}", names);
-        assert!(names.contains(&"GC primer R"), "names: {:?}", names);
-        assert!(dets.len() >= 8, "detected: {:?}", names);
-        // exact match with the annotated file's marker coordinates
-        let p2 = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let ann = io_dna::read_dna(&std::fs::read(p2).unwrap()).unwrap();
-        let marker = ann.features.iter().find(|f| f.name == "GC marker").unwrap();
-        let (as_, ae) = marker.span();
-        let det = dets.iter().find(|d| d.name == "GC marker").unwrap();
-        assert_eq!((det.start, det.end), (as_, ae), "marker location");
-        assert_eq!(det.reverse, true);
+        for want in ["P15A ori", "araC", "araC promoter", "araBAD promoter", "rrnB T1/T2 terminator", "M13 ori"] {
+            assert!(names.contains(&want), "missing {}: detected {:?}", want, names);
+        }
+        assert!(names.iter().any(|n| n.starts_with("AmpR")), "the beta-lactamase CDS is detected: {:?}", names);
+        assert!(names.iter().all(|n| !n.contains("DsRed") && !n.contains("CMV")), "no addgene-only feature on pBAD30: {:?}", names);
+        // exact match with the annotated file's araC coordinates, kept on the bottom strand
+        let arac = ann.features.iter().find(|f| f.name == "araC").unwrap();
+        let (as_, ae) = arac.span();
+        let det = dets.iter().find(|d| d.name == "araC").unwrap();
+        assert_eq!((det.start, det.end), (as_, ae), "araC location");
+        let f = det.to_feature(&doc.seq, doc.len());
+        assert_eq!(f.directionality, 2, "araC stays on the reverse strand");
+        assert!(f.translation().map(|t| t.starts_with("MAEAQ")).unwrap_or(false), "{:?}", f.translation());
     }
 
     #[test]
-    fn detects_repc_in_gg_insert() {
-        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/2. Experiment design/Golden Gate/RepC BsaI insert.dna");
-        let doc = io_dna::read_dna(&std::fs::read(p).unwrap()).unwrap();
+    fn detects_addgene_features_in_an_unannotated_plasmid_and_in_the_gg_insert() {
+        let ann = crate::test_fixtures::addgene();
+        let doc = crate::test_fixtures::unannotated(&ann);
         let dets = detect_common_features(&doc.seq, doc.is_circular(), 0.90);
-        assert!(dets.iter().any(|d| d.name == "GC RepC"), "names: {:?}", dets.iter().map(|d| &d.name).collect::<Vec<_>>());
+        let names: Vec<&str> = dets.iter().map(|d| d.name.as_str()).collect();
+        for want in ["DsRed-Express", "CmR", "cat promoter", "WPRE", "ColE1 ori", "CMV promoter", "CMV enhancer", "AmpR promoter"] {
+            assert!(names.contains(&want), "missing {}: detected {:?}", want, names);
+        }
+        // the two CMV promoter copies and the two AmpR copies are found where the file annotates them
+        let cmv: Vec<_> = dets.iter().filter(|d| d.name == "CMV promoter").collect();
+        assert_eq!(cmv.len(), 2, "both CMV promoters: {:?}", cmv.iter().map(|d| d.start).collect::<Vec<_>>());
+        let dsred = ann.features.iter().find(|f| f.name == "DsRed-Express").unwrap();
+        let d = dets.iter().find(|d| d.name == "DsRed-Express").unwrap();
+        assert_eq!((d.start, d.end), dsred.span());
+        let f = d.to_feature(&doc.seq, doc.len());
+        assert!(f.translation().map(|t| t.starts_with("MDSSEDVIK")).unwrap_or(false), "{:?}", f.translation());
+        // the Golden Gate insert carries the DsRed CDS from the addgene plasmid
+        let (_, insert) = crate::test_fixtures::golden_gate_pair();
+        let ids = detect_common_features(&insert.seq, insert.is_circular(), 0.90);
+        assert!(ids.iter().any(|d| d.name == "DsRed-Express"), "names: {:?}", ids.iter().map(|d| &d.name).collect::<Vec<_>>());
     }
 }

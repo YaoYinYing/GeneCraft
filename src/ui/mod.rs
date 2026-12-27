@@ -41,7 +41,6 @@ pub mod workspace_ui;
 pub use app::App;
 
 use genecraft::model::{Feature, HistoryKind, Primer, ViewTab};
-use genecraft::samples;
 
 // ---------------------------------------------------------------------
 // Data passed from dialogs to actions
@@ -138,7 +137,6 @@ pub struct CrisprGuideData {
 #[derive(Debug)]
 pub enum Action {
     // documents
-    OpenSample(&'static samples::SampleFile),
     OpenPath(std::path::PathBuf),
     OpenFileDialog,
     CloseDoc(u64),

@@ -421,8 +421,6 @@ pub struct DnaDoc {
     /// or imported documents.
     pub loaded_seq_sig: Option<u64>,
     pub filename: String,
-    /// Label of bundled sample if opened from the project browser
-    pub sample_label: Option<String>,
     pub seq: Vec<u8>,
     pub topology: Topology,
     pub strandedness: Strandedness,
@@ -561,7 +559,6 @@ impl DnaDoc {
             opaque_blocks: Vec::new(),
             loaded_seq_sig: None,
             filename: filename.to_string(),
-            sample_label: None,
             seq: seq.iter().map(|b| b.to_ascii_uppercase()).collect(),
             topology: Topology::Linear,
             strandedness: Strandedness::Double,
@@ -1275,7 +1272,7 @@ mod tests {
     use super::*;
 
     fn sample() -> DnaDoc {
-        crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample")
+        crate::test_fixtures::primer_template()
     }
 
     fn flip(b: u8) -> u8 {

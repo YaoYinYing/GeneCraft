@@ -1536,55 +1536,44 @@ pub fn linearize_in_place(doc: &mut DnaDoc, pos: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io_dna;
-
-    fn sample(rel: &str) -> DnaDoc {
-        let path = format!("{}/assets/samples/{}", env!("CARGO_MANIFEST_DIR"), rel);
-        io_dna::read_dna(&std::fs::read(path).unwrap()).unwrap()
-    }
 
     #[test]
-    fn golden_gate_sample_matches_product() {
-        let vector = sample("2. Experiment design/Golden Gate/pDemo4 - Acceptor vector.dna");
-        let insert = sample("2. Experiment design/Golden Gate/RepC BsaI insert.dna");
-        let expected = sample("2. Experiment design/Golden Gate/pDemo4-RepC.dna");
+    fn golden_gate_fixture_assembles_the_dsred_insert() {
+        let (vector, insert) = crate::test_fixtures::golden_gate_pair();
         let ev = evaluate_golden_gate(&[&vector, &insert], "BsaI");
         assert!(ev.ok, "messages: {:?}", ev.messages);
         let prod = ev.product.unwrap();
-        assert_eq!(prod.seq.len(), 2661);
-        assert_eq!(prod.seq.len(), expected.seq.len());
-        let doubled = [expected.seq.clone(), expected.seq.clone()].concat();
-        assert!(doubled.windows(prod.seq.len()).any(|w| w == &prod.seq[..]), "assembled sequence differs from sample product");
+        assert_eq!(prod.seq.len(), 2399, "the stuffer is replaced by the DsRed insert");
+        assert_eq!(prod.seq.len(), vector.len() - (crate::test_fixtures::GG_STUFFER_LEN + 60) + crate::test_fixtures::GG_GENE_LEN + 24);
         assert!(prod.features.len() >= 5, "features kept: {}", prod.features.len());
-        assert!(prod.features.iter().any(|f| f.name == "RepC"), "features: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
+        assert!(prod.features.iter().any(|f| f.name == "DsRed"), "features: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
+        assert!(prod.features.iter().any(|f| f.name == "CMV promoter"), "acceptor features kept: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
+        assert!(!prod.features.iter().any(|f| f.name == "stuffer"), "the stuffer feature is removed with the stuffer");
     }
 
     #[test]
     fn golden_gate_diagnostics_report_overhangs_sites_and_recut() {
-        let mut vector = sample("2. Experiment design/Golden Gate/pDemo4 - Acceptor vector.dna");
-        vector.filename = "pDemo4 - Acceptor vector.dna".to_string();
-        let mut insert = sample("2. Experiment design/Golden Gate/RepC BsaI insert.dna");
-        insert.filename = "RepC BsaI insert.dna".to_string();
+        let (vector, insert) = crate::test_fixtures::golden_gate_pair();
         let ev = evaluate_golden_gate(&[&vector, &insert], "BsaI");
         assert!(ev.ok, "messages: {:?}", ev.messages);
         // diagnostics are read-only: they never change the verdict or its messages
         assert!(ev.messages.is_empty(), "messages: {:?}", ev.messages);
         assert_eq!(ev.diagnostics.len(), 3, "{:?}", ev.diagnostics);
         assert_eq!(ev.diagnostics[0], "Overhangs: 2 junction(s) (ACGA, GCTT) — all distinct, non-palindromic, no reverse-complement pairs");
-        assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepC BsaI insert 2");
-        // the synthetic acceptor keeps its two flanking BsaI sites in the assembled product
+        assert_eq!(ev.diagnostics[1], "Sites per part (BsaI): pAcceptor - Golden Gate vector 2, DsRed BsaI insert 2");
+        // the acceptor keeps its two flanking BsaI sites in the assembled product
         assert_eq!(
             ev.diagnostics[2],
-            "Product re-digest: 2 usable BsaI site(s) remain in the 2661 bp product (it can be re-cut in the same reaction)"
+            "Product re-digest: 2 usable BsaI site(s) remain in the 2399 bp product (it can be re-cut in the same reaction)"
         );
         // a second part without BsaI sites yields no assembly; the diagnostics still report the facts
-        let mut other = sample("3. Sequence library/Reporter genes/RepA.dna");
-        other.filename = "RepA.dna".to_string();
+        let mut other = crate::test_fixtures::dsred_gene();
+        other.filename = "DsRed gene.dna".to_string();
         let none = evaluate_golden_gate(&[&vector, &other], "BsaI");
         assert!(!none.ok);
         assert_eq!(none.diagnostics.len(), 2, "{:?}", none.diagnostics);
         assert_eq!(none.diagnostics[0], "Overhangs: 2 distinct overhang(s) across 2 fragment(s) (GCTT, ACGA)");
-        assert_eq!(none.diagnostics[1], "Sites per part (BsaI): pDemo4 2, RepA 0");
+        assert_eq!(none.diagnostics[1], "Sites per part (BsaI): pAcceptor - Golden Gate vector 2, DsRed gene 0");
     }
 
     #[test]
@@ -1684,41 +1673,39 @@ mod tests {
     }
 
     #[test]
-    fn restriction_cloning_sample_matches_product() {
-        let vector = sample("2. Experiment design/Restriction cloning/pDemo3 - Cloning vector.dna");
-        let insert = sample("2. Experiment design/Restriction cloning/RepB SalI-KpnI insert.dna");
-        let expected = sample("2. Experiment design/Restriction cloning/pDemo3-RepB.dna");
-        let ev = evaluate_restriction_cloning(&vector, &insert, "KpnI", "SalI", "SalI", "KpnI", true, true, "pDemo3-RepB");
+    fn restriction_cloning_of_pbad30_with_the_cmr_insert() {
+        // pBAD30 supplies the vector: its multiple cloning site has single KpnI and SalI sites
+        let (vector, insert) = crate::test_fixtures::restriction_pair();
+        let ev = evaluate_restriction_cloning(&vector, &insert, "KpnI", "SalI", "SalI", "KpnI", true, true, "pBAD30-CmR");
         assert!(ev.vector_has_sites && ev.fragment_has_sites, "{:?}", ev.messages);
         assert!(!ev.forward_ok, "forward should be incompatible");
         assert!(ev.reverse_ok, "reverse should be compatible: {}", ev.reverse_msg);
+        assert_eq!(ev.replaced_len, 17, "the KpnI..SalI stretch of the pBAD30 MCS is replaced");
+        assert_eq!(ev.kept_len, 4923 - 17);
         let prod = ev.product.expect("product");
-        assert_eq!(prod.seq.len(), 3399);
-        assert_eq!(prod.seq.len(), expected.seq.len());
-        let doubled = [expected.seq.clone(), expected.seq.clone()].concat();
-        assert!(doubled.windows(prod.seq.len()).any(|w| w == &prod.seq[..]), "product sequence differs from sample");
-        assert!(prod.features.iter().any(|f| f.name == "RepB"), "features: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
-        assert!(prod.features.iter().any(|f| f.name == "GC marker"));
+        assert_eq!(prod.seq.len(), 5574);
+        assert_eq!(prod.seq.len(), ev.kept_len + ev.frag_len - 8, "the two 4-nt sticky ends are counted in the fragment");
+        assert!(prod.features.iter().any(|f| f.name == "CmR"), "features: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
+        assert!(prod.features.iter().any(|f| f.name == "araC"), "the vector features are kept: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
     }
 
     #[test]
-    fn pcr_sample_matches_product() {
-        let tmpl = sample("2. Experiment design/PCR/RepA gene.dna");
-        let expected = sample("2. Experiment design/PCR/RepA amplified.dna");
-        let fwd = tmpl.primers.iter().find(|p| p.name == "RepA_FOR").unwrap().sequence.clone();
-        let rev = tmpl.primers.iter().find(|p| p.name == "RepA_REV").unwrap().sequence.clone();
+    fn pcr_of_the_cmr_template_matches_the_product() {
+        let tmpl = crate::test_fixtures::pcr_template();
+        let fwd = tmpl.primers.iter().find(|p| p.name == "CmR_FOR").unwrap().sequence.clone();
+        let rev = tmpl.primers.iter().find(|p| p.name == "CmR_REV").unwrap().sequence.clone();
         let ev = evaluate_pcr(&tmpl, &fwd, &rev, None);
         assert!(ev.ok, "{:?}", ev.messages);
         let prod = ev.product.unwrap();
-        assert_eq!(prod.seq.len(), 741);
-        assert_eq!(prod.seq, expected.seq);
+        assert_eq!(prod.seq.len(), 684);
+        assert_eq!(prod.seq, crate::test_fixtures::pcr_product_seq(&tmpl));
         assert_eq!(ev.fwd_tail_len, 12);
         assert_eq!(ev.rev_tail_len, 12);
     }
 
     #[test]
     fn digest_circular_fragments_sum_to_length() {
-        let doc = sample("1. Annotation basics/pDemo2 - Annotated vector.dna");
+        let doc = crate::test_fixtures::pbad30();
         let enz = enzymes::enzyme_by_name("EcoRI").unwrap();
         let hits = enzymes::find_sites(&doc.seq, enz, true);
         let frags = digest(&doc.seq, true, &hits);
@@ -1737,10 +1724,10 @@ mod tests {
     #[test]
     fn reverse_cloning_compatible_when_same_enzymes() {
         // Same enzyme pair in forward orientation (EcoRI + BamHI) should clone forward.
-        let vector = sample("1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let insert = sample("3. Sequence library/Reporter genes/RepA.dna");
+        let vector = crate::test_fixtures::pbad30();
+        let insert = crate::test_fixtures::dsred_gene();
         let ev = evaluate_restriction_cloning(&vector, &insert, "EcoRI", "BamHI", "EcoRI", "BamHI", true, false, "test");
-        // pDemo2 has a single EcoRI and BamHI in its MCS; the RepA gene has neither -> expect informative message.
+        // the DsRed CDS has neither an EcoRI nor a BamHI site -> expect an informative message.
         assert!(!ev.fragment_has_sites);
         assert!(!ev.messages.is_empty());
     }

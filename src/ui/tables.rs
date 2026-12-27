@@ -1274,7 +1274,7 @@ mod tests {
     #[test]
     fn enzyme_cards_reuse_the_feature_card_layout() {
         let ctx = test_ctx();
-        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
+        let mut doc = crate::test_fixtures::pbad30();
         doc.enzyme_set = "Unique 6+ Cutters".to_string();
         doc.selected_enzymes.clear();
         let rows = enzymes::analyze_all(&doc.seq, doc.is_circular());
@@ -1324,8 +1324,8 @@ mod tests {
     #[test]
     fn primer_cards_reuse_the_feature_card_layout() {
         let ctx = test_ctx();
-        let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
-        assert!(!doc.primers.is_empty(), "the sample carries primers");
+        let mut doc = crate::test_fixtures::primer_template();
+        assert!(!doc.primers.is_empty(), "the fixture carries primers");
         let pid = doc.primers[0].id;
         let name = doc.primers[0].name.clone();
         let seq = doc.primers[0].sequence.clone();

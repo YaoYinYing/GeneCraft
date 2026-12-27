@@ -178,39 +178,14 @@ impl App {
         }
     }
 
-    pub(crate) fn open_sample(&mut self, s: &'static samples::SampleFile) {
-        let label = format!("{}/{}", s.folder, s.name);
-        if let Some(i) = self.docs.iter().position(|d| d.sample_label.as_deref() == Some(label.as_str())) {
+    pub(crate) fn open_path(&mut self, path: PathBuf) {
+        self.remember_dir(&path);
+        // an already open file (saved in place or imported earlier) is activated, not opened twice
+        if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(path.as_path()) || d.imported_from.as_deref() == Some(path.as_path())) {
             self.active = i;
             if self.docs[i].trace.is_some() {
                 self.docs[i].view_tab = ViewTab::Trace;
             }
-            self.set_status(format!("Activated {}", s.name), 0);
-            return;
-        }
-        let id = self.alloc_doc_id();
-        match samples::load_sample(s, id) {
-            Ok(mut d) => {
-                let len = d.len();
-                if d.trace.is_some() {
-                    // chromatogram files open on the Trace tab
-                    d.view_tab = ViewTab::Trace;
-                }
-                d.sync_feature_references();
-                self.docs.push(d);
-                self.active = self.docs.len() - 1;
-                self.enzyme_cache = None;
-                self.find_buf.clear();
-                self.set_status(format!("Opened sample {} ({} bp)", s.name, sequtil::fmt_int(len)), 1);
-            }
-            Err(e) => self.set_status(e, 2),
-        }
-    }
-
-    pub(crate) fn open_path(&mut self, path: PathBuf) {
-        self.remember_dir(&path);
-        if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(path.as_path())) {
-            self.active = i;
             self.set_status(format!("Activated {}", path.display()), 0);
             return;
         }
@@ -320,7 +295,6 @@ impl App {
                     .unwrap_or_else(|| doc.filename.clone());
                 doc.path = Some(path.clone());
                 doc.filename = fname;
-                doc.sample_label = None;
                 doc.modified = false;
                 let details = format!("Saved {}", path.display());
                 doc.push_history(None, "Saved", &details, HistoryKind::File);
@@ -658,7 +632,6 @@ impl App {
     /// Apply one UI action. Called after all panels have been drawn for the frame.
     pub fn apply(&mut self, action: Action, ctx: &egui::Context) {
         match action {
-            Action::OpenSample(s) => self.open_sample(s),
             Action::OpenPath(p) => self.open_path(p),
             Action::OpenFileDialog => {
                 self.begin_file_dialog(FileMode::Open, String::new());

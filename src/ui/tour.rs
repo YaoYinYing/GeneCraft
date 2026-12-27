@@ -37,7 +37,7 @@ pub const STEPS: &[TourStep] = &[
     TourStep {
         spot: TourSpot::Project,
         title: "Project panel",
-        body: "Sample projects and open files are listed here. Click a sample to open it, type in the search box to filter the list, or use Open File… and New File… at the bottom.",
+        body: "Open documents are listed here. Click one to switch to it, type in the search box to filter the list, or use Open File… and New File… at the bottom.",
     },
     TourStep {
         spot: TourSpot::Header,

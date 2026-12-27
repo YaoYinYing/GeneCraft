@@ -1368,7 +1368,7 @@ pub fn about_dialog(ctx: &egui::Context) -> (bool, bool) {
         ui.add_space(10.0);
         ui.label(
             egui::RichText::new(tr(
-                "Restriction enzyme recognition sites and common feature sequences are standard published biological reference data. Bundled sample plasmids are provided for demonstration and testing.",
+                "Restriction enzyme recognition sites and common feature sequences are standard published biological reference data. Sample documents are opened from your files or from the DNALinux/biosamples collection (MIT), pinned as the git submodule third_party/biosamples; the common-features library is derived from two of its plasmids.",
             ))
             .size(11.0)
             .color(theme::TEXT_FAINT()),
@@ -1583,7 +1583,7 @@ mod tests {
     }
 
     fn sample_doc() -> DnaDoc {
-        crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample")
+        crate::test_fixtures::primer_template()
     }
 
     fn new_state(seq: &str) -> PrimerEditState {

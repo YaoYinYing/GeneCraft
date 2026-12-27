@@ -38,6 +38,8 @@ pub mod samples;
 pub mod snapgene_sync;
 pub mod sequtil;
 pub mod structure3d;
+#[doc(hidden)]
+pub mod test_fixtures;
 pub mod trace;
 pub mod ui;
 pub mod upgrade;

@@ -663,16 +663,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn roundtrip_puc19() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let bytes = std::fs::read(path).unwrap();
-        let doc = read_dna(&bytes).unwrap();
-        assert_eq!(doc.seq.len(), 2686);
+    fn roundtrip_of_a_biosample_plasmid() {
+        let doc = crate::test_fixtures::pbad30();
+        assert_eq!(doc.seq.len(), 4923);
         assert_eq!(doc.topology, Topology::Circular);
         assert_eq!(doc.strandedness, Strandedness::Double);
-        assert_eq!(doc.features.len(), 10);
-        assert!(doc.features.iter().any(|f| f.name == "GC marker"));
-        assert!(doc.features.iter().any(|f| f.name == "GC alpha-peptide"));
+        assert_eq!(doc.features.len(), 13);
+        assert!(doc.features.iter().any(|f| f.name == "araC"));
+        assert!(doc.features.iter().any(|f| f.name == "AP(R)"));
         let out = write_dna(&doc);
         let doc2 = read_dna(&out).unwrap();
         assert_eq!(doc.seq, doc2.seq);
@@ -691,27 +689,26 @@ mod tests {
     }
 
     #[test]
-    fn reads_hero_sample_with_primers() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna");
-        let bytes = std::fs::read(path).unwrap();
-        let doc = read_dna(&bytes).unwrap();
-        assert_eq!(doc.seq.len(), 3442);
-        assert_eq!(doc.topology, Topology::Circular);
-        assert_eq!(doc.features.len(), 12);
-        assert_eq!(doc.primers.len(), 6);
-        assert!(doc.primers.iter().all(|p| !p.bindings.is_empty() || p.sequence.len() > doc.seq.len()));
-        // roundtrip keeps primers and features
+    fn roundtrip_keeps_primers_and_their_bindings() {
+        let doc = crate::test_fixtures::primer_template();
+        assert_eq!(doc.topology, Topology::Linear);
+        assert_eq!(doc.features.len(), 1);
+        assert_eq!(doc.primers.len(), 2);
+        assert!(doc.primers.iter().all(|p| !p.bindings.is_empty()));
         let out = write_dna(&doc);
         let doc2 = read_dna(&out).unwrap();
-        assert_eq!(doc2.features.len(), 12);
-        assert_eq!(doc2.primers.len(), 6);
+        assert_eq!(doc2.features.len(), 1);
+        assert_eq!(doc2.primers.len(), 2);
         assert_eq!(doc2.seq, doc.seq);
+        for (a, b) in doc.primers.iter().zip(doc2.primers.iter()) {
+            assert_eq!((a.name.as_str(), a.sequence.as_str()), (b.name.as_str(), b.sequence.as_str()));
+            assert_eq!(a.bindings.len(), b.bindings.len());
+        }
     }
 
     #[test]
     fn mutagenesis_primer_flag_and_mismatch_offsets_survive_a_roundtrip() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna");
-        let mut doc = read_dna(&std::fs::read(path).unwrap()).unwrap();
+        let mut doc = crate::test_fixtures::primer_template();
         let seq = doc.seq.clone();
         let base = doc.primers[0].sequence.clone();
         // mutate one middle base: with the mutagenesis flag the primer still binds with 1 mismatch
@@ -744,19 +741,22 @@ mod tests {
 
     #[test]
     fn uninterpreted_blocks_survive_an_untouched_save_and_are_dropped_after_a_sequence_edit() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna");
-        let doc = read_dna(&std::fs::read(path).unwrap()).unwrap();
-        // the generated sample carries opaque blocks 0x03 and 0x0D next to the defaults
-        assert!(doc.opaque_blocks.iter().any(|(t, _)| *t == 0x03));
-        assert!(doc.opaque_blocks.iter().any(|(t, _)| *t == 0x0D));
+        let mut doc = crate::test_fixtures::pbad30();
+        // a native file may carry opaque blocks next to the defaults (e.g. 0x03 and 0x0D)
+        doc.opaque_blocks = vec![(0x03, b"opaque coordinate block".to_vec()), (0x0D, b"opaque 0x0d block".to_vec())];
+        doc.loaded_seq_sig = Some(crate::model::seq_signature(&doc.seq));
         let out = write_dna(&doc);
         let back = read_dna(&out).unwrap();
-        assert_eq!(back.opaque_blocks, doc.opaque_blocks, "uninterpreted blocks must be written back verbatim");
+        for (typ, payload) in &doc.opaque_blocks {
+            assert!(back.opaque_blocks.contains(&(*typ, payload.clone())), "uninterpreted blocks must be written back verbatim: {:?}", back.opaque_blocks.iter().map(|(t, _)| *t).collect::<Vec<_>>());
+        }
         // a metadata-only change (a note) keeps them as well
         let mut renamed = doc.clone();
         renamed.notes.comments = "renamed".into();
         let back2 = read_dna(&write_dna(&renamed)).unwrap();
-        assert_eq!(back2.opaque_blocks, doc.opaque_blocks);
+        for (typ, payload) in &doc.opaque_blocks {
+            assert!(back2.opaque_blocks.contains(&(*typ, payload.clone())));
+        }
         // after a sequence edit the coordinate-bearing blocks are stale and are not written
         let mut edited = doc.clone();
         edited.replace_range(0, 1, b"A");
@@ -772,13 +772,17 @@ mod tests {
 
     #[test]
     fn reads_linear_and_single_stranded() {
-        let p1 = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/2. Experiment design/Restriction cloning/RepB SalI-KpnI insert.dna");
-        let doc = read_dna(&std::fs::read(p1).unwrap()).unwrap();
-        assert_eq!(doc.seq.len(), 735);
-        assert_eq!(doc.topology, Topology::Linear);
-        assert_eq!(doc.strandedness, Strandedness::Double);
-        let p2 = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/samples/3. Sequence library/Vectors/ssDNA oligo.dna");
-        let doc2 = read_dna(&std::fs::read(p2).unwrap()).unwrap();
+        let doc = crate::test_fixtures::cmr_gene();
+        let back = read_dna(&write_dna(&doc)).unwrap();
+        assert_eq!(back.seq.len(), 660);
+        assert_eq!(back.topology, Topology::Linear);
+        assert_eq!(back.strandedness, Strandedness::Double);
+        // a single-stranded oligo: 100 nt of the pBAD30 plasmid on one strand
+        let pbad = crate::test_fixtures::pbad30();
+        let mut oligo = DnaDoc::new(2, "ssDNA oligo.dna", pbad.seq[100..200].to_vec());
+        oligo.strandedness = Strandedness::Single;
+        oligo.topology = Topology::Linear;
+        let doc2 = read_dna(&write_dna(&oligo)).unwrap();
         assert_eq!(doc2.seq.len(), 100);
         assert_eq!(doc2.strandedness, Strandedness::Single);
         assert_eq!(doc2.topology, Topology::Linear);

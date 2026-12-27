@@ -118,6 +118,30 @@ pub fn load(dir: &Path, s: &BioSample) -> Result<DnaDoc, String> {
     crate::samples::load_file(&sample_path(dir, s), 0)
 }
 
+/// Full path of a file inside the collection folder, e.g. `genbank/pBAD30.gb`.
+/// Panics with a checkout hint when the collection is not available.
+pub fn fixture_path(rel: &str) -> PathBuf {
+    let dir = find_dir().unwrap_or_else(|| {
+        panic!(
+            "the biosamples collection was not found; check out the git submodule first: \
+             git submodule update --init --depth 1 third_party/biosamples"
+        )
+    });
+    dir.join("formats").join(rel)
+}
+
+/// Raw bytes of a file inside the collection.
+pub fn fixture_bytes(rel: &str) -> Vec<u8> {
+    let path = fixture_path(rel);
+    fs::read(&path).unwrap_or_else(|e| panic!("cannot read biosample {}: {}", path.display(), e))
+}
+
+/// Read a file inside the collection through the normal readers (never saved in place).
+pub fn fixture_doc(rel: &str, doc_id: u64) -> DnaDoc {
+    let path = fixture_path(rel);
+    crate::samples::load_file(&path, doc_id).unwrap_or_else(|e| panic!("cannot load biosample {}: {}", path.display(), e))
+}
+
 /// One-line summary of a loaded sample for the preview pane.
 pub fn summary(doc: &DnaDoc) -> String {
     let gc = crate::sequtil::gc_content(&doc.seq);

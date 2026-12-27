@@ -22,6 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The tests open reference files from the biosamples collection (pinned as a submodule).
+      - name: Check out the biosamples submodule
+        shell: bash
+        run: git submodule update --init --depth 1 third_party/biosamples
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
