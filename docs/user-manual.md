@@ -17,7 +17,8 @@ the release process see [development.md](development.md).
 Prebuilt packages are attached to every [GitHub Release](../../releases): a `.deb` package for
 Debian/Ubuntu, a universal `.dmg` for macOS (Apple silicon and Intel) and a `.exe` for Windows.
 
-The desktop application opens `.dna`, GenBank, FASTA and SCF files directly; the workspace is
+The desktop application opens `.dna`, GenBank, EMBL, FASTA (DNA or protein), UniProt, PIR, FASTQ
+and SCF/ABI trace files directly; the workspace is
 opened with **File ▸ Experiment Workspace…** or `--project <DIR>`.
 
 ## Command line
@@ -26,8 +27,9 @@ opened with **File ▸ Experiment Workspace…** or `--project <DIR>`.
 genecraft [FILE]... [--screenshot <FILE.png>]
 
 ARGS:
-    FILE                      Open a .dna, GenBank, FASTA or SCF trace file at startup
-                              (several files may be given; the last one becomes active)
+    FILE                      Open a .dna, GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, SCF or
+                              ABI (.ab1) trace file at startup (several files may be given; the
+                              last one becomes active)
 
 OPTIONS:
     --screenshot <FILE.png>   Draw the window for a moment, save a PNG screenshot and exit
@@ -78,6 +80,10 @@ available from **Actions → Biosamples…**.
 
 ```sh
 genecraft third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft third_party/biosamples/formats/embl/SC10H5.embl
+genecraft third_party/biosamples/formats/snapgene/sample-d.dna
+genecraft third_party/biosamples/formats/uniprot/P60137.txt
+genecraft --view trace third_party/biosamples/formats/abi/3100.ab1
 genecraft --dialog orf third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --dialog mol third_party/biosamples/formats/genbank/addgene-plasmid-11664-sequence-180430.gbk
 genecraft --dialog props third_party/biosamples/formats/genbank/pBAD30.gb

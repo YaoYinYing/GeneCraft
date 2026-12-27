@@ -103,7 +103,7 @@ impl FileMode {
         match self {
             FileMode::Open => {
                 let lower = name.to_ascii_lowercase();
-                [".dna", ".gb", ".gbk", ".genbank", ".fa", ".fasta", ".fna", ".seq", ".scf", ".txt"]
+                [".dna", ".gb", ".gbk", ".gbff", ".genbank", ".gp", ".fa", ".fasta", ".fna", ".faa", ".ffn", ".fas", ".seq", ".fst", ".scf", ".ab1", ".fsa", ".embl", ".imgt", ".pir", ".fastq", ".fq", ".txt"]
                     .iter()
                     .any(|ext| lower.ends_with(ext))
             }

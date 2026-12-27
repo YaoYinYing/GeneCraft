@@ -623,6 +623,59 @@ fn trace_files_open_with_called_bases_and_align_to_the_reference() {
 }
 
 #[test]
+fn more_biosample_formats_open_from_the_collection() {
+    use genecraft::biosamples;
+    let cx = ctx();
+    let dir = std::env::temp_dir().join(format!("genecraft_test_{}_biofmts", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = App::headless(vec![]);
+    assert!(app.docs.is_empty());
+
+    // an ABI chromatogram from the collection opens as a sequencing trace on the Trace tab
+    let abi_path = dir.join("3100.ab1");
+    std::fs::write(&abi_path, biosamples::fixture_bytes("abi/3100.ab1")).unwrap();
+    app.apply(Action::OpenBiosample(abi_path.clone()), &cx);
+    assert_eq!(app.docs.len(), 1);
+    let doc = &app.docs[0];
+    let trace = doc.trace.as_ref().expect("ABI trace data attached");
+    assert_eq!(trace.len(), 795);
+    assert_eq!(doc.view_tab, ViewTab::Trace, "an ABI trace opens on the Trace tab");
+    assert!(doc.seq.starts_with(b"CAAGATTGCATTCATGATCTAC"));
+    assert!(doc.is_ss());
+    assert!(doc.notes.description.contains("ABIF 101"), "{}", doc.notes.description);
+    assert!(doc.imported_from.is_some() && doc.path.is_none(), "a trace is imported, never saved in place");
+
+    // an EMBL record opens with its features
+    let embl_path = dir.join("SC10H5.embl");
+    std::fs::write(&embl_path, biosamples::fixture_bytes("embl/SC10H5.embl")).unwrap();
+    app.apply(Action::OpenBiosample(embl_path.clone()), &cx);
+    assert_eq!(app.docs.len(), 2);
+    assert_eq!(app.active, 1);
+    let embl = &app.docs[1];
+    assert_eq!(embl.len(), 4870);
+    assert_eq!(embl.features.len(), 17);
+    assert!(embl.features.iter().any(|f| f.ftype == "CDS" && f.directionality == 2));
+    assert!(embl.trace.is_none());
+
+    // a protein sample from the fasta folder opens as a protein document
+    let prot_path = dir.join("prot.fas");
+    std::fs::write(&prot_path, biosamples::fixture_bytes("fasta/prot.fas")).unwrap();
+    app.apply(Action::OpenBiosample(prot_path.clone()), &cx);
+    assert_eq!(app.docs.len(), 3);
+    let prot = &app.docs[2];
+    assert!(prot.is_protein);
+    assert_eq!(prot.len(), 522);
+
+    // reopening the same biosample does not duplicate it
+    app.apply(Action::OpenBiosample(abi_path.clone()), &cx);
+    assert_eq!(app.docs.len(), 3);
+    assert_eq!(app.active, 0);
+    assert_eq!(app.docs[0].view_tab, ViewTab::Trace);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn align_dialog_aligns_pairwise_multiple_local_and_proteins() {
     use genecraft::align::{AlignMode, Molecule};
     use genecraft::ui::align_dialog::{protein_of, AlignState};

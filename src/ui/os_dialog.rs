@@ -90,7 +90,7 @@ pub fn available() -> bool {
 /// File-name filter (glob patterns) for each dialog mode.
 fn patterns(mode: FileMode) -> &'static str {
     match mode {
-        FileMode::Open => "*.dna *.gb *.gbk *.genbank *.fa *.fasta *.fna *.seq *.scf *.txt",
+        FileMode::Open => "*.dna *.gb *.gbk *.gbff *.genbank *.gp *.fa *.fasta *.fna *.faa *.ffn *.fas *.seq *.fst *.scf *.ab1 *.fsa *.embl *.imgt *.pir *.fastq *.fq *.txt",
         FileMode::SaveDna => "*.dna",
         FileMode::ExportGenBank => "*.gb *.gbk *.genbank",
         FileMode::ExportFasta => "*.fa *.fasta *.fna *.seq",

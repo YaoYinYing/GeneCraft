@@ -65,7 +65,7 @@ src/
   lib.rs             library crate root
   model.rs           documents, features, primers, history, undo snapshots
   io_dna.rs          SnapGene .dna reader/writer
-  io_seq.rs          GenBank/FASTA/SCF dispatch plus CSV and GenBank/FASTA writers
+  io_seq.rs          format dispatch (GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, traces) plus CSV and GenBank/FASTA writers
   sequtil.rs         sequence helpers (reverse complement, translation, IUPAC, formatting)
   enzymes.rs         restriction enzymes and digest simulation
   cloning.rs         restriction cloning, PCR and Golden Gate logic
@@ -73,12 +73,12 @@ src/
   gateway.rs         Gateway BP / LR recombination (att site detection, cut-and-join, products)
   i18n.rs            interface translations (English, Japanese, Simplified Chinese)
   features_db.rs     built-in part library (assets/common_features.tsv) and detection
-  samples.rs         file loading into documents (native .dna, GenBank, FASTA, SCF)
+  samples.rs         file loading into documents (native .dna, GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, traces)
   biosamples.rs      biosamples collection: discovery, listing, loading and test fixtures
   snapgene_sync.rs   SnapGene folder sync: manifest database, library copies, primer import
   cloning_svg.rs     cloning-process diagram model and SVG / PNG / PDF rendering
   test_fixtures.rs   shared test fixtures built from the biosamples collection
-  trace.rs           SCF chromatogram parser
+  trace.rs           SCF and ABI (ABIF) chromatogram parsers
   align.rs           substitution matrices, pairwise and multiple alignment
   orf.rs             open reading frame finder
   codon.rs           codon usage statistics

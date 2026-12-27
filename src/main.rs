@@ -3,7 +3,7 @@
 //! GeneCraft desktop entry point.
 //!
 //! Usage:
-//!   genecraft [FILE]...                          open .dna / GenBank / FASTA / SCF files
+//!   genecraft [FILE]...                          open .dna / GenBank / EMBL / FASTA / trace files
 //!   genecraft --screenshot <FILE.png> [FILE]...  draw the window, save a PNG and exit
 
 use eframe::egui;
@@ -15,8 +15,9 @@ USAGE:
     genecraft [FILE]... [--screenshot <FILE.png>]
 
 ARGS:
-    FILE                      Open a .dna, GenBank, FASTA or SCF trace file at startup
-                              (several files may be given; the last one becomes active)
+    FILE                      Open a .dna, GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, SCF or
+                              ABI (.ab1) trace file at startup (several files may be given; the
+                              last one becomes active)
 
 OPTIONS:
     --screenshot <FILE.png>   Draw the window for a moment, save a PNG screenshot to

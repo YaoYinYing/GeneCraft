@@ -44,8 +44,10 @@ impl DocKind {
     pub fn from_path(path: &Path) -> DocKind {
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         match ext.as_str() {
-            "dna" | "gb" | "gbk" | "genbank" | "fasta" | "fa" | "fna" | "fas" => DocKind::Dna,
-            "scf" | "ab1" => DocKind::Trace,
+            "dna" | "gb" | "gbk" | "gbff" | "genbank" | "gp" | "fasta" | "fa" | "fna" | "fas" | "ffn" | "fst" | "embl" | "imgt" | "pir" | "fastq" | "fq" => {
+                DocKind::Dna
+            }
+            "scf" | "ab1" | "fsa" => DocKind::Trace,
             "faa" | "prot" => DocKind::Protein,
             _ => DocKind::Other,
         }

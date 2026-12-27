@@ -355,7 +355,9 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
                                 ui.label(RichText::new(format!("{} bp", sequtil::fmt_int(len))).font(theme::mono(11.0)).color(theme::TEXT_MUTED()));
                                 if is_trace {
                                     ui.add_space(4.0);
-                                    theme::badge(ui, "SCF trace", theme::ACCENT_SOFT(), theme::ACCENT_DARK());
+                                    let low = name.to_ascii_lowercase();
+                                    let label = if low.ends_with(".ab1") || low.ends_with(".fsa") { "ABI trace" } else { "SCF trace" };
+                                    theme::badge(ui, label, theme::ACCENT_SOFT(), theme::ACCENT_DARK());
                                 }
                             });
                         });

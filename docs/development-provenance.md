@@ -39,8 +39,11 @@ generator (`examples/gen_samples.rs`) and the "Sample Projects" browser were rem
   `biosamples::fixture_doc` (for example `genbank/pBAD30.gb` and the addgene plasmid) and build
   purpose-made constructs in `src/test_fixtures.rs` from those sequences: a restriction-cloning
   pair, a Golden Gate acceptor and insert, Gateway donor / destination / attB-PCR documents, a
-  mutagenesis plasmid, SCF reads, and alignment homologs. CI and the release workflow check out
-  the submodule before running the tests:
+  mutagenesis plasmid, SCF reads, and alignment homologs. The other readers are tested on files
+  of the collection itself: EMBL (`embl/`), SnapGene (`snapgene/`), ABI traces (`abi/`), UniProt
+  (`uniprot/`), PIR (`pir/`), FASTQ (`fastq/`) and the protein records `fasta/NC_005816.faa` and
+  `genbank/protein_refseq.gb`. CI and the release workflow check out the submodule before running
+  the tests:
   `git submodule update --init --depth 1 third_party/biosamples`.
 
 ## What changed in 1.10.0

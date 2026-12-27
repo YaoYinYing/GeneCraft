@@ -106,7 +106,7 @@ project-format contract.
   sites.
 - **History** – an annotated, timestamped history graph of the edits made to a document.
 - **Gel** – in-app agarose gel simulation of one or more digests.
-- **Trace** – four-dye Sanger chromatogram viewer for `.scf` files with base calls, quality bars,
+- **Trace** – four-dye Sanger chromatogram viewer for `.scf` and ABI `.ab1`/`.fsa` files with base calls, quality bars,
   hover read-out, zooming, panning and selection.
 
 
@@ -115,10 +115,15 @@ project-format contract.
 | Format | Open | Save / export |
 | --- | --- | --- |
 | SnapGene `.dna` | yes | yes (save / save as) |
-| GenBank `.gb`, `.gbk`, `.gbff` | yes | export |
-| FASTA `.fa`, `.fasta`, `.fna`, `.seq` | yes | export |
+| GenBank `.gb`, `.gbk`, `.gbff`, `.gp` | yes (DNA or protein records) | export |
+| EMBL `.embl`, `.imgt` | yes (DNA or protein records) | – |
+| FASTA `.fa`, `.fasta`, `.fna`, `.faa`, `.ffn`, `.fas`, `.seq`, `.fst` | yes (DNA or protein) | export |
+| UniProt flat files `.txt` | yes (protein) | – |
+| PIR `.pir` | yes (DNA, RNA or protein) | – |
+| FASTQ `.fastq`, `.fq` | yes (first read's sequence) | – |
 | Plain sequence text | yes | – |
 | SCF trace `.scf` | yes (Trace view) | – |
+| ABI trace `.ab1`, `.fsa` | yes (Trace view) | – |
 | Feature / primer tables | – | CSV export |
 | Plasmid map image | – | PNG, JPEG, TIFF or BMP export at 96–600 ppi, or vector PDF / SVG; colour or grayscale, white / transparent / custom background, several aspect ratios, optional watermark (**File → Export → Map Image…**) |
 | Primer order sheet | – | XLSX export filled into your own template (or the built-in one) (**Actions → Primer Order Sheet (XLSX)…**) |
@@ -136,8 +141,8 @@ project-format contract.
   `c.45_47del`, `c.60_61insT`, protein changes as `p.L72M`, `p.E4*`, `p.E4fs`, plus silent
   changes (for example `p.L72=`); the feature card and description show a summary such as
   “c.214A>G · p.L72M”. In native `.dna` files the reference of an edited feature is stored with
-  the file, so the labels survive saving and reopening; documents imported from GenBank, FASTA
-  or text establish their reference when they are opened. The stored `translation` of a CDS is
+  the file, so the labels survive saving and reopening; documents imported from GenBank, EMBL,
+  FASTA or text establish their reference when they are opened. The stored `translation` of a CDS is
   kept in step with the sequence on every edit (sequence view, GenBank export and protein
   alignment all read the same, current translation). Edits move annotations as one step, not as
   delete-then-insert: an equal-length substitution never moves a feature (replacing bases with
@@ -147,8 +152,8 @@ project-format contract.
   by piece and joined again. Renaming, recolouring or re-noting a feature keeps a joined or
   origin-wrapping segment list, its `codon_start` and its mutation reference; moving it to a
   different stretch re-annotates it on the current sequence.
-- **Imports are read-only sources** – a document opened from GenBank, FASTA, plain text or an SCF
-  trace never has a save destination: **Save** (and Save from the close question) asks for a new
+- **Imports are read-only sources** – a document opened from GenBank, EMBL, FASTA, UniProt, PIR,
+  FASTQ, plain text or an SCF/ABI trace never has a save destination: **Save** (and Save from the close question) asks for a new
   `.dna` file, the original bytes stay untouched, and a destination equal to the source file or
   an existing file that is not a `.dna` document is refused with an explanation. Saves are staged
   in a temporary file next to the destination and renamed into place, so a failed write reports
@@ -175,9 +180,11 @@ project-format contract.
   project browser (for example: drag-select bases → right-click → **New Primer from Selection**).
 - **Biosamples collection** – **Actions → Biosamples…** browses the DNALinux/biosamples reference
   collection (pinned as the `third_party/biosamples` git submodule, never vendored into the
-  repository): FASTA and GenBank files grouped by format with their size and a preview of the
-  first lines; **Open as Document** reads the selected file through the normal readers as an
-  imported document (it is never saved in place). GeneCraft ships no bundled sample files. If the
+  repository): FASTA (DNA and protein), GenBank, SnapGene, EMBL, ABI trace, UniProt, PIR and
+  FASTQ files grouped by format with their size and a preview of the first lines (files of the
+  newer formats that cannot be read, such as a text file named `.ab1` or a trace without base
+  calls, are skipped); **Open as Document** reads the selected file through the normal readers as
+  an imported document (it is never saved in place). GeneCraft ships no bundled sample files. If the
   submodule is not checked out, **Fetch from GitHub** shallow-clones the collection into the
   config folder; `GENECRAFT_BIOSAMPLES_DIR` points at another checkout. The common-features
   library used by *Detect common features* is derived from two plasmids of the collection
@@ -333,7 +340,7 @@ project-format contract.
   spirit of [patinae](https://github.com/zmactep/patinae) reproduces any view
   (`rotate x 30`, `zoom 1.2`, `style spheres`, `color element`, `spin on`, `reset`, `help`), and
   **Copy PDB** exports the model as PDB text (`ATOM`, `CONECT` and base-pair `REMARK` records).
-- **Assemble Contigs** – merge overlapping sequencing reads (for example Sanger `.scf` reads of a
+- **Assemble Contigs** – merge overlapping sequencing reads (for example Sanger `.scf` or `.ab1` reads of a
   plasmid and its regions) with a greedy overlap–layout–consensus assembler. Choose the reads, minimum overlap and
   minimum identity; reads are oriented forward or reverse-complemented as needed, mismatches in
   overlaps are counted, and the result shows a read layout track, per-join identity and the
@@ -381,7 +388,7 @@ everyone who can reach it:
 
 - Collaborators open the address in any browser. They can browse the shared folder, inspect a
   sequence's length, topology, GC content, features, primers and bases, download and upload
-  `.dna`, GenBank, FASTA and SCF files (uploads are validated before they are saved), and post
+  `.dna`, GenBank, EMBL, FASTA, UniProt, PIR, FASTQ and SCF/ABI trace files (uploads are validated before they are saved), and post
   comments that everyone sees. Links of the form `http://host:8787/#file=name.dna` open a specific
   file directly.
 - The portal has **no authentication or encryption**: anyone who can reach the address can read

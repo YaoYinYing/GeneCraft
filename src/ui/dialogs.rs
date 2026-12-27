@@ -1357,7 +1357,7 @@ pub fn about_dialog(ctx: &egui::Context) -> (bool, bool) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(tr(
-                    "GeneCraft is a desktop application for viewing, annotating, editing and cloning DNA sequences. It opens native .dna documents, GenBank and FASTA files, draws plasmid maps and base-level sequence views, finds restriction sites, translates CDS features, detects common features, and simulates restriction cloning, PCR, Golden Gate assembly and agarose gels. It also finds ORFs, reports codon usage, assembles sequencing reads into contigs, predicts RNA secondary structure with a 3D molecule viewer, and can upgrade itself from GitHub Releases.",
+                    "GeneCraft is a desktop application for viewing, annotating, editing and cloning DNA sequences. It opens native .dna documents, GenBank, EMBL, FASTA, SnapGene, UniProt, PIR and FASTQ files and SCF/ABI traces, draws plasmid maps and base-level sequence views, finds restriction sites, translates CDS features, detects common features, and simulates restriction cloning, PCR, Golden Gate assembly and agarose gels. It also finds ORFs, reports codon usage, assembles sequencing reads into contigs, predicts RNA secondary structure with a 3D molecule viewer, and can upgrade itself from GitHub Releases.",
                 ))
                 .size(12.5),
             )

@@ -2,9 +2,10 @@
 //!
 //! The collection is not vendored into this repository: it is pinned as the git submodule
 //! `third_party/biosamples` (the fork `YaoYinYing/biosamples`, a backup of
-//! `DNALinux/biosamples`). This module lists the formats GeneCraft can open (FASTA and GenBank)
-//! and previews or loads one sample at a time through the normal file readers, so nothing is
-//! copied into the repository and the files keep their recorded origin and license.
+//! `DNALinux/biosamples`). This module lists the formats GeneCraft can open — FASTA, GenBank,
+//! SnapGene, EMBL, ABI traces, UniProt, PIR and FASTQ — and previews or loads one sample at a
+//! time through the normal file readers, so nothing is copied into the repository and the files
+//! keep their recorded origin and license.
 
 use crate::model::DnaDoc;
 use std::fs;
@@ -14,6 +15,12 @@ use std::path::{Path, PathBuf};
 pub const FORMATS: &[(&str, &str, &[&str])] = &[
     ("fasta", "FASTA", &["fa", "fasta", "fna", "faa", "ffn", "fas", "seq", "fst"]),
     ("genbank", "GenBank", &["gb", "gbk", "gbff", "gp"]),
+    ("snapgene", "SnapGene", &["dna"]),
+    ("embl", "EMBL", &["embl", "imgt"]),
+    ("abi", "ABI trace", &["ab1", "fsa"]),
+    ("uniprot", "UniProt", &["txt"]),
+    ("pir", "PIR", &["pir"]),
+    ("fastq", "FASTQ", &["fastq", "fq"]),
 ];
 
 /// One sample file inside the collection.
@@ -61,17 +68,37 @@ pub fn find_dir() -> Option<PathBuf> {
 }
 
 /// List every openable sample file of the collection, grouped by format (in `FORMATS` order) and
-/// sorted by name inside a format. Compressed, index and documentation files are skipped.
+/// sorted by name inside a format. Compressed, index and documentation files are skipped, and so
+/// are files of the newer formats that turn out not to be readable records (for example a text
+/// file with an `.ab1` name, a trace without base calls or a gapped PIR alignment).
 pub fn list(dir: &Path) -> Vec<BioSample> {
     let mut out = Vec::new();
     for (folder, _, exts) in FORMATS {
         let root = dir.join("formats").join(folder);
         let mut found = Vec::new();
         walk(&root, &root, exts, folder, &mut found);
+        found.retain(|s| openable(folder, &root.join(&s.rel)));
         found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.rel.cmp(&b.rel)));
         out.extend(found);
     }
     out
+}
+
+/// True when a file of a sniffed format really is a readable record of that format.
+fn openable(format: &str, path: &Path) -> bool {
+    match format {
+        "snapgene" => fs::read(path).map(|b| crate::io_dna::is_dna_file(&b)).unwrap_or(false),
+        "abi" => fs::read(path).map(|b| crate::trace::parse_abi(&b).is_ok()).unwrap_or(false),
+        "embl" => fs::read(path).map(|b| crate::io_seq::is_embl_text(&String::from_utf8_lossy(&b))).unwrap_or(false),
+        "uniprot" => fs::read(path).map(|b| crate::io_seq::is_uniprot_text(&String::from_utf8_lossy(&b))).unwrap_or(false),
+        "fastq" => fs::read(path).map(|b| crate::io_seq::is_fastq_text(&String::from_utf8_lossy(&b))).unwrap_or(false),
+        // a PIR file with gaps is an alignment rather than one sequence
+        "pir" => fs::read(path).map(|b| {
+            let t = String::from_utf8_lossy(&b);
+            crate::io_seq::is_pir_text(&t) && !t.contains('-')
+        }).unwrap_or(false),
+        _ => true,
+    }
 }
 
 fn walk(root: &Path, dir: &Path, exts: &[&str], format: &'static str, out: &mut Vec<BioSample>) {
@@ -272,6 +299,31 @@ mod tests {
             let first = list.iter().find(|s| s.format == "genbank").unwrap();
             let doc = load(&sub, first).unwrap_or_else(|e| panic!("{}: {}", first.rel, e));
             assert!(!doc.seq.is_empty());
+        }
+    }
+
+    #[test]
+    fn lists_the_newer_formats_of_the_pinned_collection_and_loads_them() {
+        let sub = Path::new(env!("CARGO_MANIFEST_DIR")).join("third_party").join("biosamples");
+        if !is_collection(&sub) {
+            return;
+        }
+        let list = list(&sub);
+        let count = |f: &str| list.iter().filter(|s| s.format == f).count();
+        let names = |f: &str| -> Vec<String> { list.iter().filter(|s| s.format == f).map(|s| s.name.clone()).collect() };
+        assert_eq!(names("snapgene"), vec!["pFA-KanMX4.dna".to_string(), "sample-d.dna".to_string()]);
+        assert_eq!(count("embl"), 6, "{:?}", names("embl"));
+        assert_eq!(
+            names("abi"),
+            vec!["310.ab1".to_string(), "3100.ab1".to_string(), "3730.ab1".to_string()],
+            "fake.ab1 (not ABIF) and test.fsa (no base calls) are not offered"
+        );
+        assert_eq!(count("uniprot"), 7, "{:?}", names("uniprot"));
+        assert_eq!(names("pir"), vec!["DMA_nuc.pir".to_string(), "DMB_prot.pir".to_string()], "the gapped alignment is not offered");
+        assert_eq!(count("fastq"), 8, "{:?}", names("fastq"));
+        for s in list.iter().filter(|s| ["snapgene", "embl", "abi", "uniprot", "pir", "fastq"].contains(&s.format)) {
+            let doc = load(&sub, s).unwrap_or_else(|e| panic!("{}/{}: {}", s.format, s.rel, e));
+            assert!(!doc.seq.is_empty(), "{}/{}", s.format, s.rel);
         }
     }
 }

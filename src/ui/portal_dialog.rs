@@ -102,7 +102,7 @@ pub fn portal_dialog(ctx: &egui::Context, st: &mut PortalState) -> bool {
         });
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Accepted files: .dna, GenBank (.gb/.gbk), FASTA, .scf traces and plain sequence text. The folder is created when missing.")
+            RichText::new("Accepted files: .dna, GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, .scf/.ab1 traces and plain sequence text. The folder is created when missing.")
                 .size(11.0)
                 .color(theme::TEXT_FAINT()),
         );

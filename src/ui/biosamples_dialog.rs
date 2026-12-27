@@ -162,7 +162,7 @@ pub fn biosamples_dialog(ctx: &egui::Context, st: &mut BiosamplesState, actions:
                         st.adopt(Some(p));
                         st.msg.clear();
                     } else {
-                        st.msg = tr("That folder does not hold a biosamples collection (expected formats/fasta or formats/genbank).").to_string();
+                        st.msg = tr("That folder does not hold a biosamples collection (no formats folder with sample files was found).").to_string();
                         st.msg_err = true;
                     }
                 }
@@ -173,7 +173,7 @@ pub fn biosamples_dialog(ctx: &egui::Context, st: &mut BiosamplesState, actions:
             ui.add_space(2.0);
             ui.label(egui::RichText::new(format!("{} · {}", dir.display(), tf("{} sample file(s)", &[&st.samples.len().to_string()]))).size(10.5).color(theme::TEXT_FAINT()));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for (folder, label, _) in biosamples::FORMATS {
                     let n = st.samples.iter().filter(|s| s.format == *folder).count();
                     if ui.selectable_label(st.format == *folder, format!("{} ({})", label, n)).clicked() {
@@ -397,6 +397,11 @@ mod tests {
         let all = texts(&out.shapes);
         assert!(all.iter().any(|t| t.starts_with("FASTA (2)")), "format tab with its count: {:?}", all);
         assert!(all.iter().any(|t| t.starts_with("GenBank (1)")), "format tab with its count: {:?}", all);
+        assert!(
+            all.iter().any(|t| t.starts_with("SnapGene (0)")) && all.iter().any(|t| t.starts_with("ABI trace (0)")),
+            "the other sample formats get their own tabs: {:?}",
+            all
+        );
         assert!(all.iter().any(|t| t.starts_with("alpha.fasta")), "the sample is listed: {:?}", all);
         assert!(all.iter().any(|t| t.starts_with("beta.fna")));
         assert!(!all.iter().any(|t| t.starts_with("plasmid.gbk")), "the GenBank file belongs to the other format tab");

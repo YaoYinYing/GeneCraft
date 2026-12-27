@@ -19,8 +19,9 @@ pub fn load_file(path: &std::path::Path, doc_id: u64) -> Result<DnaDoc, String> 
     let mut doc = io_seq::read_any(&bytes, &filename)?;
     doc.doc_id = doc_id;
     doc.filename = filename;
-    // Only native .dna documents can be saved in place. Imported formats (GenBank, FASTA,
-    // plain text, SCF traces) may hold records, comments or data GeneCraft does not model, so
+    // Only native .dna documents can be saved in place. Imported formats (GenBank, EMBL, FASTA,
+    // UniProt, PIR, FASTQ, plain text, SCF/ABI traces) may hold records, comments or data GeneCraft
+    // does not model, so
     // their source file is never a save destination: Save asks for a new .dna file instead.
     if io_dna::is_dna_file(&bytes) {
         doc.path = Some(path.to_path_buf());

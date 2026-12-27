@@ -14,7 +14,7 @@ use std::time::Duration;
 pub const INDEX_HTML: &str = include_str!("../assets/portal/index.html");
 /// Largest upload accepted by the portal (32 MB).
 pub const MAX_UPLOAD: usize = 32 * 1024 * 1024;
-const ALLOWED_EXT: &[&str] = &["dna", "gb", "gbk", "gbff", "fasta", "fa", "fna", "fas", "seq", "txt", "scf"];
+const ALLOWED_EXT: &[&str] = &["dna", "gb", "gbk", "gbff", "gp", "fasta", "fa", "fna", "faa", "ffn", "fas", "seq", "fst", "txt", "scf", "ab1", "fsa", "embl", "imgt", "pir", "fastq", "fq"];
 const COMMENT_FILE: &str = ".portal_comments.tsv";
 const MAX_ACTIVITY: usize = 60;
 

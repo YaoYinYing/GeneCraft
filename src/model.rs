@@ -405,8 +405,8 @@ pub struct DnaDoc {
     /// documents imported from other formats (see `imported_from`), which must be saved to a new
     /// `.dna` file and never overwrite their source.
     pub path: Option<std::path::PathBuf>,
-    /// Source file of a document opened from a non-native format (GenBank, FASTA, plain text,
-    /// SCF trace). Kept for messages; never a save destination.
+    /// Source file of a document opened from a non-native format (GenBank, EMBL, FASTA, UniProt,
+    /// PIR, FASTQ, plain text, SCF/ABI trace). Kept for messages; never a save destination.
     pub imported_from: Option<std::path::PathBuf>,
     /// True when the sequence is a protein (a protein FASTA record from a download): it is then
     /// passed to protein alignment as it is instead of being translated as DNA.
@@ -454,7 +454,7 @@ pub struct DnaDoc {
     pub seq_show_rc: bool,
     pub gel: Option<GelState>,
     pub history_text_mode: bool,
-    /// Sanger sequencing trace when the document was opened from an SCF chromatogram file.
+    /// Sanger sequencing trace when the document was opened from an SCF or ABI chromatogram file.
     pub trace: Option<TraceData>,
     /// Trace view: left-most visible base (fractional) and number of bases across the canvas.
     pub trace_start: f32,
@@ -614,7 +614,10 @@ impl DnaDoc {
         } else {
             let f = &self.filename;
             let stem = f.rsplit('/').next().unwrap_or(f);
-            for ext in [".dna", ".gb", ".gbk", ".genbank", ".fa", ".fasta", ".fna", ".seq", ".txt", ".rna", ".prot"] {
+            for ext in [
+                ".dna", ".gb", ".gbk", ".gbff", ".genbank", ".gp", ".fa", ".fasta", ".fna", ".faa", ".ffn", ".fas", ".seq", ".fst", ".embl", ".imgt", ".pir", ".fastq", ".fq",
+                ".ab1", ".fsa", ".txt", ".rna", ".prot",
+            ] {
                 if stem.to_ascii_lowercase().ends_with(ext) {
                     return stem[..stem.len() - ext.len()].to_string();
                 }

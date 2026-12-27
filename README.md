@@ -5,7 +5,8 @@
 <h1 align="center">GeneCraft</h1>
 
 GeneCraft is a native, cross-platform DNA analysis and cloning workbench written in Rust.
-It opens SnapGene `.dna`, GenBank, FASTA and SCF trace files, draws plasmid maps and annotated
+It opens SnapGene `.dna`, GenBank, EMBL, FASTA, UniProt, PIR and FASTQ files and SCF/ABI sequencing
+traces, draws plasmid maps and annotated
 sequences, simulates cloning experiments, runs sequence analyses (alignment, ORF finding, codon
 usage, sequence properties, CRISPR guide design, contig assembly, RNA secondary structure folding
 with a 3D molecule viewer), keeps a local experiment workspace with projects, batch review and

@@ -1556,7 +1556,7 @@ impl App {
                     if toolbar_button(ui, super::icons::Icon::New, tr("New"), true, compact).on_hover_text(tr("New DNA or RNA file (Ctrl+N)")).clicked() {
                         actions.push(Action::NewDocDialog);
                     }
-                    if toolbar_button(ui, super::icons::Icon::Open, tr("Open"), true, compact).on_hover_text(tr("Open a .dna, GenBank or FASTA file (Ctrl+O)")).clicked() {
+                    if toolbar_button(ui, super::icons::Icon::Open, tr("Open"), true, compact).on_hover_text(tr("Open a sequence file (Ctrl+O)")).clicked() {
                         actions.push(Action::OpenFileDialog);
                     }
                     if toolbar_button(ui, super::icons::Icon::Save, tr("Save"), has_doc, compact).on_hover_text(tr("Save (Ctrl+S)")).clicked() {
