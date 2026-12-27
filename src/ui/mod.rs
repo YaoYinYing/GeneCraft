@@ -34,6 +34,7 @@ mod actions;
 mod app;
 pub mod files;
 pub mod os_dialog;
+pub mod workspace_ui;
 
 pub use app::App;
 
@@ -151,6 +152,8 @@ pub enum Action {
     SaveDocTo(std::path::PathBuf),
     ExportGenBank,
     OpenMapExportDialog,
+    /// Show the experiment workspace screen (or the project chooser when no project is open).
+    OpenWorkspace,
     ExportMapImage,
     ExportFasta,
     ExportGenBankTo(std::path::PathBuf),

@@ -117,6 +117,8 @@ pub struct Settings {
     pub mutagenesis_recent_species: Vec<String>,
     /// Mutagenesis primer design: skip the wild-type residue check.
     pub mutagenesis_ignore_wt: bool,
+    /// Recently opened experiment project folders, most recent first (at most eight).
+    pub recent_projects: Vec<String>,
 }
 
 impl Default for Settings {
@@ -134,6 +136,7 @@ impl Default for Settings {
             mutagenesis_species: "ecoli".to_string(),
             mutagenesis_recent_species: Vec::new(),
             mutagenesis_ignore_wt: false,
+            recent_projects: Vec::new(),
         }
     }
 }
@@ -222,6 +225,17 @@ impl Settings {
                         s.mutagenesis_ignore_wt = b;
                     }
                 }
+                "recent_projects" => {
+                    let mut list: Vec<String> = Vec::new();
+                    for tok in v.split('|') {
+                        let tok = tok.trim();
+                        if !tok.is_empty() && !list.iter().any(|x| x == tok) {
+                            list.push(tok.to_string());
+                        }
+                    }
+                    list.truncate(8);
+                    s.recent_projects = list;
+                }
                 _ => {}
             }
         }
@@ -231,8 +245,8 @@ impl Settings {
     /// Text written to the settings file.
     pub fn to_text(&self) -> String {
         format!(
-            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\n",
-            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt
+            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\nrecent_projects={}\n",
+            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.recent_projects.join("|")
         )
     }
 
@@ -341,6 +355,7 @@ mod tests {
             mutagenesis_species: "human".to_string(),
             mutagenesis_recent_species: vec!["human".to_string(), "ecoli".to_string()],
             mutagenesis_ignore_wt: true,
+            recent_projects: vec!["/home/tester/proj-a".to_string(), "/home/tester/proj b".to_string()],
         };
         s.save_to(&path).unwrap();
         assert!(path.exists());
@@ -352,6 +367,7 @@ mod tests {
         assert!(text.contains("map_watermark=false") && text.contains("map_watermark_text=Made in the lab"));
         assert!(text.contains("primer_order_template=/home/tester/order form.xlsx"));
         assert_eq!(Settings::parse("primer_order_template=\n").primer_order_template, None);
+        assert!(text.contains("recent_projects=/home/tester/proj-a|/home/tester/proj b"));
         assert!(text.contains("mutagenesis_species=human") && text.contains("mutagenesis_recent_species=human,ecoli") && text.contains("mutagenesis_ignore_wt=true"));
         let m = Settings::parse("mutagenesis_species=Minimal\nmutagenesis_recent_species=worm,fly,bogus,worm,rat,mouse,human,yeast\nmutagenesis_ignore_wt=1\nmutagenesis_species_extra=1\n");
         assert_eq!(m.mutagenesis_species, "minimal");

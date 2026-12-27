@@ -770,6 +770,9 @@ impl App {
                     self.begin_file_dialog(FileMode::ExportGenBank, sug);
                 }
             }
+            Action::OpenWorkspace => {
+                self.workspace.open_workspace();
+            }
             Action::OpenMapExportDialog => {
                 if !self.docs.is_empty() {
                     self.dialog = Dialog::MapExport(Box::new(super::map_export_dialog::MapExportState::from_settings(&self.current_settings())));
