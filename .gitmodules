@@ -1,0 +1,6 @@
+[submodule "third_party/patinae"]
+	path = third_party/patinae
+	url = https://github.com/YaoYinYing/patinae.git
+[submodule "third_party/biosamples"]
+	path = third_party/biosamples
+	url = https://github.com/YaoYinYing/biosamples.git
