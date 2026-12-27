@@ -34,10 +34,12 @@ and, for documents imported as copies, a `copies/<id>/<file name>` tree.
 
 Tabs, newlines and backslashes inside values are escaped (`\t`, `\n`, `\r`, `\\`). Known records
 must have their exact field counts and references must resolve (a document's folder, a folder's
-parent, a collection's folder and fields, a result's `supersedes`, a batch's preset and documents,
-a sample's documents); a malformed known record or a broken reference is treated as damage, never
-silently skipped. Record kinds that a later version adds are skipped on load, so an older build
-can still read a newer file, but it will not write those records back.
+parent, a collection's folder and fields, a result's `supersedes`, a batch's preset, a batch's
+documents that are still pending or cancelled, a sample's documents); a malformed known record or
+a broken reference is treated as damage, never silently skipped. Finished and failed batch items
+are history: they may name a document that was removed from the project later. Record kinds that
+a later version adds are skipped on load, so an older build can still read a newer file, but it
+will not write those records back.
 
 ### Identity, storage and revisions
 
@@ -50,7 +52,10 @@ can still read a newer file, but it will not write those records back.
   existing file is never overwritten; a source file is only ever read. Two files with the same
   name stay distinct entries (`sample.dna`, `sample.dna (2)` in the table).
 - Removing an entry deletes only the project record. The linked file and the project copy stay on
-  disk.
+  disk. Sample links to the document are cleared; in batches, items that were still pending or
+  cancelled are recorded as failed ("the document was removed from the project") so nothing
+  runnable is left without its input and the batch can close, while finished items keep their
+  history and results. The saved project stays loadable.
 - Moving the whole project folder is fine: copies move with it and linked entries still point at
   their original paths.
 - **Refresh** checks every document against its file: a changed file bumps the revision and is
@@ -178,19 +183,26 @@ The Review view associates samples with a reference document and a trace record 
 
 The Presets view saves an operation with resolved parameters under a name and a version. Editing
 a preset bumps its version; runs and batches keep the resolved parameters they were executed
-with, so editing a preset never changes an earlier result or report.
+with, so editing a preset never changes an earlier result or report. A preset that a batch was
+started from cannot be deleted while that batch exists (the batch references its preset, and the
+project file must stay loadable); edit the preset to store a new version instead. Unused presets
+are deleted outright.
 
 A batch runs a single-document preset over several documents on a background thread. At start the
 batch captures the preset's operation and resolved parameters and creates one pending item per
 document. Each item reads its input once, runs the operation and its outcome is saved
 immediately as it arrives: a completed item stores a result linked to the input revision, a
-failing item records its error text. **Cancel** stops the worker and marks the pending items
+failing item records its error text. An unfinished item whose input cannot be read — a removed
+document, a missing or unreadable file — is recorded as failed right away, so every requested
+item gets a durable, visible outcome. **Cancel** stops the worker and marks the pending items
 cancelled while completed results stay; the batch remains open and **Retry unfinished** makes
 the cancelled items pending again and runs only those — completed items are never rerun. If an
 input's content changed while its item was running, the late result is discarded and the item is
 marked failed, so a superseded input never publishes a current result. Batches, their captured
 parameters and item states are saved with the project, so an interrupted batch is still
-retryable after restarting the application.
+retryable after restarting the application. A running batch belongs to its project: switching,
+closing or creating a project stops and detaches the worker, and its remaining messages are
+never applied to the next project.
 
 ## Limitations and notes
 
@@ -203,5 +215,7 @@ retryable after restarting the application.
 - The undo stack covers metadata, review decisions and metadata imports for the current session;
   it is not saved in the project file.
 - Removing a document entry clears it from samples and the selection; batches keep their item
-  list (a result whose source was removed is reported as stale: source missing).
+  list (pending or cancelled items become failed, finished items stay; a result whose source was
+  removed reports its freshness as source missing).
+- A preset used by any batch cannot be deleted; edit it (new version) instead.
 - Everything is local and offline; there is no cloud sync, plugin API or remote execution.

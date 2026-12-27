@@ -1155,8 +1155,11 @@ impl Project {
             }
             crate::workflow::validate_params(&b.op, &b.params).map_err(|e| WsError::Corrupt(format!("batch {:?}: {}", b.id, e)))?;
             for (doc, st) in &b.items {
-                if !p.docs.iter().any(|d| &d.id == doc) {
-                    return Err(WsError::Corrupt(format!("batch {:?} references unknown document {:?}", b.id, doc)));
+                // Finished and failed items are history: they may name a document that was removed
+                // from the project later (removal marks runnable items as failed first). An item
+                // that can still run or be retried needs its document.
+                if !matches!(st, BatchItemState::Done(_) | BatchItemState::Failed(_)) && !p.docs.iter().any(|d| &d.id == doc) {
+                    return Err(WsError::Corrupt(format!("batch {:?} has an unfinished item for unknown document {:?}", b.id, doc)));
                 }
                 if let BatchItemState::Done(rid) = st {
                     if !p.results.iter().any(|r| &r.id == rid) {
@@ -1525,7 +1528,11 @@ impl Project {
     }
 
     /// Remove a document entry from the project. Only the project record is removed: the source
-    /// file (or the project copy on disk) is never deleted. Returns the removed entry.
+    /// file (or the project copy on disk) is never deleted. Returns the removed entry. Sample
+    /// links to the document are cleared. Batches that still had the document pending (or
+    /// cancelled) record those items as failed with the reason, so no runnable item is left
+    /// without its input and the batch is not left open forever; finished (and already failed)
+    /// items keep their history and the results they point at stay untouched.
     pub fn remove_entry(&mut self, id: &str) -> Result<DocEntry, WsError> {
         let id = id.to_string();
         self.commit(|p| {
@@ -1538,6 +1545,18 @@ impl Project {
                 }
                 if sm.trace.as_deref() == Some(id.as_str()) {
                     sm.trace = None;
+                }
+            }
+            for b in &mut p.batches {
+                let mut changed = false;
+                for (doc, st) in &mut b.items {
+                    if doc == &id && matches!(st, BatchItemState::Pending | BatchItemState::Cancelled) {
+                        *st = BatchItemState::Failed("the document was removed from the project".into());
+                        changed = true;
+                    }
+                }
+                if changed {
+                    b.open = !b.unfinished().is_empty();
                 }
             }
             Ok(removed)
@@ -2170,9 +2189,16 @@ impl Project {
         })
     }
 
+    /// Delete a preset. A preset that a batch was started from cannot be deleted while the batch
+    /// exists: every batch keeps a reference to its preset, and the stored project must stay
+    /// loadable. Edit the preset instead — saving stores a new version, and batches keep the
+    /// operation and parameters they captured when they started.
     pub fn remove_preset(&mut self, id: &str) -> Result<(), WsError> {
         let id = id.to_string();
         self.commit(|p| {
+            if let Some(b) = p.batches.iter().find(|b| b.preset.split('@').next() == Some(id.as_str())) {
+                return Err(WsError::InvalidName(format!("preset {} is used by batch “{}” ({}) and cannot be deleted; edit it to save a new version instead", id, b.name, b.id)));
+            }
             let n = p.presets.len();
             p.presets.retain(|x| x.id != id);
             if p.presets.len() == n {
@@ -3362,6 +3388,90 @@ mod tests {
         assert!(matches!(reopened.freshness(reopened.results.iter().find(|r| r.id == rc.id).unwrap()), Freshness::Current));
         // doc b changed, so any result on it would be stale; item b stayed failed
         assert!(matches!(reopened.batches[0].items[1].1, BatchItemState::Failed(_)));
+    }
+
+    #[test]
+    fn removing_documents_and_presets_keeps_batches_loadable() {
+        let tmp = Tmp::new("batchrefs");
+        let seq = orf_seq();
+        let src_a = tmp.path().join("a.fasta");
+        let src_b = tmp.path().join("b.fasta");
+        let src_c = tmp.path().join("c.fasta");
+        for s in [&src_a, &src_b, &src_c] {
+            write(s, &fasta("x", &seq));
+        }
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Refs").unwrap();
+        let a = p.import(&src_a, StorageChoice::Linked, None).unwrap();
+        let b = p.import(&src_b, StorageChoice::Linked, None).unwrap();
+        let c = p.import(&src_c, StorageChoice::Linked, None).unwrap();
+        let pr = p.save_preset(None, "ORF report", "document-report", &[("min_orf_aa".into(), "30".into())]).unwrap();
+        let spare = p.save_preset(None, "Spare", "document-report", &[]).unwrap();
+        let batch = p.start_batch("Monday run", &pr.reference(), &[a.id.clone(), b.id.clone(), c.id.clone()]).unwrap();
+
+        // a preset a batch was started from cannot be deleted: the batch keeps referring to it
+        match p.remove_preset(&pr.id) {
+            Err(WsError::InvalidName(msg)) => assert!(msg.contains("Monday run") && msg.contains(&pr.id), "{}", msg),
+            other => panic!("expected the referenced preset to be refused, got {:?}", other),
+        }
+        assert!(p.presets.iter().any(|x| x.id == pr.id), "the referenced preset stays");
+        // an unused preset can be deleted and the project still loads
+        p.remove_preset(&spare.id).unwrap();
+        assert!(!Project::open(&pdir).unwrap().presets.iter().any(|x| x.id == spare.id));
+        // editing the referenced preset stores a new version; the batch keeps the versioned
+        // reference it started from and still loads
+        let pr2 = p.save_preset(Some(&pr.id), "ORF report", "document-report", &[("min_orf_aa".into(), "40".into())]).unwrap();
+        assert_eq!(pr2.version, 2);
+        assert_eq!(Project::open(&pdir).unwrap().batches[0].preset, pr.reference());
+
+        // item a completes; b and c are still pending
+        let dr = batch_draft(&p, &a.id, &pr);
+        let ra = p.finish_batch_item(&batch.id, &a.id, dr).unwrap().unwrap();
+        // removing b records its pending item as failed with the reason: nothing runnable is left
+        // without its document, and the project still loads from its primary file
+        p.remove_entry(&b.id).unwrap();
+        match &p.batches[0].items[1].1 {
+            BatchItemState::Failed(msg) => assert!(msg.contains("removed from the project"), "{}", msg),
+            other => panic!("expected a failed item, got {:?}", other),
+        }
+        assert!(p.batches[0].open, "c is still pending");
+        // a cancelled item is not retryable once its document is gone either
+        p.cancel_batch(&batch.id).unwrap();
+        p.remove_entry(&c.id).unwrap();
+        match &p.batches[0].items[2].1 {
+            BatchItemState::Failed(msg) => assert!(msg.contains("removed from the project"), "{}", msg),
+            other => panic!("expected a failed item, got {:?}", other),
+        }
+        assert!(!p.batches[0].open, "no runnable items are left");
+        // removing a document whose item is done keeps the history entry and its result
+        p.remove_entry(&a.id).unwrap();
+        assert_eq!(p.batches[0].items[0].1, BatchItemState::Done(ra.id.clone()));
+        assert!(p.results.iter().any(|r| r.id == ra.id));
+
+        let mut q = Project::open(&pdir).unwrap();
+        assert!(!q.recovered, "the project loads from its primary file, not from a backup");
+        assert_eq!(q.batches, p.batches);
+        assert_eq!(q.results.len(), 1);
+        assert!(q.docs.is_empty());
+        // the result's source is gone: freshness reports it as missing, never as current
+        assert!(matches!(q.freshness(&q.results[0]), Freshness::MissingSource(_)));
+        // failed items are not retried into a run
+        assert!(q.retry_batch(&batch.id).unwrap().is_empty());
+
+        // integrity: a stored file whose runnable (pending) item names a missing document is
+        // still refused — only finished or failed items may outlive their document
+        let pdir2 = tmp.path().join("proj2");
+        let mut p2 = Project::create(&pdir2, "Bad").unwrap();
+        let d = p2.import(&src_a, StorageChoice::Linked, None).unwrap();
+        let pr_b = p2.save_preset(None, "ORF", "document-report", &[]).unwrap();
+        p2.start_batch("run", &pr_b.reference(), &[d.id.clone()]).unwrap();
+        let path2 = pdir2.join("project.gcproj");
+        let text = fs::read_to_string(&path2).unwrap();
+        let needle = format!("{}\tpending\t", d.id);
+        assert!(text.contains(&needle), "{}", text);
+        fs::write(&path2, text.replacen(&needle, "doc-404\tpending\t", 1)).unwrap();
+        fs::remove_file(pdir2.join("project.gcproj.bak")).unwrap();
+        assert!(matches!(Project::open(&pdir2), Err(WsError::Corrupt(_))), "a runnable item needs its document");
     }
 
     #[test]

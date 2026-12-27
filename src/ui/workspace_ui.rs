@@ -334,7 +334,17 @@ impl WorkspaceUi {
         u
     }
 
+    /// Stop the batch worker (if any) and forget it. Its channel is dropped with it, so nothing
+    /// the old thread still sends can be applied to whatever project comes next.
+    fn detach_worker(&mut self) {
+        if let Some(w) = &self.worker {
+            w.cancel.store(true, Ordering::SeqCst);
+        }
+        self.worker = None;
+    }
+
     fn adopt(&mut self, p: Project) {
+        self.detach_worker();
         self.selected = p.selected.clone();
         self.focus = self.selected.first().cloned();
         self.anchor = self.selected.first().cloned();
@@ -456,10 +466,7 @@ impl WorkspaceUi {
     }
 
     pub fn close_project(&mut self) {
-        if let Some(w) = &self.worker {
-            w.cancel.store(true, Ordering::SeqCst);
-        }
-        self.worker = None;
+        self.detach_worker();
         self.project = None;
         self.visible = false;
         self.selected.clear();
@@ -970,21 +977,48 @@ impl WorkspaceUi {
 
     /// Spawn the worker thread for every unfinished item of the batch. Each item reads its input
     /// once, runs the operation and sends the draft back; the UI thread stores each outcome as it
-    /// arrives, so completed items survive a cancel, a crash or a restart.
+    /// arrives, so completed items survive a cancel, a crash or a restart. An unfinished item
+    /// whose input cannot be read (a removed document, a missing or unreadable file) is recorded
+    /// as failed right away, so every requested item gets a durable, visible outcome.
     pub fn launch_batch(&mut self, batch_id: &str) {
-        let Some(p) = &self.project else { return };
-        let Some(b) = p.batches.iter().find(|b| b.id == batch_id) else { return };
-        let preset_name = p.preset(&b.preset).map(|x| x.name.clone()).unwrap_or_else(|| b.name.clone());
-        let mut jobs: Vec<(String, String, u32, String, PathBuf)> = Vec::new();
-        for id in b.unfinished() {
-            if let (Some(d), Some(path), Ok(key)) = (p.doc(&id), p.content_path(&id), p.content_key(&id)) {
-                let label = p.display_label(&id);
-                jobs.push((id, label, d.revision, key, path));
+        let mut unreadable: Vec<(String, String)> = Vec::new();
+        let (preset_name, op, params, preset_ref, jobs) = {
+            let Some(p) = &self.project else { return };
+            let Some(b) = p.batches.iter().find(|b| b.id == batch_id) else { return };
+            let preset_name = p.preset(&b.preset).map(|x| x.name.clone()).unwrap_or_else(|| b.name.clone());
+            let mut jobs: Vec<(String, String, u32, String, PathBuf)> = Vec::new();
+            for id in b.unfinished() {
+                let Some(d) = p.doc(&id) else {
+                    unreadable.push((id, "the document is no longer in the project".to_string()));
+                    continue;
+                };
+                let Some(path) = p.content_path(&id) else {
+                    unreadable.push((id, "the document has no stored file".to_string()));
+                    continue;
+                };
+                match p.content_key(&id) {
+                    Ok(key) => {
+                        let label = p.display_label(&id);
+                        jobs.push((id, label, d.revision, key, path));
+                    }
+                    Err(e) => unreadable.push((id, format!("the input could not be read: {}", e))),
+                }
+            }
+            (preset_name, b.op.clone(), b.params.clone(), b.preset.clone(), jobs)
+        };
+        for (id, msg) in unreadable {
+            let label = self.label_of(&id);
+            let label = if label.is_empty() { id.clone() } else { label };
+            let res = self.project.as_mut().map(|p| p.set_batch_item(batch_id, &id, BatchItemState::Failed(msg.clone())));
+            if let Some(Ok(())) = res {
+                self.touch();
+                self.status = tf("{} failed: {}", &[&label, &msg]);
+                self.status_err = true;
             }
         }
-        let op = b.op.clone();
-        let params = b.params.clone();
-        let preset_ref = b.preset.clone();
+        if jobs.is_empty() {
+            return;
+        }
         let bid = batch_id.to_string();
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -1479,13 +1513,20 @@ impl WorkspaceUi {
                 WsAct::DeletePreset(id) => {
                     let id = id.clone();
                     let res = self.project.as_mut().map(|p| p.remove_preset(&id));
-                    if let Some(Ok(())) = res {
-                        if self.preset.edit_id.as_deref() == Some(id.as_str()) {
-                            self.preset.edit_id = None;
+                    match res {
+                        Some(Ok(())) => {
+                            if self.preset.edit_id.as_deref() == Some(id.as_str()) {
+                                self.preset.edit_id = None;
+                            }
+                            self.touch();
+                            self.status = tr("Preset removed — earlier results keep their parameters").to_string();
+                            self.status_err = false;
                         }
-                        self.touch();
-                        self.status = tr("Preset removed — earlier results keep their parameters").to_string();
-                        self.status_err = false;
+                        Some(Err(e)) => {
+                            self.status = e.to_string();
+                            self.status_err = true;
+                        }
+                        None => {}
                     }
                 }
                 WsAct::ToggleTarget(id) => {
@@ -2439,7 +2480,15 @@ impl WorkspaceUi {
         let head = p.result_head(&r.id).map(|h| h.id.clone()).unwrap_or_else(|| r.id.clone());
         let prev = p.result_previous(&r.id).cloned();
         let diff = p.compare_result(&r.id);
-        let inputs: Vec<(String, String, u32, String)> = r.inputs.iter().map(|i| (i.doc_id.clone(), p.display_label(&i.doc_id), i.revision, match p.content_key(&i.doc_id) { Err(_) => tr("source missing").to_string(), Ok(k) if k == i.content_key => tr("content unchanged").to_string(), Ok(_) => tr("content changed since this run").to_string() })).collect();
+        let inputs: Vec<(String, String, u32, String)> = r
+            .inputs
+            .iter()
+            .map(|i| {
+                let l = p.display_label(&i.doc_id);
+                let label = if l.is_empty() { tf("{} (no longer in the project)", &[&i.doc_id]) } else { l };
+                (i.doc_id.clone(), label, i.revision, match p.content_key(&i.doc_id) { Err(_) => tr("source missing").to_string(), Ok(k) if k == i.content_key => tr("content unchanged").to_string(), Ok(_) => tr("content changed since this run").to_string() })
+            })
+            .collect();
         let has_src: Vec<bool> = r.inputs.iter().map(|i| p.doc(&i.doc_id).is_some()).collect();
         let deps: Vec<(String, String)> = p.results.iter().filter(|x| x.id != r.id && x.inputs.iter().any(|di| r.inputs.iter().any(|ri| ri.doc_id == di.doc_id))).map(|x| (x.id.clone(), x.name.clone())).collect();
         let title = r.name.clone();
@@ -2848,7 +2897,7 @@ impl WorkspaceUi {
                         });
                         ui.label(egui::RichText::new(format!("{} · {}", workflow::op_name(&b.op).unwrap_or(&b.op), b.params.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join(" "))).size(11.0).color(theme::TEXT_MUTED()));
                         for (doc, st) in &b.items {
-                            let label = self.project.as_ref().map(|p| p.display_label(doc)).unwrap_or_else(|| doc.clone());
+                            let label = self.project.as_ref().map(|p| p.display_label(doc)).filter(|l| !l.is_empty()).unwrap_or_else(|| doc.clone());
                             let (col, text) = match st {
                                 BatchItemState::Pending => (theme::TEXT_MUTED(), tr("pending").to_string()),
                                 BatchItemState::Cancelled => (theme::AMBER(), tr("cancelled").to_string()),

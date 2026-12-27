@@ -414,6 +414,121 @@ fn create_never_resets_and_cancelled_batches_retry_through_the_ui() {
 }
 
 #[test]
+fn switching_projects_detaches_the_running_batch_worker() {
+    use genecraft::ui::workspace_ui::{BatchWorker, WorkerMsg};
+    use genecraft::workspace::{BatchItemState, ResultDraft};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{mpsc, Arc};
+    let tmp = Tmp::new("switch");
+    let src = tmp.path().join("x.fasta");
+    write(&src, &fasta("x", &orf_seq()));
+    let dir_a = tmp.path().join("A");
+    let dir_b = tmp.path().join("B");
+    let mut ui = WorkspaceUi::new();
+    // project A
+    assert!(ui.create_project(dir_a.to_str().unwrap(), "Project A"));
+    assert!(ui.import_file(src.to_str().unwrap(), false, None));
+    let pr_a = ui.save_preset(None, "ORF", workflow::DOCUMENT_REPORT, &[]).unwrap();
+    let doc_a = ui.project.as_ref().unwrap().docs[0].id.clone();
+    // project B gets the same document, preset and batch ids: ids are project-local
+    assert!(ui.create_project(dir_b.to_str().unwrap(), "Project B"));
+    assert!(ui.import_file(src.to_str().unwrap(), false, None));
+    let pr_b = ui.save_preset(None, "ORF", workflow::DOCUMENT_REPORT, &[]).unwrap();
+    let doc_b = ui.project.as_ref().unwrap().docs[0].id.clone();
+    let batch_b = ui.project.as_mut().unwrap().start_batch("Run", &pr_b.reference(), &[doc_b.clone()]).unwrap();
+    assert_eq!((doc_a.as_str(), pr_a.id.as_str(), pr_a.version), (doc_b.as_str(), pr_b.id.as_str(), pr_b.version));
+
+    // open A, pretend its batch worker is still running, then switch to B while it runs
+    assert!(ui.open_project(dir_a.to_str().unwrap()));
+    let (tx, rx) = mpsc::channel::<WorkerMsg>();
+    let cancel = Arc::new(AtomicBool::new(false));
+    ui.worker = Some(BatchWorker { batch_id: batch_b.id.clone(), rx, cancel: cancel.clone() });
+    assert!(ui.open_project(dir_b.to_str().unwrap()));
+    assert!(ui.worker.is_none(), "the old worker is detached when another project is adopted");
+    assert!(cancel.load(Ordering::SeqCst), "the old worker is told to stop");
+    // a message the old worker still sends (same batch and document ids) reaches nobody:
+    // project B's pending batch stays pending and no result from project A appears in it
+    let draft = ResultDraft {
+        name: "leaked".into(),
+        op: workflow::DOCUMENT_REPORT.into(),
+        op_version: 1,
+        params: vec![],
+        inputs: vec![],
+        output: "leaked output".into(),
+        summary: "leaked".into(),
+        supersedes: None,
+        preset: None,
+    };
+    let _ = tx.send(WorkerMsg::Item(doc_b.clone(), Ok(draft)));
+    let _ = tx.send(WorkerMsg::Done);
+    assert!(!ui.poll_worker());
+    let p = ui.project.as_ref().unwrap();
+    assert_eq!(p.name, "Project B");
+    assert_eq!(p.batches[0].items[0].1, BatchItemState::Pending);
+    assert!(p.results.is_empty(), "nothing from the old project's worker is stored in the new one");
+    assert!(p.batches[0].open);
+
+    // creating a project goes through the same path: an old worker is detached too
+    let (_tx2, rx2) = mpsc::channel::<WorkerMsg>();
+    let cancel2 = Arc::new(AtomicBool::new(false));
+    ui.worker = Some(BatchWorker { batch_id: batch_b.id.clone(), rx: rx2, cancel: cancel2.clone() });
+    let dir_c = tmp.path().join("C");
+    assert!(ui.create_project(dir_c.to_str().unwrap(), "Project C"));
+    assert!(ui.worker.is_none());
+    assert!(cancel2.load(Ordering::SeqCst));
+    // project B on disk never saw the leaked result either
+    assert!(Project::open(&dir_b).unwrap().results.is_empty());
+}
+
+#[test]
+fn unreadable_batch_inputs_get_a_durable_failed_outcome() {
+    use genecraft::workspace::BatchItemState;
+    let tmp = Tmp::new("unreadable");
+    let a_path = tmp.path().join("a.fasta");
+    let b_path = tmp.path().join("b.fasta");
+    write(&a_path, &fasta("a", &orf_seq()));
+    write(&b_path, &fasta("b", &orf_seq()));
+    let pdir = tmp.path().join("proj");
+    let mut ui = WorkspaceUi::new();
+    assert!(ui.create_project(pdir.to_str().unwrap(), "Inputs"));
+    assert!(ui.import_file(a_path.to_str().unwrap(), false, None));
+    assert!(ui.import_file(b_path.to_str().unwrap(), false, None));
+    let (a, b) = {
+        let p = ui.project.as_ref().unwrap();
+        (p.docs[0].id.clone(), p.docs[1].id.clone())
+    };
+    let pr = ui.save_preset(None, "ORF", workflow::DOCUMENT_REPORT, &[]).unwrap();
+    // the linked source file of document a disappears before the batch runs
+    fs::remove_file(&a_path).unwrap();
+    assert!(ui.start_batch("Run", &pr.reference(), &[a.clone(), b.clone()]));
+    assert!(ui.status_err && ui.status.contains("could not be read"), "the unreadable input is reported at once: {}", ui.status);
+    wait_worker(&mut ui);
+    let p = ui.project.as_ref().unwrap();
+    match &p.batches[0].items[0].1 {
+        BatchItemState::Failed(msg) => assert!(msg.contains("could not be read"), "{}", msg),
+        other => panic!("expected a failed item for the unreadable input, got {:?}", other),
+    }
+    assert!(matches!(p.batches[0].items[1].1, BatchItemState::Done(_)), "the readable item still runs");
+    assert!(!p.batches[0].open, "every requested item has an outcome");
+    assert_eq!(p.results.len(), 1);
+    // the outcome is saved: reopening shows the same failure instead of a pending item
+    let q = Project::open(&pdir).unwrap();
+    assert_eq!(q.batches[0].items, p.batches[0].items.clone());
+    assert!(matches!(q.batches[0].items[0].1, BatchItemState::Failed(_)));
+    // a batch whose only input is unreadable is finished at once and leaves no worker behind
+    assert!(ui.start_batch("Run again", &pr.reference(), &[a.clone()]));
+    assert!(ui.worker.is_none());
+    let p = ui.project.as_ref().unwrap();
+    assert!(!p.batches[1].open);
+    assert!(matches!(p.batches[1].items[0].1, BatchItemState::Failed(_)));
+    // nothing pending is left to retry
+    let second = p.batches[1].id.clone();
+    ui.retry_batch(&second);
+    assert!(ui.worker.is_none());
+    assert_eq!(Project::open(&pdir).unwrap().batches.len(), 2);
+}
+
+#[test]
 fn workspace_screen_renders_every_view_headlessly() {
     let tmp = Tmp::new("render");
     let src = tmp.path().join("a.fasta");
