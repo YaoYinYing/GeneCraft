@@ -63,7 +63,7 @@ OPTIONS:
 ```
 
 Settings are saved in the user configuration folder and cached downloads in the user cache folder
-(see [Settings and cache](../FEATURE.md#interface)): `~/.config/genecraft/settings.conf` and
+(see [Settings and cache](../FEATURE.md#interface)): `~/.config/genecraft/settings.db` and
 `~/.cache/genecraft/` on Linux, `~/Library/Application Support/GeneCraft/` and
 `~/Library/Caches/GeneCraft/` on macOS, `%APPDATA%\GeneCraft\` and `%LOCALAPPDATA%\GeneCraft\cache\`
 on Windows; `GENECRAFT_CONFIG_DIR` and `GENECRAFT_CACHE_DIR` override them.
@@ -117,9 +117,9 @@ Preferences, the window layout choices and the recent-project list are stored pe
 
 | OS | Settings | Cache (downloaded updates) |
 | --- | --- | --- |
-| Linux | `$XDG_CONFIG_HOME/genecraft/settings.conf` (default `~/.config/genecraft/`) | `$XDG_CACHE_HOME/genecraft/` (default `~/.cache/genecraft/`) |
-| macOS | `~/Library/Application Support/GeneCraft/settings.conf` | `~/Library/Caches/GeneCraft/` |
-| Windows | `%APPDATA%\GeneCraft\settings.conf` | `%LOCALAPPDATA%\GeneCraft\cache\` |
+| Linux | `$XDG_CONFIG_HOME/genecraft/settings.db` (default `~/.config/genecraft/`) | `$XDG_CACHE_HOME/genecraft/` (default `~/.cache/genecraft/`) |
+| macOS | `~/Library/Application Support/GeneCraft/settings.db` | `~/Library/Caches/GeneCraft/` |
+| Windows | `%APPDATA%\GeneCraft\settings.db` | `%LOCALAPPDATA%\GeneCraft\cache\` |
 
 The primer database lives next to the settings in `primers.tsv` unless `GENECRAFT_PRIMER_DB`
 names another file. Experiment workspace projects are self-contained folders (see

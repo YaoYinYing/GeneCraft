@@ -8,10 +8,18 @@
 //! | macOS    | `~/Library/Application Support/GeneCraft`          | `~/Library/Caches/GeneCraft`          |
 //! | Windows  | `%APPDATA%\GeneCraft`                              | `%LOCALAPPDATA%\GeneCraft\cache`      |
 //!
-//! `GENECRAFT_CONFIG_DIR` and `GENECRAFT_CACHE_DIR` override the two folders. The settings file
-//! is a small `key=value` text file called `settings.conf`.
+//! `GENECRAFT_CONFIG_DIR` and `GENECRAFT_CACHE_DIR` override the two folders. Preferences are
+//! stored in a small SQLite database called `settings.db`: one table, `settings (key TEXT PRIMARY
+//! KEY, value TEXT NOT NULL)`, one row per preference. An older `settings.conf` text file next
+//! to it is imported once on first load and renamed to `settings.conf.migrated`.
 
+use rusqlite::{params, Connection};
 use std::path::{Path, PathBuf};
+
+/// Name of the SQLite table that holds the settings (one `key` / `value` row per preference).
+pub const TABLE: &str = "settings";
+/// Name of the settings database inside [`config_dir`].
+pub const DB_FILE: &str = "settings.db";
 
 /// Which operating system the folders are for (so every platform's layout can be tested).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,9 +95,20 @@ pub fn cache_dir() -> PathBuf {
     cache_dir_for(Os::current(), xdg.as_deref(), home.as_deref(), local.as_deref()).unwrap_or_else(|| std::env::temp_dir().join("genecraft-cache"))
 }
 
-/// Full path of the settings file (`settings.conf` inside [`config_dir`]).
+/// Full path of the settings database (`settings.db` inside [`config_dir`]).
 pub fn settings_path() -> PathBuf {
-    config_dir().join("settings.conf")
+    config_dir().join(DB_FILE)
+}
+
+fn open_db(path: &Path) -> rusqlite::Result<Connection> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let conn = Connection::open(path)?;
+    conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {TABLE} (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)"))?;
+    Ok(conn)
 }
 
 /// User preferences that outlive a session.
@@ -150,8 +169,8 @@ fn parse_bool(v: &str) -> Option<bool> {
 }
 
 impl Settings {
-    /// Read settings from the text of a settings file. Unknown keys and invalid values are
-    /// ignored, so a damaged file still yields usable settings.
+    /// Read settings from the text of an older `settings.conf` file (used to import it once).
+    /// Unknown keys and invalid values are ignored, so a damaged file still yields usable settings.
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
         for line in text.lines() {
@@ -242,7 +261,39 @@ impl Settings {
         s
     }
 
-    /// Text written to the settings file.
+    /// The settings as `(key, value)` rows of the `settings` table: one row per preference.
+    pub fn rows(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("theme", self.theme.clone()),
+            ("lang", self.lang.clone()),
+            ("tour_on_start", self.tour_on_start.to_string()),
+            ("show_sidebar", self.show_sidebar.to_string()),
+            ("show_desc_panel", self.show_desc_panel.to_string()),
+            ("last_dir", self.last_dir.clone().unwrap_or_default()),
+            ("map_watermark", self.map_watermark.to_string()),
+            ("map_watermark_text", self.map_watermark_text.clone()),
+            ("primer_order_template", self.primer_order_template.clone().unwrap_or_default()),
+            ("mutagenesis_species", self.mutagenesis_species.clone()),
+            ("mutagenesis_recent_species", self.mutagenesis_recent_species.join(",")),
+            ("mutagenesis_ignore_wt", self.mutagenesis_ignore_wt.to_string()),
+            ("recent_projects", self.recent_projects.join("|")),
+        ]
+    }
+
+    /// Settings built from `(key, value)` rows of the `settings` table (same rules as [`parse`](Settings::parse)).
+    pub fn from_rows(rows: &[(String, String)]) -> Settings {
+        let mut text = String::new();
+        for (k, v) in rows {
+            text.push_str(k);
+            text.push('=');
+            text.push_str(v);
+            text.push('\n');
+        }
+        Settings::parse(&text)
+    }
+
+    /// Text form of the settings (the format of the older `settings.conf` files; used by the
+    /// one-time import and by tests).
     pub fn to_text(&self) -> String {
         format!(
             "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\nrecent_projects={}\n",
@@ -250,28 +301,78 @@ impl Settings {
         )
     }
 
-    /// Load settings from `path`; a missing or unreadable file gives the defaults.
+    /// Load settings from the SQLite database at `path` (table `settings`); a missing or
+    /// unreadable database gives the defaults. When the database does not exist yet and an older
+    /// `settings.conf` sits next to it, that file is imported once and renamed to
+    /// `settings.conf.migrated`.
     pub fn load_from(path: &Path) -> Settings {
-        std::fs::read_to_string(path).map(|t| Settings::parse(&t)).unwrap_or_default()
+        migrate_conf(path);
+        read_db(path).unwrap_or_default()
     }
 
-    /// Write the settings to `path`, creating the folder when needed.
+    /// Write the settings into the SQLite database at `path`, creating the folder and the
+    /// `settings` table when needed. All rows are replaced in one transaction.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
+        (|| -> rusqlite::Result<()> {
+            let mut conn = open_db(path)?;
+            let tx = conn.transaction()?;
+            tx.execute(&format!("DELETE FROM {TABLE}"), [])?;
+            {
+                let mut st = tx.prepare(&format!("INSERT INTO {TABLE} (key, value) VALUES (?1, ?2)"))?;
+                for (k, v) in self.rows() {
+                    st.execute(params![k, v])?;
+                }
             }
-        }
-        std::fs::write(path, self.to_text())
+            tx.commit()
+        })()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
     }
 }
 
-/// Load the user's settings file (defaults when there is none yet).
+/// Read the `settings` rows of an existing database; `None` when the file does not exist, is not
+/// a SQLite database or has no `settings` table.
+fn read_db(path: &Path) -> Option<Settings> {
+    if !path.is_file() {
+        return None;
+    }
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let mut st = conn.prepare(&format!("SELECT key, value FROM {TABLE}")).ok()?;
+    let rows: Vec<(String, String)> = st
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .ok()?
+        .filter_map(|r| r.ok())
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    Some(Settings::from_rows(&rows))
+}
+
+/// One-time migration of an older `settings.conf` text file next to a database that does not
+/// exist yet: write the parsed settings into the database and keep the old file as
+/// `settings.conf.migrated`.
+fn migrate_conf(db_path: &Path) {
+    if db_path.exists() {
+        return;
+    }
+    let Some(dir) = db_path.parent() else { return };
+    let conf = dir.join("settings.conf");
+    if !conf.is_file() {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(&conf) else { return };
+    let s = Settings::parse(&text);
+    if s.save_to(db_path).is_ok() {
+        let _ = std::fs::rename(&conf, dir.join("settings.conf.migrated"));
+    }
+}
+
+/// Load the user's settings (defaults when there is none yet).
 pub fn load() -> Settings {
     Settings::load_from(&settings_path())
 }
 
-/// Save the user's settings file.
+/// Save the user's settings.
 pub fn save(s: &Settings) -> std::io::Result<()> {
     s.save_to(&settings_path())
 }
@@ -336,12 +437,13 @@ mod tests {
     }
 
     #[test]
-    fn save_and_load_from_a_file() {
+    fn save_and_load_through_the_sqlite_settings_table() {
         let dir = std::env::temp_dir().join(format!("genecraft_settings_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("nested").join("settings.conf");
+        let path = dir.join("nested").join(DB_FILE);
         // nothing saved yet: defaults
         assert_eq!(Settings::load_from(&path), Settings::default());
+        assert!(!path.exists(), "loading does not create the database");
         let s = Settings {
             theme: "dark".to_string(),
             lang: "ja".to_string(),
@@ -360,15 +462,44 @@ mod tests {
         s.save_to(&path).unwrap();
         assert!(path.exists());
         assert_eq!(Settings::load_from(&path), s);
-        // the file lives in the configured folder and is plain text
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("theme=dark") && text.contains("lang=ja") && text.contains("tour_on_start=false"));
-        assert!(text.contains("last_dir=/home/tester/dna"));
-        assert!(text.contains("map_watermark=false") && text.contains("map_watermark_text=Made in the lab"));
-        assert!(text.contains("primer_order_template=/home/tester/order form.xlsx"));
-        assert_eq!(Settings::parse("primer_order_template=\n").primer_order_template, None);
-        assert!(text.contains("recent_projects=/home/tester/proj-a|/home/tester/proj b"));
-        assert!(text.contains("mutagenesis_species=human") && text.contains("mutagenesis_recent_species=human,ecoli") && text.contains("mutagenesis_ignore_wt=true"));
+        // it is a real SQLite database with one `settings` table holding key/value rows
+        let head = std::fs::read(&path).unwrap();
+        assert!(head.starts_with(b"SQLite format 3\0"), "SQLite file header");
+        let conn = Connection::open(&path).unwrap();
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect();
+        assert_eq!(tables, vec![TABLE.to_string()], "one settings table");
+        let get = |k: &str| -> String { conn.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| r.get(0)).unwrap() };
+        assert_eq!(get("theme"), "dark");
+        assert_eq!(get("lang"), "ja");
+        assert_eq!(get("tour_on_start"), "false");
+        assert_eq!(get("last_dir"), "/home/tester/dna");
+        assert_eq!(get("map_watermark"), "false");
+        assert_eq!(get("map_watermark_text"), "Made in the lab");
+        assert_eq!(get("primer_order_template"), "/home/tester/order form.xlsx");
+        assert_eq!(get("recent_projects"), "/home/tester/proj-a|/home/tester/proj b");
+        assert_eq!(get("mutagenesis_species"), "human");
+        assert_eq!(get("mutagenesis_recent_species"), "human,ecoli");
+        assert_eq!(get("mutagenesis_ignore_wt"), "true");
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, s.rows().len() as i64, "one row per preference");
+        drop(conn);
+        // saving again replaces rows instead of duplicating them
+        let mut s2 = s.clone();
+        s2.theme = "light".to_string();
+        s2.save_to(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, s.rows().len() as i64);
+        drop(conn);
+        assert_eq!(Settings::load_from(&path).theme, "light");
+        // the text form still parses the same keys (old settings.conf files)
+        assert_eq!(Settings::parse(&s.to_text()), s);
         let m = Settings::parse("mutagenesis_species=Minimal\nmutagenesis_recent_species=worm,fly,bogus,worm,rat,mouse,human,yeast\nmutagenesis_ignore_wt=1\nmutagenesis_species_extra=1\n");
         assert_eq!(m.mutagenesis_species, "minimal");
         assert_eq!(m.mutagenesis_recent_species, vec!["worm", "fly", "rat", "mouse", "human"]);
@@ -378,10 +509,38 @@ mod tests {
         assert!(!bad.mutagenesis_ignore_wt);
         assert_eq!(Settings::parse("map_watermark=off\nmap_watermark_text=\n").map_watermark, false);
         assert_eq!(Settings::parse("map_watermark_text=\n").map_watermark_text, "");
-        // an empty last_dir means "none remembered"
         assert_eq!(Settings::parse("last_dir=\n").last_dir, None);
-        assert_eq!(settings_path().file_name().unwrap(), "settings.conf");
+        assert_eq!(settings_path().file_name().unwrap(), "settings.db");
         assert!(settings_path().starts_with(config_dir()));
+        // a damaged database gives the defaults instead of failing
+        std::fs::write(&path, b"not a database").unwrap();
+        assert_eq!(Settings::load_from(&path), Settings::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_settings_conf_is_imported_once_and_kept_as_migrated() {
+        let dir = std::env::temp_dir().join(format!("genecraft_settings_migrate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join(DB_FILE);
+        let conf = dir.join("settings.conf");
+        std::fs::write(&conf, "theme=dark\nlang=zh\nshow_sidebar=false\nrecent_projects=/a/proj|/b/proj\n").unwrap();
+        // first load: the text file is parsed into the database and renamed
+        let s = Settings::load_from(&db);
+        assert_eq!((s.theme.as_str(), s.lang.as_str()), ("dark", "zh"));
+        assert!(!s.show_sidebar);
+        assert_eq!(s.recent_projects, vec!["/a/proj".to_string(), "/b/proj".to_string()]);
+        assert!(db.is_file() && !conf.exists(), "the old file is moved aside");
+        assert!(dir.join("settings.conf.migrated").is_file());
+        // later loads come from the database only (the migrated file is not read again)
+        let mut s2 = s.clone();
+        s2.theme = "light".to_string();
+        s2.save_to(&db).unwrap();
+        assert_eq!(Settings::load_from(&db).theme, "light");
+        // a database that exists is never overwritten from a conf file
+        std::fs::write(&conf, "theme=dark\n").unwrap();
+        assert_eq!(Settings::load_from(&db).theme, "light");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

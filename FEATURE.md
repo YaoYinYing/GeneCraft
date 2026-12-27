@@ -412,12 +412,12 @@ everyone who can reach it:
 
   | OS | Settings | Cache (downloaded updates) |
   | --- | --- | --- |
-  | Linux | `$XDG_CONFIG_HOME/genecraft/settings.conf` (default `~/.config/genecraft/`) | `$XDG_CACHE_HOME/genecraft/` (default `~/.cache/genecraft/`) |
-  | macOS | `~/Library/Application Support/GeneCraft/settings.conf` | `~/Library/Caches/GeneCraft/` |
-  | Windows | `%APPDATA%\GeneCraft\settings.conf` | `%LOCALAPPDATA%\GeneCraft\cache\` |
+  | Linux | `$XDG_CONFIG_HOME/genecraft/settings.db` (default `~/.config/genecraft/`) | `$XDG_CACHE_HOME/genecraft/` (default `~/.cache/genecraft/`) |
+  | macOS | `~/Library/Application Support/GeneCraft/settings.db` | `~/Library/Caches/GeneCraft/` |
+  | Windows | `%APPDATA%\GeneCraft\settings.db` | `%LOCALAPPDATA%\GeneCraft\cache\` |
 
   `GENECRAFT_CONFIG_DIR` and `GENECRAFT_CACHE_DIR` override both locations (useful for portable
-  setups and tests). The settings file is plain `key=value` text. The primer database is stored
+  setups and tests). Settings are stored in a small SQLite database (`settings.db`, table `settings` with one `key`/`value` row per preference); an older `settings.conf` text file is imported once and renamed to `settings.conf.migrated`. The primer database is stored
   next to it in `primers.tsv` (tab-separated text, one line per primer) unless
   `GENECRAFT_PRIMER_DB` names another file.
 - Integrated screenshot mode for automated UI checks (`--screenshot`).

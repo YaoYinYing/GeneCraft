@@ -55,9 +55,9 @@ OPTIONS:
 
 FILES:
     Settings (theme, language, tour, panels) are saved in the user configuration folder:
-      Linux    $XDG_CONFIG_HOME/genecraft/settings.conf  (default ~/.config/genecraft)
-      macOS    ~/Library/Application Support/GeneCraft/settings.conf
-      Windows  %APPDATA%\\GeneCraft\\settings.conf
+      Linux    $XDG_CONFIG_HOME/genecraft/settings.db  (default ~/.config/genecraft)
+      macOS    ~/Library/Application Support/GeneCraft/settings.db
+      Windows  %APPDATA%\\GeneCraft\\settings.db
     Cached downloads live in the user cache folder (~/.cache/genecraft, ~/Library/Caches/GeneCraft
     or %LOCALAPPDATA%\\GeneCraft\\cache). GENECRAFT_CONFIG_DIR and GENECRAFT_CACHE_DIR override both.
     File dialogs use the operating system's own chooser (zenity/kdialog on Linux, the macOS panel,
