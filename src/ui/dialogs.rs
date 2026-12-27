@@ -43,6 +43,7 @@ pub enum Dialog {
     MolView(Box<super::molview::MolViewState>),
     Portal(super::portal_dialog::PortalState),
     Biosamples(super::biosamples_dialog::BiosamplesState),
+    SnapGeneSync(Box<super::snapgene_sync_dialog::SnapGeneSyncState>),
     Upgrade(super::upgrade_dialog::UpgradeState),
     Assemble(super::assemble_dialog::AssembleState),
     Prefs,

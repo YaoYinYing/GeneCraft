@@ -450,6 +450,7 @@ impl App {
             "prefs" | "preferences" | "settings" => Dialog::Prefs,
             "portal" | "web" => Dialog::Portal(super::portal_dialog::PortalState::new(&self.docs, self.active)),
             "biosamples" => Dialog::Biosamples(super::biosamples_dialog::BiosamplesState::new()),
+            "snapgene" | "snapgene_sync" | "snapgene-sync" => Dialog::SnapGeneSync(Box::new(super::snapgene_sync_dialog::SnapGeneSyncState::new())),
             "portal_run" | "web_run" => {
                 let mut st = super::portal_dialog::PortalState::new(&self.docs, self.active);
                 st.start();
@@ -1295,6 +1296,10 @@ impl App {
         ui.separator();
         if ui.button(tr("Biosamples…")).clicked() {
             actions.push(Action::OpenBiosamplesDialog);
+            ui.close_menu();
+        }
+        if ui.button(tr("SnapGene Sync…")).clicked() {
+            actions.push(Action::OpenSnapGeneSyncDialog);
             ui.close_menu();
         }
         if ui.button(tr("Team Web Portal…")).clicked() {
@@ -2169,6 +2174,7 @@ impl App {
             }
             Dialog::Portal(st) => super::portal_dialog::portal_dialog(ctx, st),
             Dialog::Biosamples(st) => super::biosamples_dialog::biosamples_dialog(ctx, st, &mut dacts),
+            Dialog::SnapGeneSync(st) => super::snapgene_sync_dialog::snapgene_sync_dialog(ctx, st, &mut dacts),
             Dialog::Upgrade(st) => {
                 let (keep, uacts) = super::upgrade_dialog::upgrade_dialog(ctx, st);
                 dacts.extend(uacts);

@@ -35,6 +35,7 @@ pub mod crispr;
 pub mod primer_db;
 pub mod rnafold;
 pub mod samples;
+pub mod snapgene_sync;
 pub mod sequtil;
 pub mod structure3d;
 pub mod trace;

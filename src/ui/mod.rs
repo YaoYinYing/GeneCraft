@@ -6,6 +6,7 @@ pub mod map_export;
 pub mod map_export_dialog;
 pub mod vector_export;
 pub mod seq_view;
+pub mod snapgene_sync_dialog;
 pub mod tables;
 pub mod dialogs;
 pub mod cloning_dialogs;
@@ -229,6 +230,10 @@ pub enum Action {
     /// Ask for a destination and save the cloning-process diagram of the active primer design as SVG.
     ExportProtocolSvg,
     ExportProtocolSvgTo(std::path::PathBuf),
+    /// Open the SnapGene sync dialog (one-way migration of a SnapGene data folder).
+    OpenSnapGeneSyncDialog,
+    /// Run the SnapGene sync for a folder.
+    SyncSnapGeneData(std::path::PathBuf),
     OpenGatewayDialog,
     OpenRevTransDialog,
     OpenPropsDialog,

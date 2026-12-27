@@ -1248,6 +1248,45 @@ impl App {
             Action::OpenBiosamplesDialog => {
                 self.dialog = Dialog::Biosamples(super::biosamples_dialog::BiosamplesState::new());
             }
+            Action::OpenSnapGeneSyncDialog => {
+                self.dialog = Dialog::SnapGeneSync(Box::new(super::snapgene_sync_dialog::SnapGeneSyncState::new()));
+            }
+            Action::SyncSnapGeneData(dir) => {
+                let db = match &self.dialog {
+                    Dialog::SnapGeneSync(st) => st.db.clone(),
+                    _ => genecraft::snapgene_sync::db_path(),
+                };
+                let lib = genecraft::snapgene_sync::library_dir();
+                match genecraft::snapgene_sync::sync(&dir, &db, &lib, &self.primer_db) {
+                    Ok(rep) => {
+                        if !rep.primers_added.is_empty() {
+                            self.primer_db.extend(rep.primers_added.iter().cloned());
+                            let _ = self.save_primer_db();
+                        }
+                        let summary = if rep.changed() == 0 {
+                            tf("Everything is already up to date ({} file(s) checked).", &[&(rep.skipped + rep.unreadable).to_string()])
+                        } else {
+                            tf(
+                                "Imported {} new and updated {} changed file(s) into {}; {} primer(s) added to the primer database.",
+                                &[&rep.imported.to_string(), &rep.updated.to_string(), &rep.library.display().to_string(), &rep.primers_added.len().to_string()],
+                            )
+                        };
+                        self.set_status(&summary, 1);
+                        if let Dialog::SnapGeneSync(st) = &mut self.dialog {
+                            st.reload();
+                            st.msg = summary;
+                            st.msg_err = false;
+                        }
+                    }
+                    Err(e) => {
+                        self.set_status(&e, 2);
+                        if let Dialog::SnapGeneSync(st) = &mut self.dialog {
+                            st.msg = e;
+                            st.msg_err = true;
+                        }
+                    }
+                }
+            }
             Action::OpenBiosample(path) => {
                 self.open_path(path.clone());
             }
