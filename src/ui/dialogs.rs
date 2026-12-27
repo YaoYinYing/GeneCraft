@@ -438,7 +438,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for c in model::FEATURE_PALETTE {
                         let (r, resp) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::click());
-                        let col = model::parse_hex_color(c);
+                        let col = theme::cb(model::parse_hex_color(c));
                         ui.painter().rect_filled(r, 3.0, col);
                         let sel = st.color.eq_ignore_ascii_case(c);
                         ui.painter().rect_stroke(
@@ -1100,7 +1100,7 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, ac
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut st.selected[i], "");
                             let (r, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
-                            ui.painter().rect_filled(r, 3.0, model::parse_hex_color(&d.color));
+                            ui.painter().rect_filled(r, 3.0, theme::cb(model::parse_hex_color(&d.color)));
                             ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, theme::lit(0x70, 0x7b, 0x89)), egui::StrokeKind::Inside);
                             ui.allocate_ui_with_layout(Vec2::new(190.0, 20.0), Layout::left_to_right(Align::Center), |ui| {
                                 ui.label(egui::RichText::new(&d.name).font(theme::bold(12.5)).color(theme::TEXT()));

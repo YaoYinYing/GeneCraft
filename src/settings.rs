@@ -138,6 +138,8 @@ pub struct Settings {
     pub mutagenesis_ignore_wt: bool,
     /// Recently opened experiment project folders, most recent first (at most eight).
     pub recent_projects: Vec<String>,
+    /// Colour-blind-friendly palette (Okabe–Ito hue families) for status and feature colours.
+    pub color_blind: bool,
 }
 
 impl Default for Settings {
@@ -156,6 +158,7 @@ impl Default for Settings {
             mutagenesis_recent_species: Vec::new(),
             mutagenesis_ignore_wt: false,
             recent_projects: Vec::new(),
+            color_blind: false,
         }
     }
 }
@@ -244,6 +247,11 @@ impl Settings {
                         s.mutagenesis_ignore_wt = b;
                     }
                 }
+                "color_blind" => {
+                    if let Some(b) = parse_bool(v) {
+                        s.color_blind = b;
+                    }
+                }
                 "recent_projects" => {
                     let mut list: Vec<String> = Vec::new();
                     for tok in v.split('|') {
@@ -277,6 +285,7 @@ impl Settings {
             ("mutagenesis_recent_species", self.mutagenesis_recent_species.join(",")),
             ("mutagenesis_ignore_wt", self.mutagenesis_ignore_wt.to_string()),
             ("recent_projects", self.recent_projects.join("|")),
+            ("color_blind", self.color_blind.to_string()),
         ]
     }
 
@@ -296,8 +305,8 @@ impl Settings {
     /// one-time import and by tests).
     pub fn to_text(&self) -> String {
         format!(
-            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\nrecent_projects={}\n",
-            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.recent_projects.join("|")
+            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\nrecent_projects={}\ncolor_blind={}\n",
+            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.recent_projects.join("|"), self.color_blind
         )
     }
 
@@ -458,6 +467,7 @@ mod tests {
             mutagenesis_recent_species: vec!["human".to_string(), "ecoli".to_string()],
             mutagenesis_ignore_wt: true,
             recent_projects: vec!["/home/tester/proj-a".to_string(), "/home/tester/proj b".to_string()],
+            color_blind: true,
         };
         s.save_to(&path).unwrap();
         assert!(path.exists());
@@ -486,6 +496,7 @@ mod tests {
         assert_eq!(get("mutagenesis_species"), "human");
         assert_eq!(get("mutagenesis_recent_species"), "human,ecoli");
         assert_eq!(get("mutagenesis_ignore_wt"), "true");
+        assert_eq!(get("color_blind"), "true");
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
         assert_eq!(count, s.rows().len() as i64, "one row per preference");
         drop(conn);

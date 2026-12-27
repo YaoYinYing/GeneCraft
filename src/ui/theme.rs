@@ -49,6 +49,59 @@ pub fn is_dark() -> bool {
     DARK.load(Ordering::Relaxed)
 }
 
+static COLOR_BLIND: AtomicBool = AtomicBool::new(false);
+
+/// True when the colour-blind-friendly palette is active.
+pub fn is_color_blind() -> bool {
+    COLOR_BLIND.load(Ordering::Relaxed)
+}
+
+/// Switch the colour-blind-friendly palette on or off (colour-blind mode).
+pub fn set_color_blind(on: bool) {
+    COLOR_BLIND.store(on, Ordering::Relaxed);
+}
+
+/// Target hues (degrees) of the Okabe–Ito colour-blind-safe palette used for status colours and
+/// feature colours in colour-blind mode: vermillion, orange, yellow, bluish green, blue and
+/// reddish purple. The colour's own saturation and lightness are kept, so pale feature fills stay
+/// pale and text contrast is unchanged.
+const CB_HUES: [f32; 6] = [26.5, 41.5, 56.0, 136.3, 201.5, 326.7];
+
+/// Map a colour to the colour-blind-safe palette: its hue is replaced by the closest Okabe–Ito
+/// hue family (reds → vermillion, oranges → orange, yellows/ambers → yellow, greens → bluish
+/// green, blues → blue, purples/magentas → reddish purple) while saturation, lightness and alpha
+/// stay as they were. Greys and near-black/near-white colours are returned unchanged.
+pub fn color_blind_map(c: Color32) -> Color32 {
+    let (h, s, l) = rgb_to_hsl(c.r(), c.g(), c.b());
+    if s < 0.12 || l <= 0.04 || l >= 0.97 {
+        return c;
+    }
+    let target = if h < 15.0 || h >= 345.0 {
+        CB_HUES[0]
+    } else if h < 34.0 {
+        CB_HUES[1]
+    } else if h < 70.0 {
+        CB_HUES[2]
+    } else if h < 170.0 {
+        CB_HUES[3]
+    } else if h < 250.0 {
+        CB_HUES[4]
+    } else {
+        CB_HUES[5]
+    };
+    let (r, g, b) = hsl_to_rgb(target, s, l);
+    Color32::from_rgba_unmultiplied(r, g, b, c.a())
+}
+
+/// Applies colour-blind mode to a colour (the colour itself when the mode is off).
+pub fn cb(c: Color32) -> Color32 {
+    if is_color_blind() {
+        color_blind_map(c)
+    } else {
+        c
+    }
+}
+
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
@@ -92,46 +145,46 @@ pub fn TEXT_FAINT() -> Color32 {
     pick(rgb(0x8d, 0x98, 0xa6), rgb(0x80, 0x8c, 0x9b))
 }
 pub fn ACCENT() -> Color32 {
-    pick(rgb(0x1d, 0x6f, 0xd2), rgb(0x4d, 0x9b, 0xff))
+    cb(pick(rgb(0x1d, 0x6f, 0xd2), rgb(0x4d, 0x9b, 0xff)))
 }
 pub fn ACCENT_DARK() -> Color32 {
-    pick(rgb(0x15, 0x55, 0xa5), rgb(0x8c, 0xbe, 0xff))
+    cb(pick(rgb(0x15, 0x55, 0xa5), rgb(0x8c, 0xbe, 0xff)))
 }
 pub fn ACCENT_SOFT() -> Color32 {
-    pick(rgb(0xdd, 0xea, 0xfc), rgb(0x1f, 0x3a, 0x5c))
+    cb(pick(rgb(0xdd, 0xea, 0xfc), rgb(0x1f, 0x3a, 0x5c)))
 }
 pub fn ACCENT_SOFT2() -> Color32 {
-    pick(rgb(0xed, 0xf4, 0xfd), rgb(0x1a, 0x2b, 0x40))
+    cb(pick(rgb(0xed, 0xf4, 0xfd), rgb(0x1a, 0x2b, 0x40)))
 }
 pub fn SEL_BG() -> Color32 {
-    pick(rgb(0x2d, 0x74, 0xd4), rgb(0x2d, 0x74, 0xd4))
+    cb(pick(rgb(0x2d, 0x74, 0xd4), rgb(0x2d, 0x74, 0xd4)))
 }
 pub fn GREEN() -> Color32 {
-    pick(rgb(0x2b, 0x8f, 0x54), rgb(0x4f, 0xc5, 0x82))
+    cb(pick(rgb(0x2b, 0x8f, 0x54), rgb(0x4f, 0xc5, 0x82)))
 }
 pub fn GREEN_SOFT() -> Color32 {
-    pick(rgb(0xd8, 0xf2, 0xdf), rgb(0x18, 0x38, 0x27))
+    cb(pick(rgb(0xd8, 0xf2, 0xdf), rgb(0x18, 0x38, 0x27)))
 }
 pub fn GREEN_BORDER() -> Color32 {
-    pick(rgb(0x8f, 0xd3, 0xa4), rgb(0x2f, 0x6e, 0x49))
+    cb(pick(rgb(0x8f, 0xd3, 0xa4), rgb(0x2f, 0x6e, 0x49)))
 }
 pub fn AMBER() -> Color32 {
-    pick(rgb(0xb5, 0x76, 0x00), rgb(0xe3, 0xa9, 0x3c))
+    cb(pick(rgb(0xb5, 0x76, 0x00), rgb(0xe3, 0xa9, 0x3c)))
 }
 pub fn AMBER_SOFT() -> Color32 {
-    pick(rgb(0xfd, 0xf2, 0x9e), rgb(0x3e, 0x32, 0x14))
+    cb(pick(rgb(0xfd, 0xf2, 0x9e), rgb(0x3e, 0x32, 0x14)))
 }
 pub fn AMBER_BORDER() -> Color32 {
-    pick(rgb(0xe2, 0xc9, 0x4c), rgb(0x6f, 0x5a, 0x22))
+    cb(pick(rgb(0xe2, 0xc9, 0x4c), rgb(0x6f, 0x5a, 0x22)))
 }
 pub fn RED() -> Color32 {
-    pick(rgb(0xc7, 0x39, 0x39), rgb(0xf2, 0x6d, 0x6d))
+    cb(pick(rgb(0xc7, 0x39, 0x39), rgb(0xf2, 0x6d, 0x6d)))
 }
 pub fn RED_SOFT() -> Color32 {
-    pick(rgb(0xfb, 0xe1, 0xe1), rgb(0x45, 0x20, 0x20))
+    cb(pick(rgb(0xfb, 0xe1, 0xe1), rgb(0x45, 0x20, 0x20)))
 }
 pub fn PURPLE() -> Color32 {
-    pick(rgb(0x8a, 0x2b, 0xe0), rgb(0xb2, 0x88, 0xf7))
+    cb(pick(rgb(0x8a, 0x2b, 0xe0), rgb(0xb2, 0x88, 0xf7)))
 }
 pub fn CANVAS_BG() -> Color32 {
     pick(rgb(0xfc, 0xfd, 0xfe), rgb(0x15, 0x1a, 0x21))
@@ -524,4 +577,43 @@ pub fn menu_toggle(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
 /// A non-interactive muted caption at the top of a context menu.
 pub fn menu_header(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(egui::RichText::new(text).size(11.0).color(TEXT_FAINT())));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hue(c: Color32) -> f32 {
+        rgb_to_hsl(c.r(), c.g(), c.b()).0
+    }
+    fn hue_dist(c: Color32, target: f32) -> f32 {
+        ((hue(c) - target + 540.0) % 360.0 - 180.0).abs()
+    }
+
+    #[test]
+    fn color_blind_map_uses_okabe_ito_hue_families_and_keeps_greys() {
+        // greys and near-white / near-black are untouched
+        for c in [rgb(0x80, 0x80, 0x80), rgb(0xff, 0xff, 0xff), rgb(0x14, 0x14, 0x14)] {
+            assert_eq!(color_blind_map(c), c);
+        }
+        // red, green, amber and purple move to their colour-blind-safe hue families
+        assert!(hue_dist(color_blind_map(rgb(0xc7, 0x39, 0x39)), CB_HUES[0]) < 1.5, "red -> vermillion");
+        assert!(hue_dist(color_blind_map(rgb(0xb5, 0x76, 0x00)), CB_HUES[2]) < 1.5, "amber -> yellow");
+        assert!(hue_dist(color_blind_map(rgb(0xe6, 0x73, 0x00)), CB_HUES[1]) < 1.5, "orange -> orange");
+        assert!(hue_dist(color_blind_map(rgb(0x2b, 0x8f, 0x54)), CB_HUES[3]) < 1.5, "green -> bluish green");
+        assert!(hue_dist(color_blind_map(rgb(0x1d, 0x6f, 0xd2)), CB_HUES[4]) < 1.5, "blue stays blue");
+        assert!(hue_dist(color_blind_map(rgb(0x8a, 0x2b, 0xe0)), CB_HUES[5]) < 1.5, "purple -> reddish purple");
+        // pale feature fills keep their lightness and only change hue family
+        let (_, s0, l0) = rgb_to_hsl(0xcc, 0xff, 0xcc);
+        let pale = color_blind_map(rgb(0xcc, 0xff, 0xcc));
+        let (hp, sp, lp) = rgb_to_hsl(pale.r(), pale.g(), pale.b());
+        assert!((lp - l0).abs() < 0.02 && (sp - s0).abs() < 0.05, "lightness {} vs {}, saturation {} vs {}", lp, l0, sp, s0);
+        assert!((hp - CB_HUES[3]).abs() < 2.0, "pale green -> pale bluish green ({})", hp);
+        // alpha is preserved
+        assert_eq!(color_blind_map(Color32::from_rgba_unmultiplied(0xc7, 0x39, 0x39, 90)).a(), 90);
+        // with the mode off, cb() is the identity
+        set_color_blind(false);
+        assert_eq!(cb(rgb(0xc7, 0x39, 0x39)), rgb(0xc7, 0x39, 0x39));
+        assert_eq!(GREEN(), pick(rgb(0x2b, 0x8f, 0x54), rgb(0x4f, 0xc5, 0x82)));
+    }
 }

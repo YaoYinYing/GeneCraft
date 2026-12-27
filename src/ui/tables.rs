@@ -564,7 +564,7 @@ pub fn features_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, s
                     (f.name.clone(), f.ftype.clone(), f.color(), f.directionality, s, e, f.total_len(), f.visible, e > len)
                 };
                 let summary = feature_summary(&doc.features[idx], doc);
-                let col = model::parse_hex_color(&color_hex);
+                let col = theme::cb(model::parse_hex_color(&color_hex));
                 let arrow = match dir {
                     1 => "→",
                     2 => "←",

@@ -519,7 +519,7 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec
                         let (x0, x1) = xo(a, b);
                         let x1 = x1.max(x0 + 1.5);
                         let seg = &f.segments[seg_idx];
-                        let fill = if doc.map_view.show_colors { model::parse_hex_color(&seg.color) } else { theme::lit(0xb6, 0xc6, 0xd8) };
+                        let fill = if doc.map_view.show_colors { theme::cb(model::parse_hex_color(&seg.color)) } else { theme::lit(0xb6, 0xc6, 0xd8) };
                         let r = Rect::from_min_max(Pos2::new(x0, cy - 5.0), Pos2::new(x1, cy + 5.0));
                         p.rect_filled(r, 1.5, fill);
                         p.rect_stroke(r, 1.5, Stroke::new(0.8, outline_color(&seg.color)), egui::StrokeKind::Inside);
@@ -1148,7 +1148,7 @@ fn paint_line(
         }
         let selected = doc.selected_feature == Some(b.fid);
         let show_colors = doc.map_view.show_colors;
-        let fill = if show_colors { model::parse_hex_color(&b.color) } else { theme::lit(0xb6, 0xc6, 0xd8) };
+        let fill = if show_colors { theme::cb(model::parse_hex_color(&b.color)) } else { theme::lit(0xb6, 0xc6, 0xd8) };
         let outline = if selected { theme::ACCENT() } else { outline_color(&b.color) };
         draw_band(painter, r, b.dir, fill, outline, selected);
         // label

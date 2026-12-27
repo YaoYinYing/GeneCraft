@@ -43,7 +43,7 @@ fn nice_step(target: f32) -> usize {
 
 /// A darker, readable variant of a feature color for labels and outlines.
 pub fn readable_color(hex: &str) -> Color32 {
-    let c = model::parse_hex_color(hex);
+    let c = theme::cb(model::parse_hex_color(hex));
     let lum = model::hex_luminance(hex);
     if theme::is_dark() {
         // dark canvas: light pastel feature colours read well as they are; darker ones are lifted
@@ -72,14 +72,14 @@ pub fn outline_color(hex: &str) -> Color32 {
     let lum = model::hex_luminance(hex);
     if theme::is_dark() {
         // pastel fills keep a visible, slightly deeper edge on the dark canvas
-        let c = model::parse_hex_color(hex);
+        let c = theme::cb(model::parse_hex_color(hex));
         let f = 0.70;
         return Color32::from_rgb(((c.r() as f32) * f) as u8, ((c.g() as f32) * f) as u8, ((c.b() as f32) * f) as u8);
     }
     if lum > 0.86 {
         theme::lit(0x7c, 0x87, 0x95)
     } else {
-        let c = model::parse_hex_color(hex);
+        let c = theme::cb(model::parse_hex_color(hex));
         let f = 0.58;
         theme::lit(
             ((c.r() as f32) * f) as u8,
@@ -91,7 +91,7 @@ pub fn outline_color(hex: &str) -> Color32 {
 
 fn fill_color(hex: &str, show_colors: bool) -> Color32 {
     if show_colors {
-        model::parse_hex_color(hex)
+        theme::cb(model::parse_hex_color(hex))
     } else {
         theme::lit(0xb6, 0xc6, 0xd8)
     }

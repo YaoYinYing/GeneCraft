@@ -66,6 +66,7 @@ pub fn prefs_dialog(
     ctx: &egui::Context,
     tab: &mut PrefsTab,
     theme_mode: &mut theme::ThemeMode,
+    color_blind: &mut bool,
     show_sidebar: &mut bool,
     show_desc_panel: &mut bool,
     tour_on_start: &mut bool,
@@ -105,6 +106,9 @@ pub fn prefs_dialog(
                             }
                         });
                         hint(ui, tr("System follows the operating system."));
+                        ui.add_space(8.0);
+                        ui.checkbox(color_blind, tr("Color-blind friendly palette"));
+                        hint(ui, tr("Uses colour-blind-safe (Okabe–Ito) hues for status and feature colours."));
                     }
                     PrefsTab::Language => {
                         ui.horizontal(|ui| {
@@ -255,6 +259,7 @@ mod tests {
         ctx: &egui::Context,
         tab: &mut PrefsTab,
         theme_mode: &mut theme::ThemeMode,
+        cb: &mut bool,
         show_sidebar: &mut bool,
         show_desc_panel: &mut bool,
         tour_on_start: &mut bool,
@@ -270,26 +275,27 @@ mod tests {
         let mut doc = doc;
         let mut open = true;
         let out = ctx.run(input, |ctx| {
-            open = prefs_dialog(ctx, tab, theme_mode, show_sidebar, show_desc_panel, tour_on_start, doc.as_deref_mut(), actions);
+            open = prefs_dialog(ctx, tab, theme_mode, cb, show_sidebar, show_desc_panel, tour_on_start, doc.as_deref_mut(), actions);
         });
         (out, open)
     }
 
-    fn click_at(ctx: &egui::Context, at: egui::Pos2, tab: &mut PrefsTab, theme_mode: &mut theme::ThemeMode, sidebar: &mut bool, desc: &mut bool, tour: &mut bool, doc: &mut DnaDoc, actions: &mut Vec<Action>) -> (egui::FullOutput, bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn click_at(ctx: &egui::Context, at: egui::Pos2, tab: &mut PrefsTab, theme_mode: &mut theme::ThemeMode, cb: &mut bool, sidebar: &mut bool, desc: &mut bool, tour: &mut bool, doc: &mut DnaDoc, actions: &mut Vec<Action>) -> (egui::FullOutput, bool) {
         let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
         let release = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
-        let _ = frame(ctx, tab, theme_mode, sidebar, desc, tour, Some(doc), actions, vec![egui::Event::PointerMoved(at), press]);
-        frame(ctx, tab, theme_mode, sidebar, desc, tour, Some(doc), actions, vec![release])
+        let _ = frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, Some(doc), actions, vec![egui::Event::PointerMoved(at), press]);
+        frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, Some(doc), actions, vec![release])
     }
 
     #[test]
     fn preferences_are_grouped_into_tags_like_a_system_preferences_window() {
         let ctx = test_ctx();
         let mut doc = crate::samples::load_sample(&crate::samples::SAMPLES[0], 1).expect("sample");
-        let (mut tab, mut theme_mode, mut sidebar, mut desc, mut tour) = (PrefsTab::default(), theme::ThemeMode::System, true, true, false);
+        let (mut tab, mut theme_mode, mut cb, mut sidebar, mut desc, mut tour) = (PrefsTab::default(), theme::ThemeMode::System, false, true, true, false);
         let mut actions: Vec<Action> = Vec::new();
-        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
-        let (out, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
+        let (out, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
         assert!(open);
         let all = texts(&out.shapes);
         // every group is a tag in the left column
@@ -300,12 +306,13 @@ mod tests {
         for label in ["System", "Light", "Dark"] {
             assert!(all.iter().any(|s| s == label), "Appearance choice `{}`: {:?}", label, all);
         }
+        assert!(all.iter().any(|s| s == "Color-blind friendly palette"), "the colour-blind switch is in the Appearance group: {:?}", all);
         assert!(!all.iter().any(|s| s == "Show Enzymes"), "map options belong to another tag");
         assert!(!all.iter().any(|s| s == "Show the quick tour on startup"), "tour options belong to another tag");
 
         // clicking a tag opens its group: Map view shows the map options of the open document
         let r = text_rect(&out.shapes, "Map view").expect("the Map view tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Map);
         let all = texts(&out.shapes);
         for label in ["Show Enzymes", "Show Features", "Show Primers", "Show Colors", "Show Feature Labels", "Show Enzyme Labels", "Show Primer Labels", "Show Translations"] {
@@ -315,7 +322,7 @@ mod tests {
 
         // the Panels tag shows its two switches and nothing from the map group
         let r = text_rect(&out.shapes, "Panels").expect("the Panels tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Panels);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Project Panel") && all.iter().any(|s| s == "Description Panel"));
@@ -323,12 +330,12 @@ mod tests {
 
         // Sequence view and Tour groups
         let r = text_rect(&out.shapes, "Sequence view").expect("the Sequence view tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Sequence);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Show Reverse Complement (Sequence View)") && all.iter().any(|s| s == "Show All Sites in Sequence View"));
         let r = text_rect(&out.shapes, "Tour").expect("the Tour tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Tour);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Show the quick tour on startup") && all.iter().any(|s| s == "Start the Tour"));
@@ -337,8 +344,8 @@ mod tests {
         let r = text_rect(&out.shapes, "Close").expect("the Close button");
         let press = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
         let release = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
-        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![egui::Event::PointerMoved(r.center()), press]);
-        let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![release]);
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![egui::Event::PointerMoved(r.center()), press]);
+        let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![release]);
         assert!(!open, "the Close button closes the preferences window");
     }
 }

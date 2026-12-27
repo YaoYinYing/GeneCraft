@@ -73,6 +73,8 @@ pub struct App {
     pub theme_mode: theme::ThemeMode,
     /// Group tag selected in the Preferences window (kept while the app runs).
     pub prefs_tab: super::prefs_dialog::PrefsTab,
+    /// Colour-blind-friendly palette (Okabe–Ito hue families); remembered in the settings.
+    pub color_blind: bool,
     /// Clicks on the wordmark and when the last one happened (drives the party-popper easter egg).
     pub brand_clicks: u32,
     pub brand_last_click: Option<f64>,
@@ -134,6 +136,7 @@ impl App {
             theme::ThemeMode::Dark => true,
         };
         theme::apply(&cc.egui_ctx, initial_dark);
+        theme::set_color_blind(stored_settings.color_blind);
         let no_files = open_files.is_empty();
         let no_dialog = startup_dialog.is_none();
         let no_view = startup_view.is_none();
@@ -189,6 +192,7 @@ impl App {
             focus_find: false,
             theme_mode,
             prefs_tab: super::prefs_dialog::PrefsTab::default(),
+            color_blind: stored_settings.color_blind,
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -516,6 +520,7 @@ impl App {
             focus_find: false,
             theme_mode: theme::ThemeMode::System,
             prefs_tab: super::prefs_dialog::PrefsTab::default(),
+            color_blind: false,
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -551,6 +556,7 @@ impl App {
     pub fn current_settings(&self) -> genecraft::settings::Settings {
         genecraft::settings::Settings {
             theme: self.theme_mode.arg().to_string(),
+            color_blind: self.color_blind,
             lang: genecraft::i18n::lang().code().to_string(),
             tour_on_start: self.tour_on_start,
             show_sidebar: self.show_sidebar,
@@ -2180,6 +2186,7 @@ impl App {
                 ctx,
                 &mut self.prefs_tab,
                 &mut self.theme_mode,
+                &mut self.color_blind,
                 &mut self.show_sidebar,
                 &mut self.show_desc_panel,
                 &mut self.tour_on_start,
@@ -2263,6 +2270,9 @@ impl eframe::App for App {
         };
         if want_dark != theme::is_dark() {
             theme::apply(ctx, want_dark);
+        }
+        if self.color_blind != theme::is_color_blind() {
+            theme::set_color_blind(self.color_blind);
         }
         if self.screenshot.is_some() {
             self.handle_screenshot(ctx);
@@ -2348,7 +2358,7 @@ fn brand_button(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>) -> egui::
 }
 
 fn model_color(hex: &str) -> Color32 {
-    genecraft::model::parse_hex_color(hex)
+    theme::cb(genecraft::model::parse_hex_color(hex))
 }
 
 /// Toolbar button: an SVG icon above its label, or icon-only when the toolbar is compact.
