@@ -631,6 +631,30 @@ impl App {
         }
     }
 
+    /// Write the cloning-process diagram of the primer designs shown in the Auto Primer Design
+    /// dialog to a standalone SVG file.
+    fn export_protocol_svg_to(&mut self, p: PathBuf) {
+        let results = match &self.dialog {
+            Dialog::PrimerDesign(st) => st.current_results(),
+            _ => Vec::new(),
+        };
+        let Some(proc) = results.first().and_then(|r| r.process.as_ref()) else {
+            self.set_status("Design primers first — there is no result to export", 0);
+            return;
+        };
+        self.remember_dir(&p);
+        if let Some(parent) = p.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
+        let svg = genecraft::cloning_svg::process_svg(proc);
+        match std::fs::write(&p, svg) {
+            Ok(()) => self.set_status(tf("Exported cloning process diagram to {}", &[&p.display().to_string()]), 1),
+            Err(e) => self.set_status(format!("Could not write {}: {}", p.display(), e), 2),
+        }
+    }
+
     /// Apply one UI action. Called after all panels have been drawn for the frame.
     pub fn apply(&mut self, action: Action, ctx: &egui::Context) {
         match action {
@@ -1263,6 +1287,22 @@ impl App {
             }
             Action::ExportProtocolPdfTo(p) => self.export_protocol_to(p, true),
             Action::ExportProtocolDocxTo(p) => self.export_protocol_to(p, false),
+            Action::ExportProtocolSvg => {
+                let (has_results, stem) = match &self.dialog {
+                    Dialog::PrimerDesign(st) => {
+                        let res = st.current_results();
+                        let stem = res.first().map(|r| protocol_stem(&r.title)).unwrap_or_else(|| "cloning_process".to_string());
+                        (res.iter().any(|r| r.process.is_some()), stem)
+                    }
+                    _ => (false, String::new()),
+                };
+                if !has_results {
+                    self.set_status("Design primers first — there is no result to export", 0);
+                } else {
+                    self.begin_file_dialog(FileMode::ExportProtocolSvg, format!("{}_cloning.svg", stem));
+                }
+            }
+            Action::ExportProtocolSvgTo(p) => self.export_protocol_svg_to(p),
             Action::OpenOrderDialog => {
                 self.dialog = Dialog::PrimerOrder(Box::new(super::order_dialog::OrderState::new(self.primer_order_template.clone())));
             }

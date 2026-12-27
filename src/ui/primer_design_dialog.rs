@@ -11,7 +11,7 @@ use genecraft::cloning;
 use genecraft::homology::{self, HomologyOptions};
 use genecraft::i18n::{t, tf};
 use genecraft::model::DnaDoc;
-use genecraft::primer_design::{self, CodonSpecies, DesignResult, MutagenesisOptions};
+use genecraft::primer_design::{self, CodonSpecies, DesignedPrimer, DesignResult, MutagenesisOptions};
 
 /// One entry of a batch mutagenesis run: the requested change and its designs (or the reason it
 /// could not be designed).
@@ -251,6 +251,34 @@ fn unique_primer_name(doc: &DnaDoc, want: &str) -> String {
     }
 }
 
+/// The primer sequence; the bases that differ from the template (the carried mutation) are
+/// drawn in bold red on a pale red ground.
+fn primer_sequence_label(ui: &mut Ui, p: &DesignedPrimer) {
+    if p.mismatches.is_empty() {
+        ui.add(egui::Label::new(egui::RichText::new(&p.sequence).font(theme::mono(12.0)).color(theme::TEXT())).wrap());
+        return;
+    }
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = ui.available_width().max(40.0);
+    job.wrap.break_anywhere = true;
+    let normal = egui::TextFormat { font_id: theme::mono(12.0), color: theme::TEXT(), ..Default::default() };
+    let marked = egui::TextFormat { font_id: theme::mono_bold(12.0), color: theme::RED(), background: theme::RED_SOFT(), ..Default::default() };
+    let mut start = 0usize;
+    for (i, ch) in p.sequence.chars().enumerate() {
+        if p.mismatches.contains(&i) {
+            if i > start {
+                job.append(&p.sequence[start..i], 0.0, normal.clone());
+            }
+            job.append(&ch.to_string(), 0.0, marked.clone());
+            start = i + 1;
+        }
+    }
+    if start < p.sequence.len() {
+        job.append(&p.sequence[start..], 0.0, normal);
+    }
+    ui.add(egui::Label::new(job).wrap());
+}
+
 fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, target: Option<&DnaDoc>, mutagenesis: bool) {
     ui.horizontal(|ui| {
         status_pill(ui, res);
@@ -266,7 +294,16 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
     }
     if !res.primers.is_empty() {
         ui.add_space(4.0);
-        field_label(ui, t("Primers (5' → 3')"));
+        let has_mismatch = res.primers.iter().any(|p| !p.mismatches.is_empty());
+        ui.horizontal(|ui| {
+            field_label(ui, t("Primers (5' → 3')"));
+            if has_mismatch {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    // legend for the red mismatched bases (the mutation carried by the primer)
+                    ui.label(egui::RichText::new(t("Red = base that differs from the template (mutation)")).size(10.5).color(theme::RED()));
+                });
+            }
+        });
         for p in &res.primers {
             egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -297,7 +334,7 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
                         }
                     });
                 });
-                ui.add(egui::Label::new(egui::RichText::new(&p.sequence).font(theme::mono(12.0)).color(theme::TEXT())).wrap());
+                primer_sequence_label(ui, p);
                 if !p.note.is_empty() {
                     ui.label(egui::RichText::new(&p.note).size(11.0).color(theme::TEXT_MUTED()));
                 }
@@ -765,6 +802,14 @@ pub fn primer_design_dialog(ctx: &egui::Context, st: &mut PrimerDesignState, doc
             if ui.add_enabled(has_results, egui::Button::new(egui::RichText::new(t("Export PDF…")).size(11.5))).clicked() {
                 actions.push(Action::ExportProtocolPdf);
             }
+            ui.add_space(6.0);
+            if ui
+                .add_enabled(has_results, egui::Button::new(egui::RichText::new(t("Export SVG…")).size(11.5)))
+                .on_hover_text(t("Saves the cloning process of this design as a standalone vector image."))
+                .clicked()
+            {
+                actions.push(Action::ExportProtocolSvg);
+            }
         });
     });
     !(closed || xclosed)
@@ -1023,5 +1068,71 @@ mod tests {
         st.insert_idxs.clear();
         st.refresh_assembly();
         assert!(matches!(st.asm, Some(Err(_))), "an assembly without inserts must explain what is missing");
+    }
+    /// `(text, colour)` of every layout section of every text shape emitted in a pass.
+    fn colored_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Color32)> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, Color32)>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    let text = ts.galley.job.text.as_str();
+                    for sec in &ts.galley.job.sections {
+                        if let Some(t) = text.get(sec.byte_range.clone()) {
+                            out.push((t.to_string(), sec.format.color));
+                        }
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn mutagenesis_result_cards_highlight_the_mismatched_bases_in_red_and_offer_the_svg_export() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let doc = test_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.tab = 1;
+        st.feature_sel = 0;
+        st.mutation = "A2V".into();
+        st.run_mutagenesis(&[doc.clone()], 0);
+        let results: Vec<DesignResult> = st.mut_res.as_ref().unwrap().as_ref().unwrap()[0].outcome.as_ref().unwrap().clone();
+        // the first card (Gibson) is in view; the Golden Gate card continues below the scroll
+        // viewport (egui culls it), and its mismatches are recorded the same way
+        let expected: String = results[0].primers.iter().flat_map(|p| p.mismatches.iter().map(move |&i| p.sequence.as_bytes()[i] as char)).collect();
+        assert_eq!(expected, "TT", "A2V with the E. coli codon GTT changes two bases");
+        assert!(results[1].primers.iter().any(|p| !p.mismatches.is_empty()), "the Golden Gate design also marks its overhang bases");
+        let docs = vec![doc.clone()];
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let out = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let colored = colored_texts(&out.shapes);
+        // the red DNA runs spell exactly the mismatched bases, in order
+        let red_dna: String = colored
+            .iter()
+            .filter(|(t, c)| *c == theme::RED() && !t.is_empty() && t.chars().all(|ch| "ACGTN".contains(ch)))
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert_eq!(red_dna, expected, "mismatched bases drawn in red (legend: {:?})", colored.iter().filter(|(_, c)| *c == theme::RED()).map(|(t, _)| t.as_str()).collect::<Vec<_>>());
+        // ... and the red runs are only the bases (short), on the pale red ground
+        let red_sections: Vec<&(String, Color32)> = colored.iter().filter(|(t, c)| *c == theme::RED() && t.chars().all(|ch| "ACGTN".contains(ch))).collect();
+        assert!(red_sections.iter().all(|(t, _)| t.len() <= 4), "a red run is a mutated base / codon, not a whole sequence: {:?}", red_sections);
+        assert!(colored.iter().any(|(t, _)| t == "Red = base that differs from the template (mutation)"), "legend explains the red bases");
+        // the footer offers the SVG export of the cloning process
+        let btn = text_rect(&out.shapes, "Export SVG…").expect("Export SVG button");
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, vec![egui::Event::PointerMoved(btn.center()), pointer(btn.center(), true)]);
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, vec![pointer(btn.center(), false)]);
+        assert!(actions.iter().any(|a| matches!(a, Action::ExportProtocolSvg)), "clicking Export SVG asks for the SVG export");
     }
 }

@@ -104,6 +104,7 @@ fn patterns(mode: FileMode) -> &'static str {
         FileMode::ExportPrimerOrderXlsx | FileMode::ExportOrderTemplateXlsx | FileMode::OpenOrderTemplate => "*.xlsx",
         FileMode::ExportProtocolPdf => "*.pdf",
         FileMode::ExportProtocolDocx => "*.docx",
+        FileMode::ExportProtocolSvg => "*.svg",
     }
 }
 
@@ -124,6 +125,7 @@ fn filter_name(mode: FileMode) -> &'static str {
         FileMode::ExportPrimerOrderXlsx | FileMode::ExportOrderTemplateXlsx | FileMode::OpenOrderTemplate => "Excel workbook",
         FileMode::ExportProtocolPdf => "PDF document",
         FileMode::ExportProtocolDocx => "Word document",
+        FileMode::ExportProtocolSvg => "SVG vector image",
     }
 }
 

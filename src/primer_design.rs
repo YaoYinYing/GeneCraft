@@ -14,6 +14,7 @@ use crate::cloning::{self, GgEval};
 use crate::enzymes;
 use crate::homology::{HomologyEval, HomologyOptions};
 use crate::model::{DnaDoc, Feature, Topology};
+use crate::i18n::{t, tf};
 use crate::sequtil;
 
 /// Annealing part of a primer: target Tm and length bounds.
@@ -40,6 +41,9 @@ pub struct DesignedPrimer {
     /// GC content of the annealing part (0–100).
     pub gc: f64,
     pub note: String,
+    /// For mutagenesis primers: 0-based positions in `sequence` of the bases that differ from
+    /// the template (the carried mutation). Empty when the primer matches its template exactly.
+    pub mismatches: Vec<usize>,
 }
 
 impl DesignedPrimer {
@@ -52,6 +56,20 @@ impl DesignedPrimer {
     /// The 3' annealing part.
     pub fn anneal(&self) -> &str {
         &self.sequence[self.sequence.len().saturating_sub(self.anneal_len)..]
+    }
+    /// The primer sequence with its mismatched bases wrapped in `{{…}}` markup (printed in red).
+    pub fn marked_sequence(&self) -> String {
+        let mut out = String::new();
+        for (i, ch) in self.sequence.chars().enumerate() {
+            if self.mismatches.contains(&i) {
+                out.push_str("{{");
+                out.push(ch);
+                out.push_str("}}");
+            } else {
+                out.push(ch);
+            }
+        }
+        out
     }
 }
 
@@ -106,6 +124,72 @@ pub struct Validation {
     pub detail: String,
 }
 
+/// A piece of a printed line: plain text, a key value (`[[…]]` in templates — the only spans
+/// highlighted in printed protocols) or a mutated base (`{{…}}`, printed in red).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Plain,
+    Key,
+    Mutation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MarkedRun {
+    pub text: String,
+    pub mark: Mark,
+}
+
+fn push_run(cur: &mut String, mark: Mark, out: &mut Vec<MarkedRun>) {
+    if !cur.is_empty() {
+        out.push(MarkedRun { text: std::mem::take(cur), mark });
+    }
+}
+
+/// Split the `[[key]]` (key value) and `{{mutation}}` (mismatched base) markup of a template
+/// line into runs. Unclosed markers stay plain text.
+pub fn parse_marked(s: &str) -> Vec<MarkedRun> {
+    let mut out: Vec<MarkedRun> = Vec::new();
+    let mut mark = Mark::Plain;
+    let mut cur = String::new();
+    let mut rest = s;
+    while !rest.is_empty() {
+        let next = match mark {
+            Mark::Plain => rest.char_indices().find(|&(i, _)| rest[i..].starts_with("[[") || rest[i..].starts_with("{{")).map(|(i, _)| i),
+            Mark::Key => rest.find("]]"),
+            Mark::Mutation => rest.find("}}"),
+        };
+        match (mark, next) {
+            (Mark::Plain, Some(i)) => {
+                cur.push_str(&rest[..i]);
+                push_run(&mut cur, Mark::Plain, &mut out);
+                mark = if rest[i..].starts_with("[[") { Mark::Key } else { Mark::Mutation };
+                rest = &rest[i + 2..];
+            }
+            (Mark::Plain, None) => {
+                cur.push_str(rest);
+                rest = "";
+            }
+            (m, Some(i)) => {
+                cur.push_str(&rest[..i]);
+                push_run(&mut cur, m, &mut out);
+                mark = Mark::Plain;
+                rest = &rest[i + 2..];
+            }
+            (_, None) => {
+                cur.push_str(rest);
+                rest = "";
+            }
+        }
+    }
+    push_run(&mut cur, mark, &mut out);
+    out
+}
+
+/// The text of a marked line without its markup.
+pub fn strip_marks(s: &str) -> String {
+    parse_marked(s).into_iter().map(|r| r.text).collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strategy {
     Gibson,
@@ -115,10 +199,69 @@ pub enum Strategy {
 impl Strategy {
     pub fn label(self) -> &'static str {
         match self {
-            Strategy::Gibson => "Gibson assembly",
-            Strategy::GoldenGate => "Golden Gate",
+            Strategy::Gibson => t("Gibson assembly"),
+            Strategy::GoldenGate => t("Golden Gate"),
         }
     }
+}
+
+/// Which kind of cloning workflow a design describes (drawn by the process diagram).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcessKind {
+    GibsonAssembly,
+    GoldenGateAssembly,
+    GibsonMutagenesis,
+    GoldenGateMutagenesis,
+}
+
+impl ProcessKind {
+    pub fn is_mutagenesis(self) -> bool {
+        matches!(self, ProcessKind::GibsonMutagenesis | ProcessKind::GoldenGateMutagenesis)
+    }
+    pub fn uses_enzyme(self) -> bool {
+        matches!(self, ProcessKind::GoldenGateAssembly | ProcessKind::GoldenGateMutagenesis)
+    }
+}
+
+/// One fragment of a cloning workflow, in product order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcessFragment {
+    /// Short label for the diagram (for example `pUC19 backbone`, `GFP insert`, `Fragment A`).
+    pub label: String,
+    /// Template the fragment is amplified from.
+    pub template: String,
+    /// Whether the template is a circular plasmid (drawn as a ring).
+    pub template_circular: bool,
+    /// Length of the fragment in the assembled product (bp).
+    pub length: usize,
+    /// PCR product length including primer tails and sites (0 when not amplified).
+    pub amplicon_len: usize,
+    /// Forward primer name.
+    pub forward: String,
+    /// Reverse primer name.
+    pub reverse: String,
+    /// 5' junction of the fragment in product order: the homology arm (Gibson) or overhang
+    /// (Golden Gate; for circularisation the terminal overlap is both the start and the end).
+    pub start_overlap: String,
+    /// 3' junction of the fragment in product order.
+    pub end_overlap: String,
+    /// Mutation carried by this fragment: (protein change such as `L8M`, codon change
+    /// `CTG → ATG`).
+    pub mutation: Option<(String, String)>,
+}
+
+/// Structured description of the cloning workflow behind a design — the data drawn as the
+/// cloning-process SVG, the figures in the PDF / Word protocol and the diagram preview.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CloningProcess {
+    pub kind: ProcessKind,
+    /// Type IIS enzyme of a Golden Gate design (empty otherwise).
+    pub enzyme: String,
+    pub fragments: Vec<ProcessFragment>,
+    /// Name of the final product (for example `pUC19-GFP` or `pDemo (L8M)`).
+    pub product_name: String,
+    pub product_len: usize,
+    pub circular: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -139,88 +282,116 @@ pub struct DesignResult {
     /// Read-only diagnostics from the Golden Gate evaluation (empty for Gibson and mutagenesis
     /// designs): they never affect `ok` or the validations.
     pub diagnostics: Vec<String>,
+    /// Marked description of the codon change of a mutagenesis design (`[[…]]` around the key
+    /// values); `None` for assembly designs.
+    pub design: Option<String>,
+    /// Structured workflow for the cloning-process diagram; `None` when nothing was designed.
+    pub process: Option<CloningProcess>,
 }
 
 impl DesignResult {
-    /// The key numbers of the design, as `(parameter, value)` pairs: product size, primers with
-    /// their Tm, and the annealing / extension conditions of every PCR programme. These are the
-    /// lines highlighted in the exported PDF / Word protocol.
-    pub fn key_parameters(&self) -> Vec<(String, String)> {
-        let mut out: Vec<(String, String)> = Vec::new();
+    /// The key numbers of the design as `(label, marked runs)`: product size, primers with
+    /// their Tm, and the annealing / extension conditions of every PCR programme. Only the runs
+    /// marked [`Mark::Key`] are highlighted in the printed PDF / Word protocol (constrained
+    /// highlighting): the values one sets on the PCR machine or checks on the tube.
+    pub fn key_parameter_lines(&self) -> Vec<(String, Vec<MarkedRun>)> {
+        let mut out: Vec<(String, Vec<MarkedRun>)> = Vec::new();
         if self.product_len > 0 {
-            let shape = if self.strategy == Strategy::Gibson { " bp (circular, Gibson)" } else { " bp (circular)" };
-            out.push(("Product size".to_string(), format!("{}{}", self.product_len, shape)));
+            let n = self.product_len.to_string();
+            let v = if self.strategy == Strategy::Gibson {
+                tf("[[{} bp]] (circular, Gibson)", &[&n])
+            } else {
+                tf("[[{} bp]] (circular)", &[&n])
+            };
+            out.push((t("Product size").to_string(), parse_marked(&v)));
         }
         if !self.enzyme.is_empty() {
-            out.push(("Type IIS enzyme".to_string(), format!("{} (37 °C digest, 50 °C ligation in one pot)", self.enzyme)));
+            let v = tf("[[{}]] (37 °C digest, 50 °C ligation in one pot)", &[&self.enzyme]);
+            out.push((t("Type IIS enzyme").to_string(), parse_marked(&v)));
         }
-        if let Some(first) = self.steps.first() {
-            if let Some(rest) = first.strip_prefix("Design: ") {
-                out.push(("Design".to_string(), rest.trim_end_matches('.').to_string()));
-            }
+        if let Some(d) = &self.design {
+            out.push((t("Design").to_string(), parse_marked(d)));
         }
         for p in &self.primers {
-            out.push((
-                format!("Primer {}", p.name),
-                format!("{} nt · annealing {} nt · Tm {:.1} °C · GC {:.0}% · {}", p.len(), p.anneal_len, p.tm, p.gc, p.sequence),
-            ));
+            let v = tf(
+                "{} nt · [[annealing {} nt]] · [[Tm {} °C]] · GC {}% · {}",
+                &[&p.len().to_string(), &p.anneal_len.to_string(), &format!("{:.1}", p.tm), &format!("{:.0}", p.gc), &p.sequence],
+            );
+            out.push((tf("Primer {}", &[&p.name]), parse_marked(&v)));
         }
         for (name, prog) in &self.programs {
-            out.push((
-                format!("PCR · {}", name),
-                format!("annealing {} °C for {} s · extension {} °C for {} s · {} cycles · final extension {} s", fmt_c(prog.anneal_c), prog.anneal_s, fmt_c(prog.extend_c), prog.extend_s, prog.cycles, prog.final_extend_s),
-            ));
+            out.push((tf("PCR · {}", &[name]), parse_marked(&program_marked(prog))));
         }
         out
+    }
+
+    /// The key numbers of the design, as plain `(parameter, value)` pairs.
+    pub fn key_parameters(&self) -> Vec<(String, String)> {
+        self.key_parameter_lines()
+            .into_iter()
+            .map(|(k, runs)| (k, runs.into_iter().map(|r| r.text).collect()))
+            .collect()
     }
 
     /// Plain-text protocol for copying: key parameters, primers, PCR programmes, workflow and
     /// validation.
     pub fn protocol_text(&self) -> String {
         let mut s = String::new();
-        s.push_str(&format!("{}\n{}\n\n", self.title, "=".repeat(self.title.len())));
+        s.push_str(&format!("{}\n{}\n\n", self.title, "=".repeat(self.title.chars().count())));
         let keys = self.key_parameters();
         if !keys.is_empty() {
-            s.push_str("Key parameters:\n");
+            s.push_str(&format!("{}:\n", t("Key parameters")));
             for (k, v) in &keys {
                 s.push_str(&format!("  {}: {}\n", k, v));
             }
             s.push('\n');
         }
-        s.push_str("Primers (5' -> 3'):\n");
+        s.push_str(&format!("{}:\n", t("Primers (5' -> 3')")));
         for p in &self.primers {
-            s.push_str(&format!(
-                "  {:<22} {}  ({} nt; annealing {} nt, Tm {:.1} °C, GC {:.0}%){}\n",
-                p.name,
-                p.sequence,
-                p.len(),
-                p.anneal_len,
-                p.tm,
-                p.gc,
-                if p.note.is_empty() { String::new() } else { format!("  [{}]", p.note) }
-            ));
+            let stats = tf(
+                "{} nt; annealing {} nt, Tm {} °C, GC {}%",
+                &[&p.len().to_string(), &p.anneal_len.to_string(), &format!("{:.1}", p.tm), &format!("{:.0}", p.gc)],
+            );
+            let tail = if p.note.is_empty() { String::new() } else { format!("  [{}]", p.note) };
+            s.push_str(&format!("  {:<22} {}  ({}){}\n", p.name, p.sequence, stats, tail));
         }
         if !self.programs.is_empty() {
-            s.push_str("\nPCR programmes:\n");
+            s.push_str(&format!("\n{}:\n", t("PCR programmes")));
             for (name, prog) in &self.programs {
                 s.push_str(&format!("  {}: {}\n", name, prog.text()));
             }
         }
-        s.push_str("\nWorkflow:\n");
+        s.push_str(&format!("\n{}:\n", t("Workflow")));
         for (i, step) in self.steps.iter().enumerate() {
             s.push_str(&format!("  {}. {}\n", i + 1, step));
         }
         if !self.validations.is_empty() {
-            s.push_str("\nIn-silico validation:\n");
+            s.push_str(&format!("\n{}:\n", t("In-silico validation")));
             for v in &self.validations {
-                s.push_str(&format!("  [{}] {} — {}\n", if v.ok { "OK" } else { "FAILED" }, v.label, v.detail));
+                s.push_str(&format!("  [{}] {} — {}\n", if v.ok { t("OK") } else { t("FAILED") }, v.label, v.detail));
             }
         }
         for m in &self.messages {
-            s.push_str(&format!("\nNote: {}", m));
+            s.push_str(&format!("\n{}: {}", t("Note"), m));
         }
         s
     }
+}
+
+/// PCR programme conditions as a marked line: the annealing and extension conditions and the
+/// cycle count are the key values highlighted in the printed protocol.
+pub fn program_marked(prog: &PcrProgram) -> String {
+    tf(
+        "[[annealing {} °C]] for {} s · [[extension {} °C for {} s]] · [[{} cycles]] · final extension {} s",
+        &[
+            &fmt_c(prog.anneal_c),
+            &prog.anneal_s.to_string(),
+            &fmt_c(prog.extend_c),
+            &prog.extend_s.to_string(),
+            &prog.cycles.to_string(),
+            &prog.final_extend_s.to_string(),
+        ],
+    )
 }
 
 // ---------------------------------------------------------------------
@@ -299,6 +470,7 @@ fn mk_primer(name: &str, seq: Vec<u8>, template: &str, anneal_len: usize, note: 
         tm: primer_tm(a),
         gc: gc_percent(a),
         note,
+        mismatches: Vec::new(),
     }
 }
 
@@ -315,7 +487,7 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
     let mut res = DesignResult {
         strategy: Strategy::Gibson,
         enzyme: String::new(),
-        title: "Gibson assembly primers".to_string(),
+        title: t("Gibson assembly primers").to_string(),
         primers: Vec::new(),
         programs: Vec::new(),
         steps: Vec::new(),
@@ -324,11 +496,13 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
         product_len: 0,
         messages: Vec::new(),
         diagnostics: Vec::new(),
+        design: None,
+        process: None,
     };
     let Some(product) = &eval.product else {
         res.messages.extend(eval.messages.iter().cloned());
         if res.messages.is_empty() {
-            res.messages.push("The assembly could not be evaluated.".to_string());
+            res.messages.push(t("The assembly could not be evaluated.").to_string());
         }
         return res;
     };
@@ -343,6 +517,8 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
 
     // (amplicon name, template doc, forward primer, reverse primer, expected product)
     let mut amplicons: Vec<(String, DnaDoc, DesignedPrimer, DesignedPrimer, Vec<u8>)> = Vec::new();
+    // fragments in product order for the cloning-process diagram
+    let mut fragments: Vec<ProcessFragment> = Vec::new();
 
     // --- backbone ---
     match product.linearization {
@@ -353,14 +529,30 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
             let r_seq = sequtil::revcomp(&slice_circ(&vector.seq, pos as isize - a as isize, a, true));
             let fname = format!("{}_F", short_name(&vname));
             let rname = format!("{}_R", short_name(&vname));
-            let fp = mk_primer(&fname, f_seq, &vname, a, format!("linearises the vector at nt {}", pos + 1));
-            let rp = mk_primer(&rname, r_seq, &vname, a, format!("linearises the vector at nt {}", pos));
+            let fp = mk_primer(&fname, f_seq, &vname, a, tf("linearises the vector at nt {}", &[&(pos + 1).to_string()]));
+            let rp = mk_primer(&rname, r_seq, &vname, a, tf("linearises the vector at nt {}", &[&pos.to_string()]));
             let mut expected = vector.seq.clone();
             expected.rotate_left(pos % vlen.max(1));
-            amplicons.push((format!("{} backbone ({})", vname, vlen), (*vector).clone(), fp, rp, expected));
+            amplicons.push((tf("{} backbone ({})", &[&vname, &vlen.to_string()]), (*vector).clone(), fp, rp, expected));
+            if !junctions.is_empty() {
+                let start = junctions.get(n).or_else(|| junctions.last()).map(|j| j.sequence.clone()).unwrap_or_default();
+                let end = junctions.first().map(|j| j.sequence.clone()).unwrap_or_default();
+                fragments.push(ProcessFragment {
+                    label: tf("{} backbone", &[&vname]),
+                    template: vname.clone(),
+                    template_circular: vector.is_circular(),
+                    length: vlen,
+                    amplicon_len: vlen,
+                    forward: String::new(),
+                    reverse: String::new(),
+                    start_overlap: start,
+                    end_overlap: end,
+                    mutation: None,
+                });
+            }
         }
         crate::homology::Linearization::Linear => {
-            res.messages.push(format!("{} is already linear: use it directly as the backbone (no PCR needed).", vname));
+            res.messages.push(tf("{} is already linear: use it directly as the backbone (no PCR needed).", &[&vname]));
         }
     }
 
@@ -372,7 +564,7 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
         let prefix = junctions[k].overlap; // 5' homology arm to the upstream fragment
         let suffix = junctions[k + 1].overlap; // 3' homology arm to the downstream fragment
         if prefix + suffix >= len {
-            res.messages.push(format!("{} is too short to amplify ({} bp).", name, len));
+            res.messages.push(tf("{} is too short to amplify ({} bp).", &[&name, &len.to_string()]));
             continue;
         }
         let core = len - prefix - suffix;
@@ -386,31 +578,47 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
             f_seq,
             &name,
             a_f,
-            format!("5' arm {} bp to {} ({})", prefix, junctions[k].left, junctions[k].sequence),
+            tf("5' arm {} bp to {} ({})", &[&prefix.to_string(), &junctions[k].left, &junctions[k].sequence]),
         );
         let rp = mk_primer(
             &format!("{}_R", base),
             r_seq,
             &name,
             a_r,
-            format!("5' arm {} bp to {} ({})", suffix, junctions[k + 1].right, junctions[k + 1].sequence),
+            tf("5' arm {} bp to {} ({})", &[&suffix.to_string(), &junctions[k + 1].right, &junctions[k + 1].sequence]),
         );
-        amplicons.push((format!("{} insert ({})", name, len), ins.clone(), fp, rp, ins.seq.clone()));
+        amplicons.push((tf("{} insert ({})", &[&name, &len.to_string()]), ins.clone(), fp, rp, ins.seq.clone()));
+        fragments.push(ProcessFragment {
+            label: tf("{} insert", &[&name]),
+            template: name.clone(),
+            template_circular: ins.is_circular(),
+            length: len,
+            amplicon_len: len,
+            forward: String::new(),
+            reverse: String::new(),
+            start_overlap: junctions[k].sequence.clone(),
+            end_overlap: junctions[k + 1].sequence.clone(),
+            mutation: None,
+        });
     }
 
     // --- validate: in-silico PCR then re-assembly from the amplicons ---
     let mut amplicon_docs: Vec<DnaDoc> = Vec::new();
-    for (aname, tmpl, fp, rp, expected) in &amplicons {
+    for (ai, (aname, tmpl, fp, rp, expected)) in amplicons.iter().enumerate() {
         res.primers.push(fp.clone());
         res.primers.push(rp.clone());
+        if let Some(f) = fragments.get_mut(ai) {
+            f.forward = fp.name.clone();
+            f.reverse = rp.name.clone();
+        }
         let ev = cloning::evaluate_pcr(tmpl, &fp.sequence, &rp.sequence, None);
         let ok = ev.ok && ev.product.as_ref().map(|p| p.seq.eq_ignore_ascii_case(expected)).unwrap_or(false);
         let detail = match &ev.product {
-            Some(p) if ok => format!("{} bp amplicon from {}", p.seq.len(), tmpl.display_name()),
-            Some(p) => format!("unexpected product ({} bp, expected {} bp)", p.seq.len(), expected.len()),
+            Some(p) if ok => tf("{} bp amplicon from {}", &[&p.seq.len().to_string(), &tmpl.display_name()]),
+            Some(p) => tf("unexpected product ({} bp, expected {} bp)", &[&p.seq.len().to_string(), &expected.len().to_string()]),
             None => ev.messages.join("; "),
         };
-        res.validations.push(Validation { label: format!("In-silico PCR: {}", aname), ok, detail });
+        res.validations.push(Validation { label: tf("In-silico PCR: {}", &[aname]), ok, detail });
         let prog = PcrProgram::from_primer_tm(fp.tm, rp.tm, expected.len(), 30, false);
         res.programs.push((aname.clone(), prog));
         if let Some(p) = &ev.product {
@@ -425,17 +633,17 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
         let check = crate::homology::evaluate_homology(&bb, &ins_docs, opts);
         let ok = check.ok && check.product.as_ref().map(|p| cyclic_eq(&p.seq, &product.seq)).unwrap_or(false);
         let detail = match &check.product {
-            Some(p) if ok => format!("{} bp circular product identical to the designed assembly", p.seq.len()),
-            Some(p) => format!("assembled {} bp, which differs from the designed {} bp product", p.seq.len(), product.seq.len()),
+            Some(p) if ok => tf("{} bp circular product identical to the designed assembly", &[&p.seq.len().to_string()]),
+            Some(p) => tf("assembled {} bp, which differs from the designed {} bp product", &[&p.seq.len().to_string(), &product.seq.len().to_string()]),
             None => check.messages.join("; "),
         };
-        res.validations.push(Validation { label: "Gibson assembly of the PCR products".to_string(), ok, detail });
+        res.validations.push(Validation { label: t("Gibson assembly of the PCR products").to_string(), ok, detail });
         res.ok = ok && res.validations.iter().all(|v| v.ok);
     } else {
         res.validations.push(Validation {
-            label: "Gibson assembly of the PCR products".to_string(),
+            label: t("Gibson assembly of the PCR products").to_string(),
             ok: false,
-            detail: "not every amplicon passed the in-silico PCR".to_string(),
+            detail: t("not every amplicon passed the in-silico PCR").to_string(),
         });
         res.ok = false;
     }
@@ -444,34 +652,36 @@ pub fn design_gibson_primers(eval: &HomologyEval, vector: &DnaDoc, inserts: &[&D
     let mut steps: Vec<String> = Vec::new();
     for (i, (aname, _, fp, rp, expected)) in amplicons.iter().enumerate() {
         let prog = &res.programs[i].1;
-        steps.push(format!(
+        steps.push(tf(
             "PCR — amplify {} with {} and {}: {} (amplicon {} bp).",
-            aname,
-            fp.name,
-            rp.name,
-            prog.text(),
-            expected.len() + fp.tail.len() + rp.tail.len() + 0 * fp.anneal_len
+            &[aname, &fp.name, &rp.name, &prog.text(), &(expected.len() + fp.tail.len() + rp.tail.len()).to_string()],
         ));
     }
-    steps.push("Purify the PCR products (spin column or gel) and measure their concentration.".to_string());
-    if let Some(p) = product.junctions.first() {
-        let _ = p;
-    }
-    let jtxt: Vec<String> = junctions.iter().map(|j| format!("{} → {} ({} bp, {})", j.left, j.right, j.overlap, j.sequence)).collect();
-    steps.push(format!(
+    steps.push(t("Purify the PCR products (spin column or gel) and measure their concentration.").to_string());
+    let jtxt: Vec<String> = junctions.iter().map(|j| tf("{} → {} ({} bp, {})", &[&j.left, &j.right, &j.overlap.to_string(), &j.sequence])).collect();
+    steps.push(tf(
         "Gibson assembly — combine the backbone and inserts at a 1:2 vector:insert molar ratio (0.02–0.1 pmol backbone) with Gibson master mix: 50 °C for 15–60 min, then hold at 4 °C. Homology arms: {}.",
-        jtxt.join("; ")
+        &[&jtxt.join("; ")],
     ));
-    steps.push("Transform 2–5 µL of the reaction into chemically competent E. coli (heat shock 42 °C, 45 s), recover in SOC for 1 h and plate on the selection antibiotic.".to_string());
-    steps.push(format!("Verify clones by colony PCR or sequencing; expected product: {} ({} bp, circular).", product_name(eval, &vname), product.seq.len()));
+    steps.push(t("Transform 2–5 µL of the reaction into chemically competent E. coli (heat shock 42 °C, 45 s), recover in SOC for 1 h and plate on the selection antibiotic.").to_string());
+    let pname = product_name(eval, &vname);
+    steps.push(tf("Verify clones by colony PCR or sequencing; expected product: {} ({} bp, circular).", &[&pname, &product.seq.len().to_string()]));
     res.steps = steps;
-    res.title = format!("Gibson assembly: {} ({} bp)", product_name(eval, &vname), product.seq.len());
+    res.title = tf("Gibson assembly: {} ({} bp)", &[&pname, &product.seq.len().to_string()]);
+    res.process = Some(CloningProcess {
+        kind: ProcessKind::GibsonAssembly,
+        enzyme: String::new(),
+        fragments,
+        product_name: pname,
+        product_len: product.seq.len(),
+        circular: true,
+    });
     res
 }
 
 fn product_name(eval: &HomologyEval, _vector: &str) -> String {
     if eval.fragment_names.len() <= 1 {
-        "product".to_string()
+        t("product").to_string()
     } else {
         format!("{} + {}", eval.fragment_names[0], eval.fragment_names[1..].join(" + "))
     }
@@ -523,7 +733,7 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
     let mut res = DesignResult {
         strategy: Strategy::GoldenGate,
         enzyme: enzyme_name.to_string(),
-        title: format!("Golden Gate ({}) assembly primers", enzyme_name),
+        title: tf("Golden Gate ({}) assembly primers", &[enzyme_name]),
         primers: Vec::new(),
         programs: Vec::new(),
         steps: Vec::new(),
@@ -532,11 +742,13 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
         product_len: 0,
         messages: Vec::new(),
         diagnostics: Vec::new(),
+        design: None,
+        process: None,
     };
     // Read-only facts from the assembly evaluation shown beside the validation report.
     res.diagnostics = eval.diagnostics.clone();
     let Some(enz) = type_iis(enzyme_name) else {
-        res.messages.push(format!("{} is not a Type IIS enzyme leaving 5' overhangs.", enzyme_name));
+        res.messages.push(tf("{} is not a Type IIS enzyme leaving 5' overhangs.", &[enzyme_name]));
         return res;
     };
     let Some(product) = &eval.product else {
@@ -548,17 +760,18 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
         return res;
     }
     res.product_len = product.seq.len();
-    res.title = format!("Golden Gate ({}) assembly: {} bp circular product", enz.name, product.seq.len());
+    res.title = tf("Golden Gate ({}) assembly: {} bp circular product", &[&enz.name, &product.seq.len().to_string()]);
 
     // fragments in product order
     let frags: Vec<&cloning::GgFragment> = product.order.iter().map(|&i| &eval.fragments[i]).collect();
     if frags.is_empty() {
-        res.messages.push("The assembly has no fragments.".to_string());
+        res.messages.push(t("The assembly has no fragments.").to_string());
         return res;
     }
     let spacer = vec![b'N'; enz.spacer]; // filled with A: any base works between site and overhang
     let spacer: Vec<u8> = spacer.iter().map(|_| b'A').collect();
     let mut amplicons: Vec<(String, DnaDoc, DesignedPrimer, DesignedPrimer, Vec<u8>)> = Vec::new();
+    let mut fragments: Vec<ProcessFragment> = Vec::new();
     for (fi, f) in frags.iter().enumerate() {
         let part = parts[f.part_idx];
         let plen = part.seq.len();
@@ -568,7 +781,7 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
         // the fragment sequence must be a contiguous slice of its part (wrapping if circular)
         let slice_ok = (0..len).all(|k| base_at(&part.seq, f.src_start as isize + k as isize, circular) == f.seq[k].to_ascii_uppercase());
         if !slice_ok || len < MIN_ANNEAL + 12 {
-            res.messages.push(format!("{} ({} bp) is not a plain slice of {}; prepare it directly instead of by PCR.", fname, len, part.display_name()));
+            res.messages.push(tf("{} ({} bp) is not a plain slice of {}; prepare it directly instead of by PCR.", &[&fname, &len.to_string(), &part.display_name()]));
             continue;
         }
         let a_f = choose_anneal_len(|l| primer_tm(&f.seq[..l]), len.min(MAX_ANNEAL));
@@ -590,32 +803,48 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
             f_seq,
             &part.display_name(),
             a_f,
-            format!("{} site + {} overhang", enz.name, start_oh),
+            tf("{} site + {} overhang", &[&enz.name, &start_oh]),
         );
         let rp = mk_primer(
             &format!("{}_R", short_name(&part.display_name())),
             r_seq,
             &part.display_name(),
             a_r,
-            format!("{} site + {} overhang", enz.name, end_oh),
+            tf("{} site + {} overhang", &[&enz.name, &end_oh]),
         );
         let mut expected = f.seq.clone();
         expected.make_ascii_uppercase();
-        amplicons.push((format!("{} fragment {} ({} bp)", part.display_name(), fi + 1, len), (*part).clone(), fp, rp, expected));
+        amplicons.push((tf("{} fragment {} ({} bp)", &[&part.display_name(), &(fi + 1).to_string(), &len.to_string()]), (*part).clone(), fp, rp, expected));
+        fragments.push(ProcessFragment {
+            label: tf("{} fragment {}", &[&part.display_name(), &(fi + 1).to_string()]),
+            template: part.display_name(),
+            template_circular: part.is_circular(),
+            length: len,
+            amplicon_len: len + 2 * (enz.site.len() + enz.spacer),
+            forward: String::new(),
+            reverse: String::new(),
+            start_overlap: start_oh,
+            end_overlap: end_oh,
+            mutation: None,
+        });
     }
     if amplicons.len() != frags.len() {
-        res.validations.push(Validation { label: "Golden Gate of the amplicons".to_string(), ok: false, detail: "not every fragment could be assigned primers".to_string() });
+        res.validations.push(Validation { label: t("Golden Gate of the amplicons").to_string(), ok: false, detail: t("not every fragment could be assigned primers").to_string() });
         return res;
     }
 
     let mut amplicon_docs: Vec<DnaDoc> = Vec::new();
-    for (aname, tmpl, fp, rp, expected) in &amplicons {
+    for (ai, (aname, tmpl, fp, rp, expected)) in amplicons.iter().enumerate() {
         res.primers.push(fp.clone());
         res.primers.push(rp.clone());
+        if let Some(f) = fragments.get_mut(ai) {
+            f.forward = fp.name.clone();
+            f.reverse = rp.name.clone();
+        }
         let ev = cloning::evaluate_pcr(tmpl, &fp.sequence, &rp.sequence, None);
         let mut ok = ev.ok && ev.product.is_some();
         let mut detail = match &ev.product {
-            Some(p) => format!("{} bp amplicon (+{} bp of {} sites and spacers)", p.seq.len(), fp.tail.len() + rp.tail.len() - 0 + 0, enz.name),
+            Some(p) => tf("{} bp amplicon (+{} bp of {} sites and spacers)", &[&p.seq.len().to_string(), &(fp.tail.len() + rp.tail.len()).to_string(), &enz.name]),
             None => ev.messages.join("; "),
         };
         if let Some(p) = &ev.product {
@@ -624,10 +853,10 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
             let core_end = p.seq.len() - (enz.site.len() + enz.spacer + enz.oh_len);
             if core_end <= core_start || !p.seq[core_start..core_end].eq_ignore_ascii_case(expected) {
                 ok = false;
-                detail = "the amplicon body does not match the fragment".to_string();
+                detail = t("the amplicon body does not match the fragment").to_string();
             }
         }
-        res.validations.push(Validation { label: format!("In-silico PCR: {}", aname), ok, detail });
+        res.validations.push(Validation { label: tf("In-silico PCR: {}", &[aname]), ok, detail });
         let prog = PcrProgram::from_primer_tm(fp.tm, rp.tm, expected.len(), 30, false);
         res.programs.push((aname.clone(), prog));
         if let Some(p) = &ev.product {
@@ -641,13 +870,13 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
         let check = cloning::evaluate_golden_gate(&refs, &enz.name);
         let ok = check.ok && check.product.as_ref().map(|p| cyclic_eq(&p.seq, &product.seq)).unwrap_or(false);
         let detail = match &check.product {
-            Some(p) if ok => format!("{} bp circular product identical to the designed assembly ({} fragments)", p.seq.len(), check.product.as_ref().unwrap().order.len()),
-            Some(p) => format!("assembled {} bp, which differs from the designed {} bp product", p.seq.len(), product.seq.len()),
+            Some(p) if ok => tf("{} bp circular product identical to the designed assembly ({} fragments)", &[&p.seq.len().to_string(), &check.product.as_ref().unwrap().order.len().to_string()]),
+            Some(p) => tf("assembled {} bp, which differs from the designed {} bp product", &[&p.seq.len().to_string(), &product.seq.len().to_string()]),
             None => check.messages.join("; "),
         };
-        res.validations.push(Validation { label: format!("Golden Gate ({}) assembly of the PCR products", enz.name), ok, detail });
+        res.validations.push(Validation { label: tf("Golden Gate ({}) assembly of the PCR products", &[&enz.name]), ok, detail });
     } else {
-        res.validations.push(Validation { label: format!("Golden Gate ({}) assembly of the PCR products", enz.name), ok: false, detail: "not every amplicon passed the in-silico PCR".to_string() });
+        res.validations.push(Validation { label: tf("Golden Gate ({}) assembly of the PCR products", &[&enz.name]), ok: false, detail: t("not every amplicon passed the in-silico PCR").to_string() });
     }
     res.ok = res.validations.iter().all(|v| v.ok) && !res.validations.is_empty();
 
@@ -655,22 +884,33 @@ pub fn design_gg_primers(eval: &GgEval, parts: &[&DnaDoc], enzyme_name: &str) ->
     let mut steps: Vec<String> = Vec::new();
     for (i, (aname, _, fp, rp, expected)) in amplicons.iter().enumerate() {
         let prog = &res.programs[i].1;
-        steps.push(format!("PCR — amplify {} with {} and {}: {}.", aname, fp.name, rp.name, prog.text()));
+        steps.push(tf("PCR — amplify {} with {} and {}: {}.", &[aname, &fp.name, &rp.name, &prog.text()]));
         let _ = expected;
     }
-    steps.push(format!("Optional: digest the PCR mix with DpnI (37 °C, 30 min) to remove the plasmid template, then purify the amplicons and measure their concentration."));
-    steps.push(format!(
+    steps.push(t("Optional: digest the PCR mix with DpnI (37 °C, 30 min) to remove the plasmid template, then purify the amplicons and measure their concentration.").to_string());
+    steps.push(tf(
         "Golden Gate reaction — equimolar pool of all fragments (30–50 fmol each) in T4 DNA ligase buffer with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min (or 37 °C 60 min), then 60 °C 5 min and 80 °C 5 min.",
-        enz.name
+        &[&enz.name],
     ));
-    steps.push("Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.".to_string());
-    steps.push(format!(
+    steps.push(t("Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.").to_string());
+    steps.push(tf(
         "Verify clones by colony PCR or sequencing; expected product: {} bp circular plasmid built from {} fragments (overhangs: {}).",
-        product.seq.len(),
-        frags.len(),
-        frags.iter().map(|f| f.start_oh.to_ascii_uppercase()).collect::<Vec<_>>().join(" · ")
+        &[
+            &product.seq.len().to_string(),
+            &frags.len().to_string(),
+            &frags.iter().map(|f| f.start_oh.to_ascii_uppercase()).collect::<Vec<_>>().join(" · "),
+        ],
     ));
     res.steps = steps;
+    let product_name: String = frags.iter().map(|f| parts[f.part_idx].display_name()).collect::<Vec<_>>().join(" + ");
+    res.process = Some(CloningProcess {
+        kind: ProcessKind::GoldenGateAssembly,
+        enzyme: enz.name.clone(),
+        fragments,
+        product_name,
+        product_len: product.seq.len(),
+        circular: true,
+    });
     res
 }
 
@@ -697,25 +937,25 @@ pub fn parse_protein_mutation(input: &str) -> Result<ProteinMutation, String> {
     let s = input.trim();
     let s = s.strip_prefix("p.").unwrap_or(s);
     let mut chars = s.chars();
-    let from = chars.next().ok_or_else(|| "Enter a protein change such as L72M.".to_string())?;
+    let from = chars.next().ok_or_else(|| t("Enter a protein change such as L72M.").to_string())?;
     let rest: String = chars.collect();
     let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
     let to_s: String = rest[digits.len()..].to_string();
     if digits.is_empty() || to_s.chars().count() != 1 {
-        return Err(format!("\"{}\" is not a protein change — use the form L72M (reference residue, position, new residue).", input.trim()));
+        return Err(tf("\"{}\" is not a protein change — use the form L72M (reference residue, position, new residue).", &[input.trim()]));
     }
     let from = from.to_ascii_uppercase();
     let to = to_s.chars().next().unwrap().to_ascii_uppercase();
     let aa_ok = |c: char| c == '*' || "ACDEFGHIKLMNPQRSTVWY".contains(c);
     if !aa_ok(from) || !aa_ok(to) {
-        return Err(format!("\"{}\" contains an unknown amino-acid letter (use one-letter codes, * for a stop).", input.trim()));
+        return Err(tf("\"{}\" contains an unknown amino-acid letter (use one-letter codes, * for a stop).", &[input.trim()]));
     }
-    let pos: usize = digits.parse().map_err(|_| format!("\"{}\": the position is too large.", input.trim()))?;
+    let pos: usize = digits.parse().map_err(|_| tf("\"{}\": the position is too large.", &[input.trim()]))?;
     if pos == 0 {
-        return Err("Residue positions start at 1.".to_string());
+        return Err(t("Residue positions start at 1.").to_string());
     }
     if from == to {
-        return Err(format!("{}{} is the same residue — nothing to mutate.", from, pos));
+        return Err(tf("{} is the same residue — nothing to mutate.", &[&format!("{}{}", from, pos)]));
     }
     Ok(ProteinMutation { from, pos, to })
 }
@@ -830,16 +1070,16 @@ impl CodonSpecies {
 
     pub fn label(self) -> &'static str {
         match self {
-            CodonSpecies::Ecoli => "E. coli",
-            CodonSpecies::Human => "Human",
-            CodonSpecies::Mouse => "Mouse",
-            CodonSpecies::Rat => "Rat",
-            CodonSpecies::Yeast => "S. cerevisiae",
-            CodonSpecies::Pombe => "S. pombe",
-            CodonSpecies::Fly => "D. melanogaster",
-            CodonSpecies::Zebrafish => "Zebrafish",
-            CodonSpecies::Worm => "C. elegans",
-            CodonSpecies::Arabidopsis => "A. thaliana",
+            CodonSpecies::Ecoli => t("E. coli"),
+            CodonSpecies::Human => t("Human"),
+            CodonSpecies::Mouse => t("Mouse"),
+            CodonSpecies::Rat => t("Rat"),
+            CodonSpecies::Yeast => t("S. cerevisiae"),
+            CodonSpecies::Pombe => t("S. pombe"),
+            CodonSpecies::Fly => t("D. melanogaster"),
+            CodonSpecies::Zebrafish => t("Zebrafish"),
+            CodonSpecies::Worm => t("C. elegans"),
+            CodonSpecies::Arabidopsis => t("A. thaliana"),
         }
     }
 
@@ -973,7 +1213,7 @@ pub fn plan_mutation_with(doc: &DnaDoc, feature: &Feature, pm: &ProteinMutation,
 pub fn plan_mutation_opts(doc: &DnaDoc, feature: &Feature, pm: &ProteinMutation, opts: MutagenesisOptions) -> Result<MutPlan, String> {
     let mut pm = pm.clone();
     if !(feature.is_cds() || feature.qualifier("translation").is_some() || feature.segments.iter().any(|s| s.translated)) {
-        return Err(format!("{} is not a coding (CDS) feature — protein changes need a CDS.", feature.name));
+        return Err(tf("{} is not a coding (CDS) feature — protein changes need a CDS.", &[&feature.name]));
     }
     let dna = crate::mutations::feature_dna(feature, &doc.seq, doc.len());
     let skip = feature.qualifier("codon_start").and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1).saturating_sub(1);
@@ -982,34 +1222,39 @@ pub fn plan_mutation_opts(doc: &DnaDoc, feature: &Feature, pm: &ProteinMutation,
     let prot_chars: Vec<char> = proto.chars().collect();
     let codon_index = pm.pos - 1;
     if codon_index >= prot_chars.len() {
-        return Err(format!(
-            "{} has {} residues ({}); {}{} is outside the protein.",
-            feature.name,
-            prot_chars.iter().take_while(|c| **c != '*').count(),
-            if prot_chars.len() > 1 && *prot_chars.last().unwrap() == '*' { format!("{} aa + stop", prot_chars.len() - 1) } else { format!("{} aa", prot_chars.len()) },
-            pm.from,
-            pm.pos
+        let n_res = prot_chars.iter().take_while(|c| **c != '*').count().to_string();
+        let shape = if prot_chars.len() > 1 && *prot_chars.last().unwrap() == '*' {
+            tf("{} aa + stop", &[&(prot_chars.len() - 1).to_string()])
+        } else {
+            tf("{} aa", &[&prot_chars.len().to_string()])
+        };
+        return Err(tf(
+            "{} has {} residues ({}); {} is outside the protein.",
+            &[&feature.name, &n_res, &shape, &format!("{}{}", pm.from, pm.pos)],
         ));
     }
     let actual = prot_chars[codon_index];
     if actual != pm.from {
         if !opts.ignore_wt {
-            return Err(format!("Residue {} of {} is {} ({}), not {} — check the reference residue (or tick Ignore WT to mutate this position anyway).", pm.pos, feature.name, actual, pm.label(), pm.from));
+            return Err(tf(
+                "Residue {} of {} is {} ({}), not {} — check the reference residue (or tick Ignore WT to mutate this position anyway).",
+                &[&pm.pos.to_string(), &feature.name, &actual.to_string(), &pm.label(), &pm.from.to_string()],
+            ));
         }
         pm.from = actual;
     }
     let dna_idx = frame + 3 * codon_index;
     if dna_idx + 3 > dna.len() {
-        return Err(format!("Codon {} of {} is incomplete.", pm.pos, feature.name));
+        return Err(tf("Codon {} of {} is incomplete.", &[&pm.pos.to_string(), &feature.name]));
     }
     let old_codon = [dna[dna_idx].to_ascii_uppercase(), dna[dna_idx + 1].to_ascii_uppercase(), dna[dna_idx + 2].to_ascii_uppercase()];
-    let new_codon = best_codon_with(&old_codon, pm.to, opts.species).ok_or_else(|| format!("No codon for {}", pm.to))?;
+    let new_codon = best_codon_with(&old_codon, pm.to, opts.species).ok_or_else(|| tf("No codon for {}", &[&pm.to.to_string()]))?;
     let mut codon_doc_pos = [0usize; 3];
     let mut edits = Vec::new();
     let mut c_positions = Vec::new();
     let reverse = feature.directionality == 2;
     for j in 0..3 {
-        let dpos = feature_dna_index_to_doc(feature, doc.len(), dna_idx + j).ok_or_else(|| "Could not map the codon onto the sequence.".to_string())?;
+        let dpos = feature_dna_index_to_doc(feature, doc.len(), dna_idx + j).ok_or_else(|| t("Could not map the codon onto the sequence.").to_string())?;
         codon_doc_pos[j] = dpos;
         let old_top = doc.seq[dpos].to_ascii_uppercase();
         let new_top = if reverse { sequtil::complement_base(new_codon[j]) } else { new_codon[j] };
@@ -1051,9 +1296,11 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
         product_len: doc.len(),
         messages: Vec::new(),
         diagnostics: Vec::new(),
+        design: None,
+        process: None,
     };
     if !doc.is_circular() {
-        res.messages.push("Whole-plasmid inverse PCR needs a circular plasmid template.".to_string());
+        res.messages.push(t("Whole-plasmid inverse PCR needs a circular plasmid template.").to_string());
         return res;
     }
     let len = doc.len();
@@ -1061,7 +1308,7 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
     let lo = plan.codon_doc_pos.iter().copied().min().unwrap();
     let hi = plan.codon_doc_pos.iter().copied().max().unwrap();
     if len < 120 {
-        res.messages.push("The plasmid is too small for whole-plasmid mutagenesis primers.".to_string());
+        res.messages.push(t("The plasmid is too small for whole-plasmid mutagenesis primers.").to_string());
         return res;
     }
     let ov = GIBSON_OVERLAP.min(len / 6); // terminal homology for circularisation
@@ -1077,17 +1324,34 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
     // reverse of the top-strand order for a reverse-strand CDS)
     let mut codon_positions = plan.codon_doc_pos;
     codon_positions.sort_unstable();
-    for pos in codon_positions {
+    // the bases that differ from the template come from the mutated codon: remember where they
+    // sit in the primer so the interface and the printed protocol can highlight them
+    let mut mismatches: Vec<usize> = Vec::new();
+    for (j, pos) in codon_positions.iter().enumerate() {
         // take the (possibly mutated) base at this codon position
-        let base = if (pos as isize) >= a && (pos as isize) < hi as isize + 1 + flank3 as isize { mdoc.seq[pos] } else { doc.seq[pos] };
+        let base = if (*pos as isize) >= a && (*pos as isize) < hi as isize + 1 + flank3 as isize { mdoc.seq[*pos] } else { doc.seq[*pos] };
+        if base != doc.seq[*pos] {
+            mismatches.push(ov + flank5 + j);
+        }
         f_seq.push(base);
     }
     f_seq.extend_from_slice(&slice_circ(&doc.seq, hi as isize + 1, flank3, true));
     // reverse primer: reverse complement of the rev_len bases just upstream of a
     let r_seq = sequtil::revcomp(&slice_circ(&doc.seq, a - rev_len as isize, rev_len, true));
     let stem = short_name(&doc.stem());
-    let fp = mk_primer(&format!("{}_Mut_F", stem), f_seq, &doc.display_name(), flank3, format!("{} ({} → {}), plus {} bp Gibson overlap", plan.mutation.label(), String::from_utf8_lossy(&plan.old_codon), String::from_utf8_lossy(&plan.new_codon), ov));
-    let rp = mk_primer(&format!("{}_Mut_R", stem), r_seq, &doc.display_name(), rev_len, "back-to-back across the mutation (whole-plasmid PCR)".to_string());
+    let old_s = String::from_utf8_lossy(&plan.old_codon).to_string();
+    let new_s = String::from_utf8_lossy(&plan.new_codon).to_string();
+    let label = plan.mutation.label();
+    let fp = mk_primer(
+        &format!("{}_Mut_F", stem),
+        f_seq,
+        &doc.display_name(),
+        flank3,
+        tf("{} ({} → {}), plus {} bp Gibson overlap", &[&label, &old_s, &new_s, &ov.to_string()]),
+    );
+    let mut fp = fp;
+    fp.mismatches = mismatches;
+    let rp = mk_primer(&format!("{}_Mut_R", stem), r_seq, &doc.display_name(), rev_len, t("back-to-back across the mutation (whole-plasmid PCR)").to_string());
     res.primers.push(fp.clone());
     res.primers.push(rp.clone());
 
@@ -1102,42 +1366,86 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
         let same = cyclic_eq(core, &mdoc.seq);
         pcr_ok = ev.ok && p.seq.len() == expected_len && circular && same;
         detail = if pcr_ok {
-            format!("{} bp linear amplicon ({} bp plasmid + {} bp terminal overlap); carries {} ({}, c.{})", p.seq.len(), len, ov, plan.mutation.label(), String::from_utf8_lossy(&plan.new_codon), edit_str(plan))
+            tf(
+                "{} bp linear amplicon ({} bp plasmid + {} bp terminal overlap); carries {} ({}, c.{})",
+                &[&p.seq.len().to_string(), &len.to_string(), &ov.to_string(), &label, &new_s, &edit_str(plan)],
+            )
         } else if !same {
-            "the amplicon does not match the mutated plasmid".to_string()
+            t("the amplicon does not match the mutated plasmid").to_string()
         } else if !circular {
-            "the amplicon ends do not share the Gibson overlap".to_string()
+            t("the amplicon ends do not share the Gibson overlap").to_string()
         } else {
-            format!("unexpected amplicon length {} bp (expected {} bp)", p.seq.len(), expected_len)
+            tf("unexpected amplicon length {} bp (expected {} bp)", &[&p.seq.len().to_string(), &expected_len.to_string()])
         };
     }
-    res.validations.push(Validation { label: "In-silico PCR: whole-plasmid inverse PCR".to_string(), ok: pcr_ok, detail });
+    res.validations.push(Validation { label: t("In-silico PCR: whole-plasmid inverse PCR").to_string(), ok: pcr_ok, detail });
     let prog = PcrProgram::from_primer_tm(fp.tm, rp.tm, expected_len, 25, true);
-    res.programs.push((format!("{} whole plasmid", doc.display_name()), prog.clone()));
+    res.programs.push((tf("{} whole plasmid", &[&doc.display_name()]), prog.clone()));
     let mut asm_ok = false;
-    let mut asm_detail = "PCR failed".to_string();
+    let mut asm_detail = t("PCR failed").to_string();
     if let Some(p) = &ev.product {
         let ov_ok = p.seq.len() >= 2 * ov && p.seq[..ov].eq_ignore_ascii_case(&p.seq[p.seq.len() - ov..]);
         let assembled = &p.seq[..p.seq.len().saturating_sub(ov)];
         asm_ok = pcr_ok && ov_ok && cyclic_eq(assembled, &mdoc.seq);
         asm_detail = if asm_ok {
-            format!("{} bp terminal overlap → circular {} bp plasmid identical to the mutant ({}); {}", ov, assembled.len(), plan.mutation.label(), summary_changes(doc, &mdoc))
+            tf(
+                "{} bp terminal overlap → circular {} bp plasmid identical to the mutant ({}); {}",
+                &[&ov.to_string(), &assembled.len().to_string(), &label, &summary_changes(doc, &mdoc)],
+            )
         } else {
-            "circularisation does not reproduce the mutant plasmid".to_string()
+            t("circularisation does not reproduce the mutant plasmid").to_string()
         };
     }
-    res.validations.push(Validation { label: "Gibson circularisation of the amplicon".to_string(), ok: asm_ok, detail: asm_detail });
+    res.validations.push(Validation { label: t("Gibson circularisation of the amplicon").to_string(), ok: asm_ok, detail: asm_detail });
     res.ok = pcr_ok && asm_ok;
-    res.title = format!("Gibson mutagenesis: {} {} ({}: {} → {})", feature.name, plan.mutation.label(), short_name(&doc.stem()), String::from_utf8_lossy(&plan.old_codon), String::from_utf8_lossy(&plan.new_codon));
+    res.title = tf(
+        "Gibson mutagenesis: {} {} ({}: {} → {})",
+        &[&feature.name, &label, &short_name(&doc.stem()), &old_s, &new_s],
+    );
 
+    let design = tf(
+        "codon {} ({}) → {} ([[{}]]) = [[{}]]; DNA change [[{}]]",
+        &[&plan.mutation.pos.to_string(), &old_s, &plan.mutation.to.to_string(), &new_s, &label, &edit_str(plan)],
+    );
+    let thermo = slice_circ(&doc.seq, a - ov as isize, ov, true);
+    let thermo_s = String::from_utf8_lossy(&thermo).to_string();
     res.steps = vec![
-        format!("Design: codon {} ({}) → {} ({}) = {}; DNA change {}.", plan.mutation.pos, String::from_utf8_lossy(&plan.old_codon), plan.mutation.to, String::from_utf8_lossy(&plan.new_codon), plan.mutation.label(), edit_str(plan)),
-        format!("PCR — whole-plasmid inverse PCR on {} with {} and {}: {} ({} bp amplicon).", doc.display_name(), fp.name, rp.name, prog.text(), expected_len),
-        format!("Digest with DpnI (37 °C, 30 min) to remove the methylated template plasmid, then purify the amplicon (column or gel)."),
-        format!("Gibson circularisation — incubate the amplicon (0.05–0.2 pmol) with Gibson master mix at 50 °C for 15–60 min, then hold at 4 °C; the {} bp terminal overlap ({}) circularises the plasmid.", ov, String::from_utf8_lossy(&slice_circ(&doc.seq, a - ov as isize, ov, true))),
-        "Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.".to_string(),
-        format!("Verify clones by sequencing the whole {} ({} bp); the product carries {} and is otherwise identical to {}.", feature.name, len, plan.mutation.label(), doc.display_name()),
+        format!("{}.", tf("Design: {}", &[&strip_marks(&design)])),
+        tf(
+            "PCR — whole-plasmid inverse PCR on {} with {} and {}: {} ({} bp amplicon).",
+            &[&doc.display_name(), &fp.name, &rp.name, &prog.text(), &expected_len.to_string()],
+        ),
+        t("Digest with DpnI (37 °C, 30 min) to remove the methylated template plasmid, then purify the amplicon (column or gel).").to_string(),
+        tf(
+            "Gibson circularisation — incubate the amplicon (0.05–0.2 pmol) with Gibson master mix at 50 °C for 15–60 min, then hold at 4 °C; the {} bp terminal overlap ({}) circularises the plasmid.",
+            &[&ov.to_string(), &thermo_s],
+        ),
+        t("Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.").to_string(),
+        tf(
+            "Verify clones by sequencing the whole {} ({} bp); the product carries {} and is otherwise identical to {}.",
+            &[&feature.name, &len.to_string(), &label, &doc.display_name()],
+        ),
     ];
+    res.design = Some(design);
+    res.process = Some(CloningProcess {
+        kind: ProcessKind::GibsonMutagenesis,
+        enzyme: String::new(),
+        fragments: vec![ProcessFragment {
+            label: tf("{} (whole plasmid)", &[&doc.display_name()]),
+            template: doc.display_name(),
+            template_circular: doc.is_circular(),
+            length: len,
+            amplicon_len: expected_len,
+            forward: fp.name.clone(),
+            reverse: rp.name.clone(),
+            start_overlap: thermo_s.clone(),
+            end_overlap: thermo_s,
+            mutation: Some((label.clone(), format!("{} → {}", old_s, new_s))),
+        }],
+        product_name: tf("{} ({})", &[&doc.display_name(), &label]),
+        product_len: len,
+        circular: true,
+    });
     res
 }
 
@@ -1152,7 +1460,7 @@ fn summary_changes(doc: &DnaDoc, mdoc: &DnaDoc) -> String {
             if a != b {
                 let labels: Vec<String> = crate::mutations::aa_changes(&a, &b, false).iter().map(|c| c.label()).collect();
                 if !labels.is_empty() {
-                    return format!("protein change {}", labels.join(", "));
+                    return tf("protein change {}", &[&labels.join(", ")]);
                 }
             }
         }
@@ -1177,13 +1485,15 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         product_len: doc.len(),
         messages: Vec::new(),
         diagnostics: Vec::new(),
+        design: None,
+        process: None,
     };
     let Some(enz) = type_iis(enzyme_name) else {
-        res.messages.push(format!("{} is not a Type IIS enzyme leaving 5' overhangs.", enzyme_name));
+        res.messages.push(tf("{} is not a Type IIS enzyme leaving 5' overhangs.", &[enzyme_name]));
         return res;
     };
     if !doc.is_circular() {
-        res.messages.push("Two-fragment Golden Gate mutagenesis needs a circular plasmid template.".to_string());
+        res.messages.push(t("Two-fragment Golden Gate mutagenesis needs a circular plasmid template.").to_string());
         return res;
     }
     let len = doc.len();
@@ -1191,7 +1501,7 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     let lo = plan.codon_doc_pos.iter().copied().min().unwrap();
     let hi = plan.codon_doc_pos.iter().copied().max().unwrap();
     if len < 240 {
-        res.messages.push("The plasmid is too short to split into two Golden Gate fragments.".to_string());
+        res.messages.push(t("The plasmid is too short to split into two Golden Gate fragments.").to_string());
         return res;
     }
     // Overhang 1 covers the mutated codon: a 4-nt window (on the mutant) containing lo..=hi.
@@ -1200,14 +1510,14 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         s1 = lo;
     }
     if hi - s1 > 3 {
-        res.messages.push("The mutated codon does not fit into one 4-nt overhang.".to_string());
+        res.messages.push(t("The mutated codon does not fit into one 4-nt overhang.").to_string());
         return res;
     }
     let oh1_mut: Vec<u8> = (0..4).map(|k| mdoc.seq[(s1 + k) % len].to_ascii_uppercase()).collect();
     let oh1_wt: Vec<u8> = (0..4).map(|k| doc.seq[(s1 + k) % len].to_ascii_uppercase()).collect();
     let pal = |oh: &[u8]| sequtil::revcomp(oh) == oh;
     if pal(&oh1_mut) {
-        res.messages.push(format!("The mutant overhang {} is palindromic — try the other strand's codon or another enzyme.", String::from_utf8_lossy(&oh1_mut)));
+        res.messages.push(tf("The mutant overhang {} is palindromic — try the other strand's codon or another enzyme.", &[&String::from_utf8_lossy(&oh1_mut)]));
         return res;
     }
     // Overhang 2: about half a plasmid away, not palindromic and different from overhang 1.
@@ -1223,17 +1533,22 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         }
     }
     if pal(&oh2) || oh2 == oh1_mut {
-        res.messages.push("No suitable second overhang found.".to_string());
+        res.messages.push(t("No suitable second overhang found.").to_string());
         return res;
     }
     // fragments: F1 = mutant[s1..s2), F2 = template[s2..s1+len)
     let l1 = (s2 + len - s1) % len;
     if l1 < 60 || len - l1 < 60 {
-        res.messages.push("The two fragments would be too short — choose another enzyme or split point.".to_string());
+        res.messages.push(t("The two fragments would be too short — choose another enzyme or split point.").to_string());
         return res;
     }
     let spacer = vec![b'A'; enz.spacer];
     let stem = short_name(&doc.stem());
+    let old_s = String::from_utf8_lossy(&plan.old_codon).to_string();
+    let new_s = String::from_utf8_lossy(&plan.new_codon).to_string();
+    let label = plan.mutation.label();
+    let oh1_s = String::from_utf8_lossy(&oh1_mut).to_string();
+    let oh2_s = String::from_utf8_lossy(&oh2).to_string();
     // F1: mutated overhang at its 5' start; F1's 3' end overhang is OH2.
     let a1 = choose_anneal_len(|l| primer_tm(&slice_circ(&doc.seq, s1 as isize + 4, l, true)), (l1 - 4).min(MAX_ANNEAL));
     let a1r = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, s2 as isize - l as isize, l, true))), (l1 - 4).min(MAX_ANNEAL));
@@ -1261,10 +1576,15 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     f2_r.extend_from_slice(&sequtil::revcomp(&oh1_mut));
     f2_r.extend_from_slice(&sequtil::revcomp(&slice_circ(&doc.seq, s1 as isize - a2r as isize, a2r, true)));
 
-    let p1f = mk_primer(&format!("{}_MutA_F", stem), f1_f, &doc.display_name(), a1, format!("{} site + overhang {} (carries {})", enz.name, String::from_utf8_lossy(&oh1_mut), plan.mutation.label()));
-    let p1r = mk_primer(&format!("{}_MutA_R", stem), f1_r, &doc.display_name(), a1r, format!("{} site + overhang {}", enz.name, String::from_utf8_lossy(&oh2)));
-    let p2f = mk_primer(&format!("{}_MutB_F", stem), f2_f, &doc.display_name(), a2, format!("{} site + overhang {}", enz.name, String::from_utf8_lossy(&oh2)));
-    let p2r = mk_primer(&format!("{}_MutB_R", stem), f2_r, &doc.display_name(), a2r, format!("{} site + overhang {} (carries {})", enz.name, String::from_utf8_lossy(&oh1_mut), plan.mutation.label()));
+    // mismatched bases (the mutation) sit in the two overhang tails: in the forward primer of
+    // fragment A and in the reverse primer of fragment B
+    let tail_off = enz.site.len() + enz.spacer;
+    let mut p1f = mk_primer(&format!("{}_MutA_F", stem), f1_f, &doc.display_name(), a1, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
+    p1f.mismatches = (0..4).filter(|&k| oh1_mut[k] != oh1_wt[k]).map(|k| tail_off + k).collect();
+    let p1r = mk_primer(&format!("{}_MutA_R", stem), f1_r, &doc.display_name(), a1r, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
+    let p2f = mk_primer(&format!("{}_MutB_F", stem), f2_f, &doc.display_name(), a2, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
+    let mut p2r = mk_primer(&format!("{}_MutB_R", stem), f2_r, &doc.display_name(), a2r, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
+    p2r.mismatches = (0..4).filter(|&k| oh1_mut[3 - k] != oh1_wt[3 - k]).map(|k| tail_off + k).collect();
     for p in [&p1f, &p1r, &p2f, &p2r] {
         res.primers.push(p.clone());
     }
@@ -1275,11 +1595,11 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     let mut internal_site = false;
     let rc_site = sequtil::revcomp(&enz.site);
     let has_seq = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle));
-    for (label, fp, rp, expected_len) in [("fragment A", &p1f, &p1r, l1), ("fragment B", &p2f, &p2r, len - l1)] {
+    for (label_f, fp, rp, expected_len) in [(t("fragment A"), &p1f, &p1r, l1), (t("fragment B"), &p2f, &p2r, len - l1)] {
         let ev = cloning::evaluate_pcr(doc, &fp.sequence, &rp.sequence, None);
         let mut ok = ev.ok && ev.product.is_some();
         let mut detail = match &ev.product {
-            Some(p) => format!("{} bp amplicon ({})", p.seq.len(), doc.display_name()),
+            Some(p) => tf("{} bp amplicon ({})", &[&p.seq.len().to_string(), &doc.display_name()]),
             None => ev.messages.join("; "),
         };
         if let Some(p) = &ev.product {
@@ -1288,67 +1608,107 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
             let body = &p.seq[core_start..core_end.max(core_start)];
             let f1_expected = slice_circ(&mdoc.seq, s1 as isize, l1, true);
             let f2_expected = slice_circ(&doc.seq, s2 as isize, len - l1, true);
-            let want = if label == "fragment A" { &f1_expected } else { &f2_expected };
+            let want = if label_f == t("fragment A") { &f1_expected } else { &f2_expected };
             if has_seq(body, &enz.site) || has_seq(body, &rc_site) {
                 internal_site = true;
             }
             if !body.eq_ignore_ascii_case(want) {
                 ok = false;
-                detail = "the amplicon body does not match the designed fragment".to_string();
+                detail = t("the amplicon body does not match the designed fragment").to_string();
             } else if core_end - core_start != expected_len {
                 ok = false;
-                detail = format!("the amplicon body is {} bp, expected {} bp", core_end - core_start, expected_len);
+                detail = tf("the amplicon body is {} bp, expected {} bp", &[&(core_end - core_start).to_string(), &expected_len.to_string()]);
             }
-            let mut d = DnaDoc::new(0, &format!("{}.pcr", short_name(label)), p.seq.clone());
+            let mut d = DnaDoc::new(0, &format!("{}.pcr", short_name(label_f)), p.seq.clone());
             d.topology = Topology::Linear;
             amplicons.push(d);
         }
         both_ok &= ok;
-        res.validations.push(Validation { label: format!("In-silico PCR: {} ({} bp fragment)", label, expected_len), ok, detail });
+        res.validations.push(Validation { label: tf("In-silico PCR: {} ({} bp fragment)", &[label_f, &expected_len.to_string()]), ok, detail });
         let prog = PcrProgram::from_primer_tm(fp.tm, rp.tm, expected_len, 30, false);
-        res.programs.push((format!("{} {}", doc.stem(), label), prog));
+        res.programs.push((format!("{} {}", doc.stem(), label_f), prog));
     }
     let mut asm_ok = false;
-    let mut asm_detail = "PCR failed".to_string();
+    let mut asm_detail = t("PCR failed").to_string();
     if both_ok && amplicons.len() == 2 {
         let refs: Vec<&DnaDoc> = amplicons.iter().collect();
         let check = cloning::evaluate_golden_gate(&refs, &enz.name);
         asm_ok = check.ok && check.product.as_ref().map(|p| cyclic_eq(&p.seq, &mdoc.seq)).unwrap_or(false);
         asm_detail = match &check.product {
-            Some(p) if asm_ok => format!("{} bp circular product identical to the mutant plasmid ({}: {} → {})", p.seq.len(), plan.mutation.label(), String::from_utf8_lossy(&plan.old_codon), String::from_utf8_lossy(&plan.new_codon)),
-            Some(p) if internal_site => format!("assembled {} bp, which differs from the {} bp mutant plasmid", p.seq.len(), len),
-            Some(p) => format!("assembled {} bp, which differs from the {} bp mutant plasmid", p.seq.len(), len),
-            None if internal_site => format!("an amplicon contains an internal {} site — choose another Type IIS enzyme", enz.name),
+            Some(p) if asm_ok => tf("{} bp circular product identical to the mutant plasmid ({}: {} → {})", &[&p.seq.len().to_string(), &label, &old_s, &new_s]),
+            Some(p) if internal_site => tf("assembled {} bp, which differs from the {} bp mutant plasmid", &[&p.seq.len().to_string(), &len.to_string()]),
+            Some(p) => tf("assembled {} bp, which differs from the {} bp mutant plasmid", &[&p.seq.len().to_string(), &len.to_string()]),
+            None if internal_site => tf("an amplicon contains an internal {} site — choose another Type IIS enzyme", &[&enz.name]),
             None => check.messages.join("; "),
         };
     }
     if !asm_ok && internal_site {
-        res.messages.push(format!("An amplicon contains an internal {} site: choose another Type IIS enzyme (e.g. BsmBI or BbsI) for this plasmid.", enz.name));
+        res.messages.push(tf("An amplicon contains an internal {} site: choose another Type IIS enzyme (e.g. BsmBI or BbsI) for this plasmid.", &[&enz.name]));
     }
-    res.validations.push(Validation { label: format!("Golden Gate ({}) assembly of the two amplicons", enz.name), ok: asm_ok, detail: asm_detail });
+    res.validations.push(Validation { label: tf("Golden Gate ({}) assembly of the two amplicons", &[&enz.name]), ok: asm_ok, detail: asm_detail });
     res.ok = both_ok && asm_ok;
-    res.title = format!(
+    res.title = tf(
         "Golden Gate ({}) mutagenesis: {} {} ({}: {} → {}; overhangs {} / {})",
-        enz.name,
-        feature.name,
-        plan.mutation.label(),
-        short_name(&doc.stem()),
-        String::from_utf8_lossy(&plan.old_codon),
-        String::from_utf8_lossy(&plan.new_codon),
-        String::from_utf8_lossy(&oh1_mut),
-        String::from_utf8_lossy(&oh2)
+        &[&enz.name, &feature.name, &label, &short_name(&doc.stem()), &old_s, &new_s, &oh1_s, &oh2_s],
     );
     let prog_a = res.programs[0].1.clone();
     let prog_b = res.programs[1].1.clone();
+    let frag_a = t("fragment A").to_string();
+    let frag_b = t("fragment B").to_string();
+    let design = tf(
+        "codon {} ({}) → {} ([[{}]]) = [[{}]]; DNA change [[{}]]",
+        &[&plan.mutation.pos.to_string(), &old_s, &plan.mutation.to.to_string(), &new_s, &label, &edit_str(plan)],
+    );
     res.steps = vec![
-        format!("Design: codon {} ({}) → {} ({}) = {}; DNA change {}.", plan.mutation.pos, String::from_utf8_lossy(&plan.old_codon), plan.mutation.to, String::from_utf8_lossy(&plan.new_codon), plan.mutation.label(), edit_str(plan)),
-        format!("PCR — fragment A ({} bp) from {} with {} and {}: {}.", l1, doc.display_name(), p1f.name, p1r.name, prog_a.text()),
-        format!("PCR — fragment B ({} bp) from {} with {} and {}: {}.", len - l1, doc.display_name(), p2f.name, p2r.name, prog_b.text()),
-        "Optional: digest both PCR mixes with DpnI (37 °C, 30 min) to remove the template plasmid, then purify the amplicons.".to_string(),
-        format!("Golden Gate reaction — combine fragments A and B (30–50 fmol each) with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min, then 60 °C 5 min and 80 °C 5 min; the overhang {} carries the mutation.", enz.name, String::from_utf8_lossy(&oh1_mut)),
-        "Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.".to_string(),
-        format!("Verify clones by sequencing {} ({} bp); the product carries {} and is otherwise identical to {}.", feature.name, len, plan.mutation.label(), doc.display_name()),
+        format!("{}.", tf("Design: {}", &[&strip_marks(&design)])),
+        tf("PCR — fragment A ({} bp) from {} with {} and {}: {}.", &[&l1.to_string(), &doc.display_name(), &p1f.name, &p1r.name, &prog_a.text()]),
+        tf("PCR — fragment B ({} bp) from {} with {} and {}: {}.", &[&(len - l1).to_string(), &doc.display_name(), &p2f.name, &p2r.name, &prog_b.text()]),
+        t("Optional: digest both PCR mixes with DpnI (37 °C, 30 min) to remove the template plasmid, then purify the amplicons.").to_string(),
+        tf(
+            "Golden Gate reaction — combine fragments A and B (30–50 fmol each) with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min, then 60 °C 5 min and 80 °C 5 min; the overhang {} carries the mutation.",
+            &[&enz.name, &oh1_s],
+        ),
+        t("Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.").to_string(),
+        tf(
+            "Verify clones by sequencing {} ({} bp); the product carries {} and is otherwise identical to {}.",
+            &[&feature.name, &len.to_string(), &label, &doc.display_name()],
+        ),
     ];
+    res.design = Some(design);
+    let extra = 2 * (enz.site.len() + enz.spacer);
+    res.process = Some(CloningProcess {
+        kind: ProcessKind::GoldenGateMutagenesis,
+        enzyme: enz.name.clone(),
+        fragments: vec![
+            ProcessFragment {
+                label: frag_a,
+                template: doc.display_name(),
+                template_circular: doc.is_circular(),
+                length: l1,
+                amplicon_len: l1 + extra,
+                forward: p1f.name.clone(),
+                reverse: p1r.name.clone(),
+                start_overlap: oh1_s.clone(),
+                end_overlap: oh2_s.clone(),
+                mutation: Some((label.clone(), format!("{} → {}", old_s, new_s))),
+            },
+            ProcessFragment {
+                label: frag_b,
+                template: doc.display_name(),
+                template_circular: doc.is_circular(),
+                length: len - l1,
+                amplicon_len: len - l1 + extra,
+                forward: p2f.name.clone(),
+                reverse: p2r.name.clone(),
+                start_overlap: oh2_s.clone(),
+                end_overlap: oh1_s.clone(),
+                mutation: None,
+            },
+        ],
+        product_name: tf("{} ({})", &[&doc.display_name(), &label]),
+        product_len: len,
+        circular: true,
+    });
     res
 }
 
@@ -1397,13 +1757,13 @@ pub fn design_mutagenesis_opts(doc: &DnaDoc, feature: &Feature, input: &str, opt
 pub fn parse_mutation_list(input: &str) -> Result<Vec<ProteinMutation>, String> {
     let mut out: Vec<ProteinMutation> = Vec::new();
     for tok in input.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '，' | '；' | '/')).filter(|t| !t.is_empty()) {
-        let pm = parse_protein_mutation(tok).map_err(|e| format!("{} — in \"{}\"", e.replace(&format!("\"{}\"", tok.trim()), &format!("\"{}\"", tok.trim())), tok))?;
+        let pm = parse_protein_mutation(tok).map_err(|e| tf("{} — in \"{}\"", &[&e, tok]))?;
         if !out.iter().any(|x| x.pos == pm.pos && x.from == pm.from && x.to == pm.to) {
             out.push(pm);
         }
     }
     if out.is_empty() {
-        return Err("Enter at least one protein change such as L72M.".to_string());
+        return Err(t("Enter at least one protein change such as L72M.").to_string());
     }
     Ok(out)
 }
@@ -1680,6 +2040,138 @@ mod tests {
         }
         // the Gibson forward primer carries the mutated codon CAT on the top strand
         assert!(res[0].primers.iter().any(|p| p.sequence.contains("CAT") && p.note.contains("CTG → ATG")), "{:?}", res[0].primers);
+    }
+
+    #[test]
+    fn mutagenesis_primers_mark_their_mismatched_bases() {
+        let (d, f) = plasmid_doc();
+        let results = design_mutagenesis(&d, &f, "A3V").unwrap();
+        // Gibson: only the forward primer carries the mutation (GCT → GTT: one base)
+        let g = &results[0];
+        let gf = &g.primers[0];
+        let gr = &g.primers[1];
+        assert_eq!(gf.mismatches.len(), 1, "{:?}", gf.mismatches);
+        assert!(gr.mismatches.is_empty());
+        let i = gf.mismatches[0];
+        assert_eq!(gf.sequence.as_bytes()[i], b'T');
+        assert!(i >= GIBSON_OVERLAP && i < GIBSON_OVERLAP + MUT_FLANK_5 + 3, "inside the mutated codon after the overlap tail: {}", i);
+        assert!(gf.marked_sequence().contains("{{T}}"), "{}", gf.marked_sequence());
+        assert!(!gf.marked_sequence().contains("{{C}}"));
+        assert_eq!(strip_marks(&gf.marked_sequence()), gf.sequence);
+        // Golden Gate: the mutated overhang sits in the forward primer of fragment A and in the
+        // reverse primer of fragment B (both strands)
+        let gg = &results[1];
+        let with_mm: Vec<_> = gg.primers.iter().filter(|p| !p.mismatches.is_empty()).collect();
+        assert_eq!(with_mm.len(), 2, "forward of fragment A and reverse of fragment B");
+        assert!(with_mm[0].name.ends_with("_MutA_F") && with_mm[1].name.ends_with("_MutB_R"));
+        assert_eq!(with_mm[0].sequence.as_bytes()[with_mm[0].mismatches[0]], b'T');
+        assert_eq!(with_mm[1].sequence.as_bytes()[with_mm[1].mismatches[0]], b'A', "the other strand reads A");
+        for p in &with_mm {
+            assert_eq!(p.mismatches.len(), 1, "{}: {:?}", p.name, p.mismatches);
+            let idx = p.mismatches[0];
+            assert!(idx >= 7 && idx < 11, "inside site + spacer + overhang: {}", idx);
+        }
+        // the design description marks the key values (mutation label, codon change, DNA change)
+        let design = g.design.as_ref().expect("design text");
+        assert!(design.contains("[[A3V]]") && design.contains("[[GTT]]") && design.contains("[[8C>T]]"), "{}", design);
+        assert!(g.steps[0].starts_with("Design: codon 3 (GCT) → V (GTT) = A3V; DNA change 8C>T."), "{}", g.steps[0]);
+    }
+
+    #[test]
+    fn designs_carry_the_cloning_process_for_the_diagram_and_report() {
+        let (d, f) = plasmid_doc();
+        let res = design_mutagenesis(&d, &f, "A3V").unwrap();
+        let g = res[0].process.as_ref().expect("gibson process");
+        assert_eq!(g.kind, ProcessKind::GibsonMutagenesis);
+        assert_eq!(g.fragments.len(), 1);
+        assert_eq!(g.product_len, d.len());
+        assert!(g.circular);
+        assert_eq!(g.fragments[0].mutation.as_ref().unwrap().0, "A3V");
+        assert_eq!(g.fragments[0].mutation.as_ref().unwrap().1, "GCT → GTT");
+        assert_eq!(g.fragments[0].amplicon_len, d.len() + GIBSON_OVERLAP.min(d.len() / 6));
+        assert_eq!(g.fragments[0].forward, res[0].primers[0].name);
+        assert_eq!(g.fragments[0].reverse, res[0].primers[1].name);
+        assert_eq!(g.fragments[0].start_overlap, g.fragments[0].end_overlap);
+        assert_eq!(g.fragments[0].start_overlap.len(), GIBSON_OVERLAP.min(d.len() / 6));
+        let gg = res[1].process.as_ref().expect("gg process");
+        assert_eq!(gg.kind, ProcessKind::GoldenGateMutagenesis);
+        assert_eq!(gg.enzyme, "BsaI");
+        assert_eq!(gg.fragments.len(), 2);
+        assert_eq!(gg.fragments[0].start_overlap, gg.fragments[1].end_overlap);
+        assert_eq!(gg.fragments[0].end_overlap, gg.fragments[1].start_overlap);
+        assert!(gg.fragments[0].mutation.is_some() && gg.fragments[1].mutation.is_none());
+        assert_eq!(gg.fragments[0].length + gg.fragments[1].length, d.len());
+        assert_eq!(gg.fragments[0].forward, res[1].primers[0].name);
+        assert_eq!(gg.fragments[0].reverse, res[1].primers[1].name);
+        assert_eq!(gg.fragments[1].forward, res[1].primers[2].name);
+        assert_eq!(gg.fragments[1].reverse, res[1].primers[3].name);
+    }
+
+    #[test]
+    fn key_parameters_mark_only_the_key_values() {
+        let (d, f) = plasmid_doc();
+        let res = &design_mutagenesis(&d, &f, "A3V").unwrap()[0];
+        let lines = res.key_parameter_lines();
+        let plain = res.key_parameters();
+        assert_eq!(lines.len(), plain.len());
+        for ((k, runs), (pk, pv)) in lines.iter().zip(plain.iter()) {
+            assert_eq!(k, pk);
+            assert_eq!(&runs.iter().map(|r| r.text.as_str()).collect::<String>(), pv);
+        }
+        // product size: only the value is marked
+        let (_, size_runs) = &lines[0];
+        assert_eq!(size_runs.iter().filter(|r| r.mark == Mark::Key).map(|r| r.text.as_str()).collect::<Vec<_>>().join(""), format!("{} bp", d.len()));
+        // primer line: annealing length and Tm are marked, the name and sequence are not
+        let (pk, pruns) = &lines[2];
+        assert!(pk.starts_with("Primer "), "{}", pk);
+        let marked: Vec<&str> = pruns.iter().filter(|r| r.mark == Mark::Key).map(|r| r.text.as_str()).collect();
+        assert!(marked.iter().any(|m| m.starts_with("annealing ")) && marked.iter().any(|m| m.starts_with("Tm ")), "{:?}", marked);
+        assert!(marked.iter().all(|m| m.chars().count() <= 22), "not the whole line: {:?}", marked);
+        assert!(!marked.join("").contains(res.primers[0].sequence.as_str()), "the sequence is never part of the highlight");
+        // PCR programme: annealing, extension and cycles are marked
+        let (_, pr) = lines.iter().find(|(k, _)| k.starts_with("PCR")).unwrap();
+        let mk: Vec<&str> = pr.iter().filter(|r| r.mark == Mark::Key).map(|r| r.text.as_str()).collect();
+        assert!(mk.iter().any(|m| m.contains("annealing")) && mk.iter().any(|m| m.contains("extension")) && mk.iter().any(|m| m.contains("cycles")), "{:?}", mk);
+        // plain text output has no markup
+        let txt = res.protocol_text();
+        assert!(!txt.contains("[[") && !txt.contains("{{"));
+    }
+
+    #[test]
+    fn design_output_is_translated_in_japanese_and_chinese() {
+        let (d, f) = plasmid_doc();
+        let en = design_mutagenesis(&d, &f, "A3V").unwrap();
+        crate::i18n::with_lang(crate::i18n::Lang::Ja, || {
+            let ja = design_mutagenesis(&d, &f, "A3V").unwrap();
+            assert!(ja[0].title.starts_with("Gibson 変異導入"), "{}", ja[0].title);
+            assert!(ja[0].steps.iter().any(|s| s.starts_with("設計: コドン")), "{:?}", ja[0].steps[0]);
+            assert!(ja[0].validations.iter().any(|v| v.label.contains("インシリコ PCR")), "{:?}", ja[0].validations.iter().map(|v| &v.label).collect::<Vec<_>>());
+            for (a, b) in ja[0].primers.iter().zip(en[0].primers.iter()) {
+                assert_eq!(a.name, b.name);
+                assert_eq!(a.sequence, b.sequence);
+                assert_eq!(a.mismatches, b.mismatches);
+            }
+            assert_eq!(ja[0].key_parameter_lines()[0].0, "産物サイズ");
+            assert!(ja[0].protocol_text().contains("主要パラメーター:"), "{}", ja[0].protocol_text());
+            // markup survives translation: the key values are still marked
+            let design = ja[0].key_parameter_lines().into_iter().find(|(k, _)| k == "設計").expect("設計 line");
+            assert!(design.1.iter().any(|r| r.mark == Mark::Key && r.text == "A3V"), "{:?}", design.1);
+            let (_, pr) = ja[0].key_parameter_lines().into_iter().find(|(k, _)| k.starts_with("PCR")).unwrap();
+            assert!(pr.iter().filter(|r| r.mark == Mark::Key).count() >= 3, "{:?}", pr);
+            assert!(ja[0].process.is_some() && ja[1].process.is_some());
+            let err = parse_protein_mutation("nonsense").unwrap_err();
+            assert!(err.contains("タンパク質変異ではありません"), "{}", err);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let zh = design_mutagenesis(&d, &f, "A3V").unwrap();
+            assert!(zh[0].title.starts_with("Gibson 诱变"), "{}", zh[0].title);
+            assert!(zh[1].title.starts_with("Golden Gate (BsaI) 诱变"), "{}", zh[1].title);
+            assert!(zh[0].steps.iter().any(|s| s.contains("全质粒反向 PCR")), "{:?}", zh[0].steps);
+            assert_eq!(zh[0].key_parameter_lines()[0].0, "产物大小");
+        });
+        // English is the default and unchanged
+        assert!(en[0].title.starts_with("Gibson mutagenesis"));
+        assert!(en[0].protocol_text().contains("Key parameters:"));
     }
 
 }

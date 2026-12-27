@@ -7,6 +7,7 @@ pub mod align;
 pub mod assemble;
 pub mod biosamples;
 pub mod cloning;
+pub mod cloning_svg;
 pub mod codon;
 pub mod enzymes;
 pub mod features_db;

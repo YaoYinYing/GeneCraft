@@ -24,6 +24,7 @@ pub enum FileMode {
     ExportOrderTemplateXlsx,
     ExportProtocolPdf,
     ExportProtocolDocx,
+    ExportProtocolSvg,
     OpenOrderTemplate,
 }
 
@@ -46,6 +47,7 @@ impl FileMode {
             FileMode::ExportOrderTemplateXlsx => "Save Starter Order Template (XLSX)",
             FileMode::ExportProtocolPdf => "Export Primer Design Protocol (PDF)",
             FileMode::ExportProtocolDocx => "Export Primer Design Protocol (Word)",
+            FileMode::ExportProtocolSvg => "Export Cloning Process Diagram (SVG)",
             FileMode::OpenOrderTemplate => "Register Primer Order Template",
         }
     }
@@ -92,7 +94,8 @@ impl FileMode {
             | FileMode::ExportPrimerOrderXlsx
             | FileMode::ExportOrderTemplateXlsx
             | FileMode::ExportProtocolPdf
-            | FileMode::ExportProtocolDocx => "Export",
+            | FileMode::ExportProtocolDocx
+            | FileMode::ExportProtocolSvg => "Export",
             FileMode::OpenOrderTemplate => "Register",
         }
     }
@@ -131,6 +134,7 @@ pub fn action_for(mode: FileMode, path: PathBuf) -> Action {
         FileMode::ExportOrderTemplateXlsx => Action::ExportOrderTemplateXlsxTo(with_ext("xlsx")),
         FileMode::ExportProtocolPdf => Action::ExportProtocolPdfTo(with_ext("pdf")),
         FileMode::ExportProtocolDocx => Action::ExportProtocolDocxTo(with_ext("docx")),
+        FileMode::ExportProtocolSvg => Action::ExportProtocolSvgTo(with_ext("svg")),
         FileMode::OpenOrderTemplate => Action::RegisterOrderTemplate(path),
     }
 }
@@ -371,6 +375,11 @@ pub fn show(ctx: &egui::Context, st: &mut FileDialogState, actions: &mut Vec<Act
             FileMode::ExportProtocolDocx => {
                 let p = if path.extension().is_none() { path.with_extension("docx") } else { path };
                 actions.push(Action::ExportProtocolDocxTo(p));
+                closed = true;
+            }
+            FileMode::ExportProtocolSvg => {
+                let p = if path.extension().is_none() { path.with_extension("svg") } else { path };
+                actions.push(Action::ExportProtocolSvgTo(p));
                 closed = true;
             }
             FileMode::OpenOrderTemplate => {

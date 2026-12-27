@@ -226,6 +226,9 @@ pub enum Action {
     /// Ask for a destination and save the active primer design as a Word (.docx) protocol.
     ExportProtocolDocx,
     ExportProtocolDocxTo(std::path::PathBuf),
+    /// Ask for a destination and save the cloning-process diagram of the active primer design as SVG.
+    ExportProtocolSvg,
+    ExportProtocolSvgTo(std::path::PathBuf),
     OpenGatewayDialog,
     OpenRevTransDialog,
     OpenPropsDialog,
