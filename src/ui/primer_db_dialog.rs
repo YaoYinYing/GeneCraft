@@ -157,7 +157,7 @@ pub fn primer_db_dialog(
             if let Some(p) = db_path {
                 ui.add(egui::Label::new(RichText::new(format!("·  {}", p.display())).size(10.5).color(theme::TEXT_FAINT())).truncate());
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::text_edit(ui, &mut st.search, t("Search primers…"), 220.0).changed() {
                     st.error.clear();
                 }
@@ -226,7 +226,7 @@ pub fn primer_db_dialog(
                                         if !e.label.is_empty() {
                                             theme::badge(ui, &e.label, theme::ACCENT_SOFT(), theme::ACCENT_DARK());
                                         }
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        theme::right_row(ui, |ui| {
                                             ui.label(RichText::new(format!("{} nt · Tm {:.1} °C", e.len(), e.tm())).size(10.5).color(theme::TEXT_MUTED()));
                                         });
                                     });
@@ -337,7 +337,7 @@ pub fn primer_db_dialog(
                                 Err(msg) => st.error = msg,
                             }
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             if theme::soft_button(ui, t("Cancel")).clicked() {
                                 st.clear_form();
                             }
@@ -364,7 +364,7 @@ pub fn primer_db_dialog(
             } else {
                 ui.label(RichText::new(t("Open a document to annotate it with database primers.")).size(11.5).color(theme::TEXT_FAINT()));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::soft_button(ui, t("Close")).clicked() {
                     closed = true;
                 }

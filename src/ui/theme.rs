@@ -487,6 +487,26 @@ pub fn soft_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(btn)
 }
 
+/// A right-aligned row of widgets that hugs its content (footer buttons, badges, hints).
+///
+/// [`egui::Ui::with_layout`] with `Layout::right_to_left(Align::Center)` hands the row all the
+/// height left in its parent. Inside a scroll area that is the height of the viewport, so the row
+/// stretches to the bottom and a short dialog ends up filling the screen. Like
+/// [`egui::Ui::horizontal`], this gives the row one row's height instead.
+pub fn right_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    row(ui, egui::Layout::right_to_left(egui::Align::Center), add)
+}
+
+/// The left-aligned twin of [`right_row`].
+pub fn left_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    row(ui, egui::Layout::left_to_right(egui::Align::Center), add)
+}
+
+fn row<R>(ui: &mut egui::Ui, layout: egui::Layout, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, layout, add)
+}
+
 /// Small colored pill/badge.
 pub fn badge(ui: &mut egui::Ui, text: &str, bg: Color32, fg: Color32) {
     let galley = ui.painter().layout_no_wrap(text.to_string(), bold(10.5), fg);

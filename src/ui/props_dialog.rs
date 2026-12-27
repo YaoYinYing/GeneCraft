@@ -426,7 +426,7 @@ pub fn props_dialog(ctx: &egui::Context, st: &mut PropsState, doc: &DnaDoc, acti
             if tab_button(ui, t("Protein"), st.tab == PropsTab::Protein) {
                 st.tab = PropsTab::Protein;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 ui.label(RichText::new(doc.display_name()).size(11.5).color(theme::TEXT_MUTED()));
             });
         });
@@ -439,7 +439,7 @@ pub fn props_dialog(ctx: &egui::Context, st: &mut PropsState, doc: &DnaDoc, acti
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::primary_button(ui, t("Close")).clicked() {
                     closed = true;
                 }

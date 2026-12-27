@@ -3,7 +3,7 @@
 use genecraft::i18n::t as tr;
 use super::dialogs::{field_label, modal};
 use super::{theme, Action};
-use eframe::egui::{self, Align, Color32, Layout, ScrollArea, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, ScrollArea, Sense, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -281,7 +281,7 @@ pub fn show(ctx: &egui::Context, st: &mut FileDialogState, actions: &mut Vec<Act
             ui.label(egui::RichText::new(&st.error).size(12.0).color(theme::RED()));
         }
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let has_name = !st.filename.trim().is_empty();
             let btn = egui::Button::new(egui::RichText::new(st.mode.ok_label()).color(Color32::WHITE).font(theme::bold(12.5)))
                 .fill(if has_name { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })

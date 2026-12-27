@@ -599,7 +599,7 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
             if tab_button(ui, t("Download Sequence"), st.tab == OnlineTab::Download) {
                 st.tab = OnlineTab::Download;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 ui.label(RichText::new(t("Requires an internet connection")).size(11.0).color(theme::TEXT_FAINT()));
             });
         });
@@ -858,7 +858,7 @@ fn report_panel(ui: &mut Ui, st: &mut OnlineState, actions: &mut Vec<Action>) {
             tf("query {} aa · {} hit(s)", &[&sequtil::fmt_int(rep.query_len), &rep.hits.len().to_string()])
         };
         ui.label(RichText::new(qdesc).size(12.0).color(theme::TEXT_MUTED()));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::soft_button(ui, t("Copy Results")).clicked() {
                 actions.push(Action::CopyText { text: online::format_report_text(&rep), label: "BLAST results".into() });
             }
@@ -902,7 +902,7 @@ fn report_panel(ui: &mut Ui, st: &mut OnlineState, actions: &mut Vec<Action>) {
                                         let num = if h.num > 0 { h.num } else { i + 1 };
                                         ui.label(RichText::new(format!("#{}", num)).font(theme::bold(12.0)).color(theme::ACCENT_DARK()));
                                         ui.label(RichText::new(&h.accession).font(theme::mono_bold(12.0)).color(theme::TEXT()));
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        theme::right_row(ui, |ui| {
                                             ui.label(
                                                 RichText::new(format!("E {}", online::format_evalue(h.evalue)))
                                                     .font(theme::mono(11.0))

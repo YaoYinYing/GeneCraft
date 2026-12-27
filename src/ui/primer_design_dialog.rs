@@ -6,7 +6,7 @@ use super::cloning_dialogs::{build_sources, SourceDoc, GG_ENZYMES};
 use super::dialogs::{field_label, modal};
 use super::theme;
 use super::{Action, PrimerDraft};
-use eframe::egui::{self, Align, Color32, Layout, Stroke, Ui, Vec2};
+use eframe::egui::{self, Color32, Stroke, Ui, Vec2};
 use genecraft::cloning;
 use genecraft::homology::{self, HomologyOptions};
 use genecraft::i18n::{t, tf};
@@ -283,7 +283,7 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
     ui.horizontal(|ui| {
         status_pill(ui, res);
         ui.label(egui::RichText::new(&res.title).font(theme::bold(13.0)).color(theme::TEXT()));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::soft_button(ui, t("Copy Protocol")).clicked() {
                 actions.push(Action::CopyText { text: res.protocol_text(), label: t("primer design protocol").to_string() });
             }
@@ -298,7 +298,7 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
         ui.horizontal(|ui| {
             field_label(ui, t("Primers (5' → 3')"));
             if has_mismatch {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     // legend for the red mismatched bases (the mutation carried by the primer)
                     ui.label(egui::RichText::new(t("Red = base that differs from the template (mutation)")).size(10.5).color(theme::RED()));
                 });
@@ -309,7 +309,7 @@ fn result_card(ui: &mut Ui, res: &DesignResult, actions: &mut Vec<Action>, targe
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(&p.name).font(theme::bold(12.0)).color(theme::ACCENT_DARK()));
                     ui.label(egui::RichText::new(tf("{} nt · annealing {} nt · Tm {} °C · GC {}%", &[&p.len().to_string(), &p.anneal_len.to_string(), &format!("{:.1}", p.tm), &format!("{:.0}", p.gc)])).size(11.0).color(theme::TEXT_MUTED()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::right_row(ui, |ui| {
                         if ui.small_button(t("Copy")).clicked() {
                             actions.push(Action::CopyText { text: p.sequence.clone(), label: format!("{} sequence", p.name) });
                         }
@@ -789,7 +789,7 @@ pub fn primer_design_dialog(ctx: &egui::Context, st: &mut PrimerDesignState, doc
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::soft_button(ui, t("Close")).clicked() {
                 closed = true;
             }

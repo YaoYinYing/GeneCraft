@@ -51,7 +51,7 @@ pub(crate) fn dialog_footer(ui: &mut Ui, closed: &mut bool, ok_label: &str, read
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         extra(ui);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if action_button(ui, ok_label, ready, 100.0) {
                 *ok_clicked = true;
             }
@@ -839,7 +839,7 @@ fn pcr_primer_card(
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(if fwd { "Forward primer" } else { "Reverse primer" }).font(theme::bold(12.0)).color(accent_dark));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     ui.label(
                         egui::RichText::new(if fwd { "anneals to bottom strand · extends →" } else { "anneals to top strand · extends ←" })
                             .size(10.0)
@@ -1755,7 +1755,7 @@ pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ac
             });
         });
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let ok = !selected.is_empty();
             if action_button(ui, &format!("Simulate Gel ({})", selected.len()), ok, 150.0) {
                 run = true;

@@ -362,7 +362,7 @@ pub fn map_export_dialog(ctx: &egui::Context, st: &mut MapExportState, doc: Opti
                         let (ws, hs) = (format!("{:.0}", w_pt), format!("{:.0}", h_pt));
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(tf("Vector {} · {} × {} pt", &[&fmt_name, &ws, &hs])).font(theme::bold(12.5)).color(theme::TEXT()));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            theme::right_row(ui, |ui| {
                                 let info = tf("background {} · {}", &[&bg, &ratio_label(st.options.ratio)]);
                                 ui.label(RichText::new(info).size(11.5).color(theme::TEXT_MUTED()));
                             });
@@ -374,7 +374,7 @@ pub fn map_export_dialog(ctx: &egui::Context, st: &mut MapExportState, doc: Opti
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tf("Output: {} × {} px", &[&pw.to_string(), &ph.to_string()])).font(theme::bold(12.5)).color(theme::TEXT()));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             let bg = if st.options.background_color().is_none() { t("transparent").to_string() } else { hex_color(st.options.background_color().unwrap_or(egui::Color32::WHITE)) };
                             let info = tf("{} ppi · background {} · {}", &[&ppi.to_string(), &bg, &ratio_label(st.options.ratio)]);
                             ui.label(RichText::new(info).size(11.5).color(theme::TEXT_MUTED()));

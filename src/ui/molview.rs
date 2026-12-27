@@ -510,7 +510,7 @@ pub fn mol_dialog(ctx: &egui::Context, st: &mut MolViewState) -> (bool, Option<S
     let (_, xclosed) = modal_icon(ctx, "mol_dialog", Some(Icon::Molecule), tr("Molecule Viewer"), 840.0, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&st.title).font(theme::bold(12.5)).color(theme::TEXT()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 theme::badge(ui, &format!("{} bonds", st.mol.bonds.len()), theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c));
                 ui.add_space(4.0);
                 theme::badge(ui, &format!("{} atoms", st.mol.atoms.len()), theme::ACCENT_SOFT(), theme::ACCENT_DARK());
@@ -526,7 +526,7 @@ pub fn mol_dialog(ctx: &egui::Context, st: &mut MolViewState) -> (bool, Option<S
             theme::badge(ui, &format!("2 · Build 3D ({} pairs)", st.pairs), theme::ACCENT_SOFT(), theme::ACCENT_DARK());
             ui.label(RichText::new("→").size(12.0).color(theme::TEXT_FAINT()));
             theme::badge(ui, "3 · View / export PDB", theme::lit(0xea, 0xef, 0xf5), theme::lit(0x3d, 0x4a, 0x5c));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 ui.label(RichText::new("coarse-grained, 2 beads per nucleotide").size(10.5).color(theme::TEXT_FAINT()));
             });
         });
@@ -551,7 +551,7 @@ pub fn mol_dialog(ctx: &egui::Context, st: &mut MolViewState) -> (bool, Option<S
             if ui.checkbox(&mut st.spin, RichText::new("Spin").size(12.0)).changed() && st.spin {
                 st.log.push((true, "Spin on".to_string()));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::soft_button(ui, "Reset view").clicked() {
                     st.reset_view();
                 }

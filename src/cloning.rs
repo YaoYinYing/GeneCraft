@@ -893,34 +893,43 @@ pub fn evaluate_pcr(template: &DnaDoc, fwd_primer: &str, rev_primer: &str, circu
     }
     // For PCR the template may be treated as linear even when circular (amplicon cannot wrap more than once).
     let circular = circular_override.unwrap_or(template.is_circular());
-    if fp.len() < 4 {
+    let fwd_short = fp.len() < 4;
+    let rev_short = rp.len() < 4;
+    if fwd_short {
         ev.messages.push("Forward primer is too short".to_string());
     }
-    if rp.len() < 4 {
+    if rev_short {
         ev.messages.push("Reverse primer is too short".to_string());
     }
-    if !ev.messages.is_empty() {
+    // Each primer that is long enough is still matched on its own: the dialog shows whether the
+    // forward primer anneals while the reverse primer is still being typed (and the other way
+    // round), and the product is only built once both primers are usable.
+    let f_match = if fwd_short { None } else { find_primer_suffix_match(&fp, tmpl, circular, false) };
+    let r_match = if rev_short { None } else { find_primer_suffix_match(&rp, tmpl, circular, true) };
+    if !fwd_short {
+        match f_match {
+            Some((pos, k)) => {
+                ev.fwd_anneal_len = k;
+                ev.fwd_tail_len = fp.len() - k;
+                ev.fwd_site = Some((pos, pos + k));
+                ev.fwd_tm = sequtil::tm_default(&fp[fp.len() - k..]);
+            }
+            None => ev.messages.push("Forward primer does not anneal to the template".to_string()),
+        }
+    }
+    if !rev_short {
+        match r_match {
+            Some((pos, k)) => {
+                ev.rev_anneal_len = k;
+                ev.rev_tail_len = rp.len() - k;
+                ev.rev_site = Some((pos, pos + k));
+                ev.rev_tm = sequtil::tm_default(&rp[rp.len() - k..]);
+            }
+            None => ev.messages.push("Reverse primer does not anneal to the template".to_string()),
+        }
+    }
+    if fwd_short || rev_short {
         return ev;
-    }
-    let f_match = find_primer_suffix_match(&fp, tmpl, circular, false);
-    let r_match = find_primer_suffix_match(&rp, tmpl, circular, true);
-    match f_match {
-        Some((pos, k)) => {
-            ev.fwd_anneal_len = k;
-            ev.fwd_tail_len = fp.len() - k;
-            ev.fwd_site = Some((pos, pos + k));
-            ev.fwd_tm = sequtil::tm_default(&fp[fp.len() - k..]);
-        }
-        None => ev.messages.push("Forward primer does not anneal to the template".to_string()),
-    }
-    match r_match {
-        Some((pos, k)) => {
-            ev.rev_anneal_len = k;
-            ev.rev_tail_len = rp.len() - k;
-            ev.rev_site = Some((pos, pos + k));
-            ev.rev_tm = sequtil::tm_default(&rp[rp.len() - k..]);
-        }
-        None => ev.messages.push("Reverse primer does not anneal to the template".to_string()),
     }
     let (fs, fe) = match ev.fwd_site {
         Some(x) => x,
@@ -1687,6 +1696,40 @@ mod tests {
         assert_eq!(prod.seq.len(), ev.kept_len + ev.frag_len - 8, "the two 4-nt sticky ends are counted in the fragment");
         assert!(prod.features.iter().any(|f| f.name == "CmR"), "features: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
         assert!(prod.features.iter().any(|f| f.name == "araC"), "the vector features are kept: {:?}", prod.features.iter().map(|f| &f.name).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn pcr_evaluates_each_primer_even_when_the_other_is_missing() {
+        let doc = crate::test_fixtures::pbad30();
+        let fwd = String::from_utf8_lossy(&doc.seq[..20]).to_string();
+        let rc = sequtil::revcomp(&doc.seq[120..140]);
+        let rev = String::from_utf8_lossy(&rc).to_string();
+        // forward primer typed, reverse primer still empty: the forward primer is matched and its
+        // anneal length is reported instead of a false "does not anneal"
+        let only_fwd = evaluate_pcr(&doc, &fwd, "", None);
+        assert!(!only_fwd.ok);
+        assert_eq!(only_fwd.fwd_anneal_len, 20, "{:?}", only_fwd.messages);
+        assert_eq!(only_fwd.fwd_site, Some((0, 20)));
+        assert_eq!(only_fwd.fwd_tail_len, 0);
+        assert_eq!(only_fwd.messages, vec!["Reverse primer is too short".to_string()]);
+        assert!(only_fwd.product.is_none());
+        // and the other way round
+        let only_rev = evaluate_pcr(&doc, "", &rev, None);
+        assert!(!only_rev.ok);
+        assert_eq!(only_rev.rev_anneal_len, 20, "{:?}", only_rev.messages);
+        assert_eq!(only_rev.rev_site, Some((120, 140)));
+        assert_eq!(only_rev.messages, vec!["Forward primer is too short".to_string()]);
+        // a primer that really does not match still says so while the other one is missing
+        let bad = evaluate_pcr(&doc, "ACGTACGTACGTACGTACGT", "", None);
+        assert_eq!(bad.fwd_anneal_len, 0);
+        assert!(bad.messages.contains(&"Forward primer does not anneal to the template".to_string()), "{:?}", bad.messages);
+        assert!(bad.messages.contains(&"Reverse primer is too short".to_string()), "{:?}", bad.messages);
+        // with both primers the product is still built as before
+        let both = evaluate_pcr(&doc, &fwd, &rev, None);
+        assert!(both.ok, "{:?}", both.messages);
+        assert_eq!(both.fwd_anneal_len, 20);
+        assert_eq!(both.rev_anneal_len, 20);
+        assert_eq!(both.product_len, 140);
     }
 
     #[test]

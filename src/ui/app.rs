@@ -1325,7 +1325,7 @@ impl App {
                 egui::Frame::NONE.inner_margin(theme::margin(12, 10, 12, 8)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         theme::section_title(ui, tr("Project"));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             if ui.add(egui::Button::new(egui::RichText::new(tr("Workspace")).size(11.0).color(theme::ACCENT_DARK())).frame(false)).on_hover_text(tr("Open or hide the experiment workspace: projects, metadata, results, review, presets")).clicked() {
                                 actions.push(Action::OpenWorkspace);
                             }
@@ -1609,7 +1609,7 @@ impl App {
                         actions.push(Action::FindNext(1));
                     }
                     // right-aligned quick actions
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::right_row(ui, |ui| {
                         if theme::soft_button(ui, tr("About")).clicked() {
                             actions.push(Action::AboutDialog);
                         }
@@ -1748,7 +1748,7 @@ impl App {
                                 }
                             }
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             ui.checkbox(&mut self.show_desc_panel, egui::RichText::new(tr("Description Panel")).size(11.5).color(theme::TEXT_MUTED()));
                         });
                     });
@@ -1787,7 +1787,7 @@ impl App {
                             }
                             ui.label(egui::RichText::new(if self.status_expanded { "▾" } else { "▸" }).size(10.0).color(theme::TEXT_MUTED()));
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             if let Some(doc) = self.active_ref() {
                                 let info = format!(
                                     "{} bp  ·  {}  ·  {}  ·  GC {:.1}%{}",
@@ -1849,7 +1849,7 @@ impl App {
                 egui::Frame::NONE.inner_margin(theme::margin(14, 10, 10, 6)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         theme::section_title(ui, tr("Description Panel"));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             if ui.add(egui::Button::new(egui::RichText::new("×").size(13.0).color(theme::TEXT_MUTED())).frame(false)).on_hover_text("Hide panel").clicked() {
                                 actions.push(Action::Status(String::new()));
                                 self.show_desc_panel = false;
@@ -1898,7 +1898,7 @@ impl App {
                                         let (r, _) = ui.allocate_exact_size(Vec2::splat(11.0), Sense::hover());
                                         ui.painter().rect_filled(r, 3.0, model_color(&f.color()));
                                         ui.label(egui::RichText::new(&f.name).font(theme::bold(12.5)).color(theme::TEXT()));
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        theme::right_row(ui, |ui| {
                                             if ui.add(egui::Button::new(egui::RichText::new(tr("Edit")).size(11.0)).corner_radius(4)).clicked() {
                                                 actions.push(Action::EditFeature(Some(fid)));
                                             }
@@ -1942,9 +1942,21 @@ impl App {
                             ui.horizontal(|ui| {
                                 let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
                                 ui.painter().rect_filled(r, 2.0, model_color(&f.color()));
-                                ui.add(egui::Label::new(egui::RichText::new(&f.name).font(theme::bold(11.5)).color(if Some(f.id) == doc.selected_feature { theme::ACCENT_DARK() } else { theme::TEXT() })).truncate());
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(egui::RichText::new(format!("{}–{}", s + 1, end_disp)).monospace().size(10.0).color(theme::TEXT_FAINT()));
+                                // The coordinate range gets its width reserved first; the (often long)
+                                // feature name takes what is left and is cut with an ellipsis instead
+                                // of running under the numbers.
+                                let range = format!("{}–{}", s + 1, end_disp);
+                                let range_w = ui.fonts(|f| f.layout_no_wrap(range.clone(), FontId::monospace(10.0), theme::TEXT_FAINT()).size().x);
+                                let gap = ui.spacing().item_spacing.x;
+                                let name_w = (ui.available_width() - range_w - gap).max(24.0);
+                                ui.allocate_ui_with_layout(Vec2::new(name_w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                                    ui.add(
+                                        egui::Label::new(egui::RichText::new(&f.name).font(theme::bold(11.5)).color(if Some(f.id) == doc.selected_feature { theme::ACCENT_DARK() } else { theme::TEXT() }))
+                                            .truncate(),
+                                    );
+                                });
+                                theme::right_row(ui, |ui| {
+                                    ui.add(egui::Label::new(egui::RichText::new(range).monospace().size(10.0).color(theme::TEXT_FAINT())).halign(Align::LEFT));
                                 });
                             });
                         }
@@ -1962,9 +1974,18 @@ impl App {
                             ui.horizontal(|ui| {
                                 let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
                                 ui.painter().circle_filled(r.center(), 4.0, if p.bindings.is_empty() { theme::TEXT_FAINT() } else { theme::PURPLE() });
-                                ui.add(egui::Label::new(egui::RichText::new(&p.name).font(theme::bold(11.5)).color(if Some(p.id) == doc.selected_primer { theme::ACCENT_DARK() } else { theme::TEXT() })).truncate());
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(egui::RichText::new(format!("{} nt · {:.1}°C", p.len(), p.tm())).size(10.0).color(theme::TEXT_FAINT()));
+                                let meta = format!("{} nt · {:.1}°C", p.len(), p.tm());
+                                let meta_w = ui.fonts(|f| f.layout_no_wrap(meta.clone(), FontId::proportional(10.0), theme::TEXT_FAINT()).size().x);
+                                let gap = ui.spacing().item_spacing.x;
+                                let name_w = (ui.available_width() - meta_w - gap).max(24.0);
+                                ui.allocate_ui_with_layout(Vec2::new(name_w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                                    ui.add(
+                                        egui::Label::new(egui::RichText::new(&p.name).font(theme::bold(11.5)).color(if Some(p.id) == doc.selected_primer { theme::ACCENT_DARK() } else { theme::TEXT() }))
+                                            .truncate(),
+                                    );
+                                });
+                                theme::right_row(ui, |ui| {
+                                    ui.add(egui::Label::new(egui::RichText::new(meta).size(10.0).color(theme::TEXT_FAINT())).halign(Align::LEFT));
                                 });
                             });
                         }
@@ -2681,5 +2702,79 @@ mod tests {
         assert!(text_rect(&out.shapes, "Copy message").is_none(), "success statuses have no copy button");
         app.set_status("Could not read notes.txt: invalid UTF-8", 2);
         assert!(!app.status_expanded, "a fresh error starts collapsed again");
+    }
+
+    /// Rectangle and visible glyphs of the first text shape whose drawn text starts with `prefix`
+    /// (a truncated label keeps the full string in `galley.text()`, so the glyphs are read instead).
+    fn text_rect_prefix(shapes: &[egui::epaint::ClippedShape], prefix: &str) -> Option<(String, Rect)> {
+        fn walk(shape: &egui::Shape, prefix: &str, out: &mut Option<(String, Rect)>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    let drawn: String = ts.galley.rows.iter().flat_map(|r| r.glyphs.iter()).map(|g| g.chr).collect();
+                    if out.is_none() && drawn.starts_with(prefix) {
+                        *out = Some((drawn, Rect::from_min_size(ts.pos, ts.galley.size())));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, prefix, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, prefix, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn description_panel_cuts_long_feature_and_primer_names_before_their_metadata() {
+        let ctx = test_ctx();
+        let mut doc = sample_doc();
+        let long = "similar to corresponding CDS from previously sequenced plasmid pCPP1 of Yersinia pestis";
+        doc.features = vec![
+            genecraft::model::Feature::new(doc.next_feature_id, long, "CDS", 0, 300, 1, "#22c55e"),
+            genecraft::model::Feature::new(doc.next_feature_id + 1, "short_feat", "gene", 400, 500, 1, "#22c55e"),
+        ];
+        doc.next_feature_id += 2;
+        doc.selected_feature = None;
+        let long_primer = "A very long primer name that would otherwise run under the length and Tm";
+        doc.primers = vec![genecraft::model::Primer::new(1, long_primer, "GCTAGCGGAGTGTATACTGG")];
+        let meta = format!("{} nt · {:.1}°C", doc.primers[0].len(), doc.primers[0].tm());
+        let mut app = App::headless(vec![doc]);
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0));
+        let mut run = |app: &mut App| -> egui::FullOutput {
+            ctx.run(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ctx| {
+                let mut actions: Vec<Action> = Vec::new();
+                app.description_panel(ctx, &mut actions);
+            })
+        };
+        let _ = run(&mut app);
+        let out = run(&mut app);
+
+        // the coordinate range is drawn at the right edge of the row ...
+        let range = text_rect(&out.shapes, "1–300").expect("the feature range is drawn");
+
+        // ... and the long name is shortened with an ellipsis so it ends before the range starts
+        let (shown, name) = text_rect_prefix(&out.shapes, "similar to corresponding").expect("the feature name is drawn");
+        assert!(shown.ends_with('…'), "the long name is truncated: {:?}", shown);
+        assert!(name.right() <= range.left() + 0.5, "the name {:?} stops before the range {:?}", name, range);
+        assert!(name.left() < range.left(), "the name still starts at the left of the row: {:?}", name);
+        // short names and their ranges are untouched
+        let (_, short) = text_rect_prefix(&out.shapes, "short_feat").expect("the short name is drawn");
+        let range2 = text_rect(&out.shapes, "401–500").expect("the second range is drawn");
+        assert!(short.right() <= range2.left() + 0.5, "short name {:?} vs range {:?}", short, range2);
+        // both rows stay inside the panel
+        assert!(range.right() <= screen.right() && name.left() >= 0.0);
+
+        // the primer row follows the same rule: the length / Tm text keeps its place at the right
+        let meta_rect = text_rect(&out.shapes, &meta).expect("the primer length and Tm are drawn");
+        let (primer_shown, primer_rect) = text_rect_prefix(&out.shapes, "A very long primer name").expect("the primer name is drawn");
+        assert!(primer_shown.ends_with('…'), "the long primer name is truncated: {:?}", primer_shown);
+        assert!(primer_rect.right() <= meta_rect.left() + 0.5, "primer name {:?} stops before {:?}", primer_rect, meta_rect);
+        assert!(meta_rect.right() <= screen.right());
     }
 }

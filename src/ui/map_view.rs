@@ -502,7 +502,7 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr("Display Options")).font(theme::bold(11.5)).color(theme::TEXT()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     if ui
                         .add(egui::Button::new(egui::RichText::new("▾").size(12.0).color(theme::TEXT_MUTED())).frame(false).min_size(Vec2::new(18.0, 16.0)))
                         .on_hover_text(tr("Minimize the display options"))

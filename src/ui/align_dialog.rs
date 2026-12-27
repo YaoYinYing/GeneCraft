@@ -561,7 +561,7 @@ pub fn align_dialog(ctx: &egui::Context, st: &mut AlignState, docs: &[DnaDoc], a
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("SEQUENCES TO ALIGN").font(theme::bold(10.5)).color(theme::TEXT_MUTED()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::right_row(ui, |ui| {
                         ui.label(RichText::new(format!("{} selected", n_selected)).size(10.5).color(theme::TEXT_FAINT()));
                     });
                 });
@@ -689,7 +689,7 @@ pub fn align_dialog(ctx: &egui::Context, st: &mut AlignState, docs: &[DnaDoc], a
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(8.0);
         let has_result = st.result.is_some();
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             // "Align" stays available after a run so changed sequences or options can be re-aligned.
             if primary(ui, "Align", n_selected >= 2).clicked() && n_selected >= 2 {
                 run_now = true;

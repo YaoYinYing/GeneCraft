@@ -1684,7 +1684,7 @@ impl WorkspaceUi {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(name).font(theme::bold(15.0)).color(theme::TEXT()));
                 ui.label(egui::RichText::new(dir).size(11.0).color(theme::TEXT_FAINT()));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     if theme::soft_button(ui, tr("Close project")).clicked() {
                         self.close_project();
                     }

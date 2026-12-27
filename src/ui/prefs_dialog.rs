@@ -190,7 +190,7 @@ pub fn prefs_dialog(
                 .size(10.5)
                 .color(theme::TEXT_FAINT()),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::primary_button(ui, tr("Close")).clicked() {
                     closed = true;
                 }

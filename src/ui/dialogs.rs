@@ -6,7 +6,7 @@ use super::theme;
 use super::{
     Action, BaseEditData, FeatureDraft, LinearizeData, NewDocData, PrimerDraft,
 };
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, ScrollArea, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align, Color32, FontId, Layout, ScrollArea, Sense, Stroke, Ui, Vec2};
 use genecraft::features_db::{self, Detection};
 use genecraft::model::{self, DnaDoc, Feature};
 use genecraft::primer_analysis::{self, SiteMatch};
@@ -92,7 +92,7 @@ pub fn unsaved_dialog(ctx: &egui::Context, st: &UnsavedState, actions: &mut Vec<
                 actions.push(Action::UnsavedDiscard);
                 closed = true;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::soft_button(ui, tr("Cancel")).clicked() {
                     closed = true;
                 }
@@ -300,6 +300,10 @@ pub fn modal<R>(ctx: &egui::Context, id: &str, title: &str, width: f32, add: imp
 pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::Icon>, title: &str, width: f32, add: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
     let mut out: Option<R> = None;
     let mut closed = false;
+    // The modal is centred on the screen, so it can be at most the screen height minus a small
+    // margin. Taller dialogs (a PCR product with the full diagnostics list, for example) scroll
+    // their body instead of pushing the title and the buttons off the top and bottom of the window.
+    let max_height = (ctx.screen_rect().height() - 28.0).max(200.0);
     let modal = egui::Modal::new(egui::Id::new(("modal_win", id)))
         .backdrop_color(Color32::from_black_alpha(80))
         .frame(
@@ -311,6 +315,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
         );
     modal.show(ctx, |ui| {
         ui.set_width(width);
+        ui.set_max_height(max_height);
         // header
         egui::Frame::NONE
             .fill(theme::lit(0xf1, 0xf5, 0xfa))
@@ -325,7 +330,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                             ui.add_space(1.0);
                         }
                         ui.label(egui::RichText::new(title).font(theme::bold(14.5)).color(theme::TEXT()));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             let close = egui::Button::new(egui::RichText::new("✕").size(13.0).color(theme::TEXT_MUTED()))
                                 .fill(Color32::TRANSPARENT)
                                 .stroke(Stroke::NONE)
@@ -336,12 +341,20 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                         });
                     });
                 });
-            // body
+            // body: scrolls when it is taller than the space left under the header
             egui::Frame::NONE
                 .inner_margin(theme::margin(16, 14, 16, 14))
                 .show(ui, |ui| {
+                    let body_height = ui.available_height();
                     ui.set_width(width - 32.0);
-                    out = Some(add(ui));
+                    egui::ScrollArea::vertical()
+                        .id_salt(("modal_body", id))
+                        .max_height(body_height)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            out = Some(add(ui));
+                        });
                 });
         });
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -358,7 +371,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
         ui.add_space(10.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let btn = egui::Button::new(egui::RichText::new(ok_label).color(Color32::WHITE).font(theme::bold(12.5)))
                 .fill(if ok_enabled { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })
                 .stroke(Stroke::new(1.0, if ok_enabled { theme::ACCENT_DARK() } else { theme::lit(0xb9, 0xc6, 0xd6) }))
@@ -897,7 +910,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                                                 ("← reverse · bottom strand", theme::PURPLE())
                                             };
                                             ui.label(egui::RichText::new(txt).font(theme::bold(11.0)).color(col));
-                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            theme::right_row(ui, |ui| {
                                                 ui.label(egui::RichText::new(format!("{}–{}", b.start + 1, b.end.min(doc.len()))).font(theme::mono(11.0)).color(theme::TEXT()));
                                             });
                                         });
@@ -968,7 +981,7 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                                     ui.add_space(5.0);
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new("Specificity").font(theme::bold(11.5)).color(theme::TEXT()));
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        theme::right_row(ui, |ui| {
                                             let (txt, col) = if sp.unique() {
                                                 ("unique on this template", theme::lit(0x1c, 0x6b, 0x3f))
                                             } else {
@@ -1116,7 +1129,7 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, ac
                             );
                             ui.label(egui::RichText::new(if d.reverse { "←" } else { "→" }).font(theme::bold(13.0)).color(if d.reverse { theme::RED() } else { theme::GREEN() }));
                             ui.label(egui::RichText::new(format!("{} bp", d.end - d.start)).size(11.5).color(theme::TEXT_MUTED()));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            theme::right_row(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(format!("{:.1}%", d.identity * 100.0))
                                         .font(theme::bold(11.5))
@@ -1144,7 +1157,7 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, ac
             });
         });
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let ok = selected_count > 0;
             let label = format!("Add {} Feature{}", selected_count, if selected_count == 1 { "" } else { "s" });
             let btn = egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).font(theme::bold(12.5)))
@@ -1159,7 +1172,7 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, ac
             if theme::soft_button(ui, tr("Cancel")).clicked() {
                 cancel = true;
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            theme::left_row(ui, |ui| {
                 ui.label(egui::RichText::new(format!("{} of {} selected", selected_count, st.results.len())).size(11.5).color(theme::TEXT_MUTED()));
             });
         });
@@ -1374,7 +1387,7 @@ pub fn about_dialog(ctx: &egui::Context) -> (bool, bool) {
             .color(theme::TEXT_FAINT()),
         );
         ui.add_space(10.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::primary_button(ui, tr("Close")).clicked() {
                 closed = true;
             }
@@ -1415,7 +1428,7 @@ pub fn shortcuts_dialog(ctx: &egui::Context) -> bool {
             });
         }
         ui.add_space(10.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::primary_button(ui, tr("Close")).clicked() {
                 closed = true;
             }
@@ -1802,6 +1815,60 @@ mod tests {
         let _ = frame_sized(&ctx, &mut st, &doc, &mut actions, small, vec![egui::Event::PointerMoved(cancel_r.center()), pointer(cancel_r.center(), true)]);
         let (_, open) = frame_sized(&ctx, &mut st, &doc, &mut actions, small, vec![pointer(cancel_r.center(), false)]);
         assert!(!open, "clicking Cancel closes the dialog");
+    }
+
+    #[test]
+    fn a_tall_modal_stays_inside_the_window_and_scrolls_its_body() {
+        let ctx = test_ctx();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 800.0));
+        let run = |events: Vec<egui::Event>| -> egui::FullOutput {
+            ctx.run(
+                egui::RawInput { screen_rect: Some(screen), events, ..Default::default() },
+                |ctx| {
+                    modal(ctx, "tall_modal_test", "Tall Dialog", 600.0, |ui| {
+                        for i in 0..80 {
+                            ui.label(format!("Row {:03} of the long body", i));
+                        }
+                        let _ = theme::primary_button(ui, "Bottom Action");
+                    });
+                },
+            )
+        };
+        let _ = run(Vec::new());
+        let out = run(Vec::new());
+
+        // the title stays on screen instead of being pushed above the window
+        let title = text_rect(&out.shapes, "Tall Dialog").expect("the title is drawn");
+        assert!(screen.contains_rect(title), "title inside the window: {:?} in {:?}", title, screen);
+        let first = text_rect(&out.shapes, "Row 000 of the long body").expect("the first row is drawn");
+        assert!(screen.contains_rect(first), "first row inside the window: {:?}", first);
+
+        // the bottom of the body is out of reach without scrolling
+        match text_rect(&out.shapes, "Bottom Action") {
+            Some(r) => assert!(!screen.contains_rect(r), "the bottom action is off screen before scrolling: {:?}", r),
+            None => {}
+        }
+
+        // wheel over the dialog scrolls the body until the bottom action is on screen
+        let center = screen.center();
+        let mut reached: Option<egui::Rect> = None;
+        for _ in 0..40 {
+            let out = run(vec![
+                egui::Event::PointerMoved(center),
+                egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: Vec2::new(0.0, -160.0), modifiers: egui::Modifiers::NONE },
+            ]);
+            if let Some(r) = text_rect(&out.shapes, "Bottom Action") {
+                if screen.contains_rect(r) {
+                    reached = Some(r);
+                    break;
+                }
+            }
+        }
+        let r = reached.expect("scrolling the body brings the bottom action on screen");
+        assert!(r.bottom() <= screen.bottom(), "bottom action fully on screen: {:?}", r);
+        // the header never left the window while scrolling
+        let title_now = text_rect(&run(Vec::new()).shapes, "Tall Dialog").expect("the title is still drawn");
+        assert!(screen.contains_rect(title_now), "title stays on screen while the body scrolls: {:?}", title_now);
     }
 
     #[test]

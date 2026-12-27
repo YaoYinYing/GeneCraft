@@ -5,7 +5,7 @@
 use super::dialogs::modal;
 use super::theme;
 use super::Action;
-use eframe::egui::{self, Align, Layout};
+use eframe::egui::{self};
 use genecraft::i18n::{t, tf};
 use genecraft::snapgene_sync::{self, SyncEntry, SyncStatus};
 use std::path::PathBuf;
@@ -151,7 +151,7 @@ pub fn snapgene_sync_dialog(ctx: &egui::Context, st: &mut SnapGeneSyncState, act
                             theme::badge(ui, e.status.label(), bg, fg);
                             ui.label(egui::RichText::new(&e.name).font(theme::bold(12.0)).color(theme::TEXT()));
                             ui.label(egui::RichText::new(format!("({})", human_size(e.size))).size(10.5).color(theme::TEXT_MUTED()));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            theme::right_row(ui, |ui| {
                                 ui.label(egui::RichText::new(&e.rel).size(10.0).color(theme::TEXT_FAINT()));
                             });
                         });
@@ -189,7 +189,7 @@ pub fn snapgene_sync_dialog(ctx: &egui::Context, st: &mut SnapGeneSyncState, act
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
         let (new_n, changed_n, _, _) = st.counts();
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let can_sync = st.dir.is_some() && new_n + changed_n > 0;
             let label = if new_n + changed_n > 0 {
                 tf("Sync Now ({} new, {} changed)", &[&new_n.to_string(), &changed_n.to_string()])

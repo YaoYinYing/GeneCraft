@@ -239,7 +239,7 @@ pub fn overlay(ctx: &egui::Context, st: &mut TourState, rects: &TourRects, scree
                         if theme::soft_button(ui, tr("Skip Tour")).clicked() {
                             closed = true;
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             let last = st.is_last();
                             if theme::primary_button(ui, if last { tr("Finish") } else { tr("Next") }).clicked() {
                                 if last {

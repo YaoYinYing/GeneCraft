@@ -322,7 +322,7 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
     let (_, xclosed) = modal_icon(ctx, "assemble_dialog", Some(Icon::Assemble), tr("Assemble Contigs"), 820.0, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Merge overlapping sequencing reads into consensus contigs").font(theme::bold(12.5)).color(theme::TEXT()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if let Some(r) = &st.result {
                     theme::badge(ui, &format!("{} contig(s)", r.contigs.len()), theme::ACCENT_SOFT(), theme::ACCENT_DARK());
                     ui.add_space(4.0);
@@ -350,7 +350,7 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
                             if let Some(sel) = sel {
                                 ui.checkbox(sel, RichText::new(&name).size(12.0).color(theme::TEXT()));
                             }
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            theme::right_row(ui, |ui| {
                                 ui.add_space(8.0);
                                 ui.label(RichText::new(format!("{} bp", sequtil::fmt_int(len))).font(theme::mono(11.0)).color(theme::TEXT_MUTED()));
                                 if is_trace {
@@ -374,7 +374,7 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
             ui.label(RichText::new("Minimum identity").size(11.5).color(theme::TEXT_MUTED()));
             theme::text_edit(ui, &mut st.identity, "90", 46.0);
             ui.label(RichText::new("%").size(11.5).color(theme::TEXT_MUTED()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::primary_button(ui, tr("Assemble")).clicked() {
                     do_run = true;
                 }
@@ -416,7 +416,7 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
                     theme::badge(ui, &format!("{} read(s)", c.read_count()), theme::ACCENT_SOFT(), theme::ACCENT_DARK());
                     ui.add_space(4.0);
                     theme::badge(ui, &format!("{} mismatch(es) in overlaps", c.mismatches), theme::BG_SOFT(), theme::TEXT_MUTED());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::right_row(ui, |ui| {
                         ui.label(RichText::new(format!("greedy overlap–layout–consensus → {}", contig_doc_name(&c))).size(11.0).color(theme::TEXT_FAINT()));
                     });
                 });

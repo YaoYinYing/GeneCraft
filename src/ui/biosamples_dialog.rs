@@ -103,10 +103,18 @@ fn human_size(n: u64) -> String {
 }
 
 /// First lines of a file, read without loading the whole file (some genomes are very large).
+/// Binary samples — chromatograms (ABI/SCF) and SnapGene documents — hold no text, so a short
+/// summary of their contents is shown instead of raw bytes.
 fn head_preview(path: &Path) -> String {
     let mut buf = vec![0u8; 1024];
     let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
     buf.truncate(n);
+    // SnapGene documents and chromatograms are binary even when their first kilobyte is mostly
+    // letters (the header bytes already tell them apart)
+    let known_binary = genecraft::io_dna::is_dna_file(&buf) || genecraft::trace::is_abi(&buf) || genecraft::trace::is_scf(&buf);
+    if known_binary || looks_binary(&buf) {
+        return binary_summary(path).unwrap_or_else(|| tr("Binary file — no text preview.").to_string());
+    }
     let text = String::from_utf8_lossy(&buf);
     let mut out = String::new();
     for l in text.lines().take(9) {
@@ -114,6 +122,46 @@ fn head_preview(path: &Path) -> String {
         out.push('\n');
     }
     out.trim_end().to_string()
+}
+
+/// True when the first bytes of a file are mostly NULs or control characters rather than text.
+fn looks_binary(buf: &[u8]) -> bool {
+    if buf.is_empty() {
+        return false;
+    }
+    let odd = buf.iter().filter(|&&b| b == 0 || b == 0x7f || (b < 0x20 && !matches!(b, b'\n' | b'\r' | b'\t' | 0x0c))).count();
+    odd * 20 > buf.len()
+}
+
+/// Summary of a binary sample: a sequencing trace lists its called bases and counts, a SnapGene
+/// document its length, features and primers. `None` for binary files of any other kind.
+fn binary_summary(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if genecraft::trace::is_abi(&bytes) || genecraft::trace::is_scf(&bytes) {
+        let doc = genecraft::io_seq::read_any(&bytes, &name).ok()?;
+        let mut bases: String = doc.seq.iter().take(60).map(|&b| b as char).collect();
+        if doc.seq.len() > 60 {
+            bases.push('…');
+        }
+        let first = tf("First called bases: {}", &[&bases]);
+        return Some(format!("{}\n{}", doc.notes.description, first));
+    }
+    if genecraft::io_dna::is_dna_file(&bytes) {
+        let doc = genecraft::io_dna::read_dna(&bytes).ok()?;
+        let kind = tr("SnapGene DNA document");
+        let mut text = tf(
+            "{} · {} bp · {} feature(s) · {} primer(s)",
+            &[kind, &genecraft::sequtil::fmt_int(doc.len()), &doc.features.len().to_string(), &doc.primers.len().to_string()],
+        );
+        let desc = doc.notes.description.trim();
+        if !desc.is_empty() {
+            text.push('\n');
+            text.push_str(desc);
+        }
+        return Some(text);
+    }
+    None
 }
 
 pub fn biosamples_dialog(ctx: &egui::Context, st: &mut BiosamplesState, actions: &mut Vec<Action>) -> bool {
@@ -259,7 +307,7 @@ pub fn biosamples_dialog(ctx: &egui::Context, st: &mut BiosamplesState, actions:
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if let Some(p) = &open_path {
                 if theme::primary_button(ui, tr("Open as Document")).clicked() {
                     actions.push(Action::OpenBiosample(p.clone()));
@@ -456,5 +504,31 @@ mod tests {
         let r = text_rect(&out.shapes, "Close").expect("the Close button");
         let (_, open) = click(&ctx, &mut st, &mut actions, r.center());
         assert!(!open);
+    }
+
+    #[test]
+    fn binary_samples_preview_a_summary_instead_of_raw_bytes() {
+        // an ABI chromatogram: the preview describes the trace and shows the first called bases
+        let abi = genecraft::biosamples::fixture_path("abi/3730.ab1");
+        let p = head_preview(&abi);
+        let trace = genecraft::trace::parse_abi(&genecraft::biosamples::fixture_bytes("abi/3730.ab1")).unwrap();
+        let first12: String = trace.bases.iter().take(12).map(|&b| b as char).collect();
+        assert!(p.starts_with("Sanger sequencing trace (ABIF 101 (3730)): 1165 called bases from 16302 samples."), "{}", p);
+        assert!(p.contains(&format!("First called bases: {}", first12)), "{}", p);
+        assert!(!p.contains('\u{fffd}') && !p.chars().any(|c| c.is_control() && c != '\n'), "no raw bytes in the preview: {:?}", p);
+
+        // a SnapGene document: its length, features, primers and description
+        let dna = genecraft::biosamples::fixture_path("snapgene/pFA-KanMX4.dna");
+        let p = head_preview(&dna);
+        assert!(p.starts_with("SnapGene DNA document · 3,941 bp · 9 feature(s) · 0 primer(s)"), "{}", p);
+        assert!(p.contains("kanMX"), "the description follows: {}", p);
+        assert!(!p.chars().any(|c| c.is_control() && c != '\n'), "no raw bytes in the preview: {:?}", p);
+
+        // text samples still show their first lines, and other binary files say so
+        let fa = genecraft::biosamples::fixture_path("fasta/NC_005816.fna");
+        assert!(head_preview(&fa).starts_with('>'), "text previews are unchanged");
+        assert!(looks_binary(&[0u8, 1, 2, 3, b'A', b'B', 0, 0]));
+        assert!(!looks_binary(b">alpha sample\nACGTACGT\n"));
+        assert!(!looks_binary(b""));
     }
 }

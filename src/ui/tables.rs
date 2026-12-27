@@ -3,7 +3,7 @@
 use genecraft::i18n::{t as tr, tf};
 use super::theme;
 use super::Action;
-use eframe::egui::{self, Align, Align2, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, FontId, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2};
 use genecraft::enzymes::{self, EnzymeRow};
 use genecraft::model::{self, DnaDoc, ViewTab};
 use genecraft::primer_analysis;
@@ -93,7 +93,7 @@ fn list_card(
             ui.add_space(4.0);
             ui.vertical(|ui| body(ui));
             // right side: on/off switch + miniature map track
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 let (sw, sw_resp) = ui.allocate_exact_size(Vec2::new(30.0, 16.0), Sense::click());
                 switch_rect = sw;
                 let p = ui.painter();
@@ -195,7 +195,7 @@ pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: 
                     });
                 ui.add_space(8.0);
                 ui.label(RichText::new(format!("Showing {} enzymes", shown.len())).size(11.5).color(theme::TEXT_MUTED()));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     search_box(ui, &mut state.enzyme_search, "Search enzymes…");
                     egui::Button::new("+").min_size(Vec2::splat(22.0));
                     if ui.add(egui::Button::new(RichText::new(tr("Noncutters")).size(11.5))).on_hover_text(tr("Show enzymes that do not cut this sequence")).clicked() {
@@ -500,7 +500,7 @@ pub fn features_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, s
             if theme::soft_button(ui, "Detect Features…").clicked() {
                 actions.push(Action::OpenDetect);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 search_box(ui, &mut state.feature_search, "Filter features…");
                 if ui.add(egui::Button::new(RichText::new(tr("Show All")).size(11.5))).clicked() {
                     for f in doc.features.iter_mut() {
@@ -748,7 +748,7 @@ pub fn primers_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>, st
                     }
                 }
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 search_box(ui, &mut state.primer_search, "Filter primers…");
             });
         });
@@ -982,7 +982,7 @@ pub fn history_view(ui: &mut Ui, doc: &mut DnaDoc) {
             ui.label(RichText::new(format!("{} History", doc.history.len())).font(theme::bold(14.0)).color(theme::TEXT()));
             let hn = doc.history.len();
             ui.label(RichText::new(format!("action{} recorded on this document", if hn == 1 { "" } else { "s" })).size(11.5).color(theme::TEXT_MUTED()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if ui.selectable_label(!doc.history_text_mode, RichText::new("Graph").size(12.0)).clicked() {
                     doc.history_text_mode = false;
                 }
@@ -1079,7 +1079,7 @@ pub fn gel_view(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
             if let Some(g) = &doc.gel {
                 ui.label(RichText::new(&g.title).size(11.5).color(theme::TEXT_MUTED()));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if theme::primary_button(ui, tr("New Gel Simulation…")).clicked() {
                     actions.push(Action::OpenGelDialog);
                 }

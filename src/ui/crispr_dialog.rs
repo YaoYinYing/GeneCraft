@@ -142,7 +142,7 @@ pub fn crispr_dialog(ctx: &egui::Context, st: &mut CrisprState, doc: &DnaDoc, ac
             st.set_pam(idx);
             ui.add_space(10.0);
             ui.label(RichText::new(tf("Guide length: {} nt", &[&crispr::GUIDE_LEN.to_string()])).size(12.0).color(theme::TEXT_MUTED()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 let pos_sel = !st.by_score;
                 if choice_button(ui, t("By position"), pos_sel) {
                     st.set_sort(false);
@@ -299,7 +299,7 @@ pub fn crispr_dialog(ctx: &egui::Context, st: &mut CrisprState, doc: &DnaDoc, ac
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::primary_button(ui, t("Close")).clicked() {
                 closed = true;
             }

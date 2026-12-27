@@ -4,7 +4,7 @@
 use super::dialogs::{field_label, modal};
 use super::theme;
 use super::{Action};
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, FontId, Pos2, Rect, Stroke, Ui, Vec2};
 use genecraft::i18n::{t, tf};
 use genecraft::model::{DnaDoc, Feature};
 use genecraft::protein_gel::{self, GelSim, ProteinSample, DEFAULT_GEL, LADDERS, NATIVE_PH, SDS_GELS};
@@ -180,7 +180,7 @@ fn properties_tab(ui: &mut Ui, st: &mut ProteinToolsState, actions: &mut Vec<Act
         egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(t("Protein properties (computed locally)")).font(theme::bold(12.5)).color(theme::TEXT()));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::right_row(ui, |ui| {
                     if theme::soft_button(ui, t("Copy Report")).clicked() {
                         actions.push(Action::CopyText { text: props_report(&name, &seq, &p), label: t("protein properties report").to_string() });
                     }
@@ -443,7 +443,7 @@ pub fn protein_tools_dialog(ctx: &egui::Context, st: &mut ProteinToolsState, doc
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::soft_button(ui, t("Close")).clicked() {
                 closed = true;
             }

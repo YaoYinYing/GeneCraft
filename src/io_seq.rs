@@ -182,6 +182,7 @@ fn read_trace(bytes: &[u8], filename: &str, abi: bool) -> Result<DnaDoc, String>
     let mut doc = DnaDoc::new(0, filename, seq);
     doc.topology = Topology::Linear;
     doc.strandedness = Strandedness::Single;
+    doc.notes.dna_type = "DNA".to_string();
     let ver = if abi {
         if version.is_empty() { "ABI trace".to_string() } else { version.clone() }
     } else if version.is_empty() {
@@ -207,6 +208,7 @@ fn read_plain(text: &str, filename: &str) -> Result<DnaDoc, String> {
     }
     let mut doc = DnaDoc::new(0, filename, seq);
     doc.topology = Topology::Linear;
+    doc.notes.dna_type = "DNA".to_string();
     Ok(doc)
 }
 
@@ -241,6 +243,7 @@ fn read_fasta(text: &str, filename: &str) -> Result<DnaDoc, String> {
     }
     let mut doc = DnaDoc::new(0, filename, seq);
     doc.topology = Topology::Linear;
+    doc.notes.dna_type = "DNA".to_string();
     let lower = header.to_ascii_lowercase();
     if lower.contains("circular") || lower.contains(" circ") || lower.ends_with(",circ") || lower.contains("covalently closed") {
         doc.topology = Topology::Circular;
@@ -261,6 +264,22 @@ fn read_fasta(text: &str, filename: &str) -> Result<DnaDoc, String> {
 /// Keep only amino-acid letters (uppercase) and `*` stop marks.
 fn clean_protein_text(text: &str) -> Vec<u8> {
     text.bytes().map(|b| b.to_ascii_uppercase()).filter(|b| b.is_ascii_uppercase() || *b == b'*').collect()
+}
+
+/// Molecule class of a GenBank `LOCUS` line: `… 4923 bp DNA circular …` → "DNA",
+/// `… 513 bp mRNA …` → "mRNA", `… 1698 bp cRNA linear …` → "cRNA".
+fn genbank_molecule_type(locus: &str) -> Option<String> {
+    locus.split_whitespace().find(|t| t.ends_with("DNA") || t.ends_with("RNA")).map(|t| t.to_string())
+}
+
+/// Molecule class of an EMBL `ID` line: `…; circular; genomic DNA; STD; PRO; 9609 BP.` → "DNA",
+/// `…; RNA; SYN; 51 BP.` → "RNA".
+fn embl_molecule_type(id_line: &str) -> Option<String> {
+    id_line
+        .split(';')
+        .filter_map(|field| field.split_whitespace().last())
+        .find(|t| t.ends_with("DNA") || t.ends_with("RNA"))
+        .map(|t| t.to_string())
 }
 
 /// Read an EMBL flat file (nucleotide or protein). The `FT` feature lines use the same columns
@@ -331,6 +350,8 @@ fn read_embl(text: &str, filename: &str) -> Result<DnaDoc, String> {
         doc.is_protein = true;
         doc.strandedness = Strandedness::Single;
         doc.notes.dna_type = "Protein".to_string();
+    } else {
+        doc.notes.dna_type = embl_molecule_type(&id_line).unwrap_or_else(|| "DNA".to_string());
     }
     for f in doc.features.iter_mut() {
         if !protein && f.is_cds() && f.translation().is_none() && f.total_len() >= 3 {
@@ -448,6 +469,9 @@ fn read_pir(text: &str, filename: &str) -> Result<DnaDoc, String> {
         doc.notes.dna_type = "Protein".to_string();
     } else if kind == PirKind::Rna {
         doc.strandedness = Strandedness::Single;
+        doc.notes.dna_type = "RNA".to_string();
+    } else {
+        doc.notes.dna_type = "DNA".to_string();
     }
     if !name.is_empty() {
         doc.notes.custom_label = name;
@@ -476,6 +500,7 @@ fn read_fastq(text: &str, filename: &str) -> Result<DnaDoc, String> {
     let mut doc = DnaDoc::new(0, filename, seq);
     doc.topology = Topology::Linear;
     doc.strandedness = Strandedness::Single;
+    doc.notes.dna_type = "DNA".to_string();
     let mut parts = header.splitn(2, char::is_whitespace);
     let first = parts.next().unwrap_or("").to_string();
     let rest = parts.next().unwrap_or("").trim().to_string();
@@ -691,6 +716,7 @@ fn read_genbank(text: &str, filename: &str) -> Result<DnaDoc, String> {
     let mut name = String::new();
     let mut topology = Topology::Linear;
     let mut is_protein = false;
+    let mut molecule_type: Option<String> = None;
     let mut definition = String::new();
     let mut organism = String::new();
     let mut accession = String::new();
@@ -711,6 +737,9 @@ fn read_genbank(text: &str, filename: &str) -> Result<DnaDoc, String> {
             }
             if toks.iter().any(|t| t.eq_ignore_ascii_case("aa")) {
                 is_protein = true;
+            }
+            if molecule_type.is_none() {
+                molecule_type = genbank_molecule_type(l);
             }
             in_definition = false;
         } else if l.starts_with("DEFINITION") {
@@ -782,6 +811,8 @@ fn read_genbank(text: &str, filename: &str) -> Result<DnaDoc, String> {
         doc.is_protein = true;
         doc.strandedness = Strandedness::Single;
         doc.notes.dna_type = "Protein".to_string();
+    } else {
+        doc.notes.dna_type = molecule_type.unwrap_or_else(|| "DNA".to_string());
     }
     // A CDS without a /translation qualifier gets one derived from the sequence. The sequence
     // is only known here (after ORIGIN), so this runs after the feature table is parsed.
@@ -1240,5 +1271,56 @@ mod tests {
         assert_eq!(sample.topology, Topology::Linear);
         assert_eq!(sample.features.len(), 4);
         assert!(sample.features.iter().any(|f| f.name == "FeatureA"));
+    }
+
+    #[test]
+    fn imported_files_report_their_own_molecule_type_instead_of_synthetic() {
+        // GenBank: the molecule class comes from the LOCUS line
+        for (rel, kind, want) in [
+            ("genbank/pBAD30.gb", "pBAD30.gb", "DNA"),
+            ("genbank/NC_000932.gb", "NC_000932.gb", "DNA"),
+            ("genbank/cor6_6.gb", "cor6_6.gb", "mRNA"),
+            ("genbank/EU851978.gbk", "EU851978.gbk", "cRNA"),
+            ("genbank/addgene-plasmid-11664-sequence-180430.gbk", "addgene.gbk", "ds-DNA"),
+            ("genbank/protein_refseq.gb", "protein_refseq.gb", "Protein"),
+        ] {
+            let doc = read_any(&bio(rel), kind).unwrap_or_else(|e| panic!("{}: {}", rel, e));
+            assert_eq!(doc.notes.dna_type, want, "{}", rel);
+        }
+        // EMBL: the molecule class comes from the ID line ("genomic DNA" → DNA, "RNA" → RNA …)
+        for (rel, want) in [
+            ("embl/AE017046.embl", "DNA"),
+            ("embl/AAA03323.embl", "DNA"),
+            ("embl/SC10H5.embl", "DNA"),
+            ("embl/A04195.imgt", "RNA"),
+            ("embl/kipo_prt_sample.embl", "Protein"),
+        ] {
+            let doc = read_any(&bio(rel), rel.rsplit('/').next().unwrap()).unwrap_or_else(|e| panic!("{}: {}", rel, e));
+            assert_eq!(doc.notes.dna_type, want, "{}", rel);
+        }
+        // FASTA / FASTQ / plain sequence / PIR / sequencing trace
+        let fna = read_any(&bio("fasta/NC_005816.fna"), "NC_005816.fna").unwrap();
+        assert_eq!(fna.notes.dna_type, "DNA");
+        let faa = read_any(&bio("fasta/NC_005816.faa"), "NC_005816.faa").unwrap();
+        assert_eq!(faa.notes.dna_type, "Protein");
+        let fq = read_any(&bio("fastq/example.fastq"), "example.fastq").unwrap();
+        assert_eq!(fq.notes.dna_type, "DNA");
+        let plain = read_any(b"ACGTACGTACGT\n", "x.txt").unwrap();
+        assert_eq!(plain.notes.dna_type, "DNA");
+        let pir_dna = read_any(&bio("pir/DMA_nuc.pir"), "DMA_nuc.pir").unwrap();
+        assert_eq!(pir_dna.notes.dna_type, "DNA");
+        let pir_prot = read_any(&bio("pir/DMB_prot.pir"), "DMB_prot.pir").unwrap();
+        assert_eq!(pir_prot.notes.dna_type, "Protein");
+        let pir_rna = read_any(b">RL;r1\nAn RNA.\nAUGC\n", "r1.pir").unwrap();
+        assert_eq!(pir_rna.notes.dna_type, "RNA");
+        let trace = read_any(&bio("abi/3730.ab1"), "3730.ab1").unwrap();
+        assert_eq!(trace.notes.dna_type, "DNA");
+        // SnapGene documents keep the Type recorded in their Notes packet
+        let sg = crate::biosamples::fixture_doc("snapgene/sample-d.dna", 2);
+        assert_eq!(sg.notes.dna_type, "Natural");
+        // nothing from a file is tagged as a synthetic construct any more
+        for doc in [&fna, &fq, &plain, &pir_dna, &trace] {
+            assert_ne!(doc.notes.dna_type, "Synthetic");
+        }
     }
 }

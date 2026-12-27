@@ -121,7 +121,7 @@ pub fn orf_dialog(ctx: &egui::Context, st: &mut OrfState, doc: &DnaDoc, actions:
                             .font(theme::bold(12.5))
                             .color(theme::ACCENT_DARK()),
                         );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::right_row(ui, |ui| {
                             ui.label(
                                 RichText::new(format!("{} forward · {} reverse · sequence {} bp", n_fwd, n_rev, sequtil::fmt_int(doc.len())))
                                     .size(11.5)
@@ -176,7 +176,7 @@ pub fn orf_dialog(ctx: &egui::Context, st: &mut OrfState, doc: &DnaDoc, actions:
                 });
             });
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let ok = selected_count > 0;
             let label = format!("Add {} Feature{}", selected_count, if selected_count == 1 { "" } else { "s" });
             let btn = egui::Button::new(RichText::new(label).color(Color32::WHITE).font(theme::bold(12.5)))
@@ -191,7 +191,7 @@ pub fn orf_dialog(ctx: &egui::Context, st: &mut OrfState, doc: &DnaDoc, actions:
             if theme::soft_button(ui, tr("Cancel")).clicked() {
                 cancel = true;
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            theme::left_row(ui, |ui| {
                 ui.label(RichText::new(format!("{} of {} selected", selected_count, st.results.len())).size(11.5).color(theme::TEXT_MUTED()));
             });
         });
@@ -344,7 +344,7 @@ pub fn codon_dialog(ctx: &egui::Context, st: &mut CodonState, doc: &DnaDoc, _act
                     ui.selectable_value(&mut st.source, i + 1, label);
                 }
             });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 theme::badge(ui, &format!("GC3 {:.1}%", st.usage.gc3), theme::ACCENT_SOFT(), theme::ACCENT());
                 ui.add_space(4.0);
                 theme::badge(ui, &format!("GC {:.1}%", st.usage.gc), theme::GREEN_SOFT(), theme::GREEN());
@@ -426,7 +426,7 @@ pub fn codon_dialog(ctx: &egui::Context, st: &mut CodonState, doc: &DnaDoc, _act
                 });
             });
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             if theme::soft_button(ui, tr("Close")).clicked() {
                 close = true;
             }
@@ -434,7 +434,7 @@ pub fn codon_dialog(ctx: &egui::Context, st: &mut CodonState, doc: &DnaDoc, _act
             if theme::soft_button(ui, "Copy Table").clicked() {
                 copy = true;
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            theme::left_row(ui, |ui| {
                 ui.label(
                     RichText::new(format!(
                         "{} of 64 codons used · “Copy Table” puts a tab-separated table on the clipboard",
@@ -591,7 +591,7 @@ pub fn fold_dialog(ctx: &egui::Context, st: &mut FoldState, doc: &DnaDoc, action
     let (_, xclosed) = modal_icon(ctx, "fold_dialog", Some(Icon::Fold), tr("RNA Secondary Structure"), 800.0, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("Nussinov-style folding of {}", doc.display_name())).font(theme::bold(12.5)).color(theme::TEXT()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 theme::badge(ui, &format!("{} base pairs", st.result.pair_count()), theme::ACCENT_SOFT(), theme::ACCENT());
                 ui.add_space(4.0);
                 theme::badge(ui, &format!("{:.0}% paired", st.result.paired_percent()), theme::GREEN_SOFT(), theme::GREEN());
@@ -654,7 +654,7 @@ pub fn fold_dialog(ctx: &egui::Context, st: &mut FoldState, doc: &DnaDoc, action
                 .size(11.5)
                 .color(theme::TEXT_MUTED()),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 ui.label(RichText::new("( ) paired   ·   . unpaired   ·   amber arc = GU wobble").size(11.0).color(theme::TEXT_FAINT()));
             });
         });

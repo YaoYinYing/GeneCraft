@@ -4,7 +4,7 @@
 use super::dialogs::{field_label, modal};
 use super::theme;
 use super::{Action};
-use eframe::egui::{self, Align, Color32, Layout, Stroke, Ui, Vec2};
+use eframe::egui::{self, Color32, Stroke, Ui, Vec2};
 use genecraft::i18n::{t, tf};
 use genecraft::model::DnaDoc;
 use genecraft::primer_db::DbPrimer;
@@ -303,7 +303,7 @@ pub fn order_dialog(ctx: &egui::Context, st: &mut OrderState, doc: Option<&DnaDo
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
         ui.add_space(6.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        theme::right_row(ui, |ui| {
             let ready = !rows.is_empty() && st.template_error.is_none();
             let btn = egui::Button::new(egui::RichText::new(t("Export XLSX…")).color(Color32::WHITE).font(theme::bold(12.5)))
                 .fill(if ready { theme::ACCENT() } else { theme::lit(0xb9, 0xc6, 0xd6) })

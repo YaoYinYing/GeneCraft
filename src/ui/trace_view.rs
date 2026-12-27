@@ -4,7 +4,7 @@
 use super::icons::{self, Icon};
 use super::theme;
 use super::Action;
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 use genecraft::model::DnaDoc;
 use genecraft::trace::{self, TraceData};
 
@@ -129,7 +129,7 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
             for k in 0..4 {
                 ui.label(egui::RichText::new((trace::CHANNEL_BASES[k] as char).to_string()).font(theme::mono_bold(12.0)).color(dye_color(k)));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::right_row(ui, |ui| {
                 if ui.add(egui::Button::new(egui::RichText::new(if compact { "Copy" } else { "Copy Bases" }).size(11.5)).corner_radius(5).min_size(Vec2::new(0.0, 24.0))).on_hover_text("Copy the called bases to the clipboard").clicked() {
                     actions.push(Action::CopyText { text: trace.sequence_string(), label: "called bases".into() });
                 }
