@@ -1,0 +1,127 @@
+# GeneCraft user manual
+
+Installing and starting GeneCraft, the command line and keyboard shortcuts. For what the
+application can do see [FEATURE.md](../FEATURE.md); for the experiment workspace workflow and the
+project file format see [project-workspace.md](project-workspace.md); for building from source and
+the release process see [development.md](development.md).
+
+## Contents
+
+- [Installing and starting](#installing-and-starting)
+- [Command line](#command-line)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Where settings are kept](#where-settings-are-kept)
+
+## Installing and starting
+
+Prebuilt packages are attached to every [GitHub Release](../../releases): a `.deb` package for
+Debian/Ubuntu, a universal `.dmg` for macOS (Apple silicon and Intel) and a `.exe` for Windows.
+
+The desktop application opens `.dna`, GenBank, FASTA and SCF files directly; the workspace is
+opened with **File ▸ Experiment Workspace…** or `--project <DIR>`.
+
+## Command line
+
+```text
+genecraft [FILE]... [--screenshot <FILE.png>]
+
+ARGS:
+    FILE                      Open a .dna, GenBank, FASTA or SCF trace file at startup
+                              (several files may be given; the last one becomes active)
+
+OPTIONS:
+    --screenshot <FILE.png>   Draw the window for a moment, save a PNG screenshot and exit
+    --view <NAME>             Start on a view: map, sequence, enzymes, features,
+                              primers, history, gel or trace
+    --dialog <NAME>           Open a dialog at startup (for example cloning, pcr, gg,
+                              gibson, gateway, detect, gel, feature, primer, align, orf,
+                              codon, revtrans, props, props_protein, crispr, primerdb, online,
+                              mapexport, primerdesign, order, proteintools, proteingel (sds, native),
+                              blastp, blastn, swissmodel, download, fold, mol, assemble, portal,
+                              upgrade, newdoc, about, prefs; adding _run to
+                              orf, fold, mol, assemble, align, gateway or upgrade performs that
+                              dialog's action immediately)
+    --rc                      Show the reverse complement (bottom strand) in the Sequence view
+    --sel <S-E>               Select bases S..E (1-based, inclusive) at startup
+    --tour [STEP]             Open the guided tour of the main window at startup (optionally at
+                              a given step number)
+    --lang <CODE>             Interface language: en (English), ja (日本語) or zh (简体中文)
+    --theme <MODE>            Colour scheme: system (default, follows the OS), light or dark
+                              (defaults for --lang and --theme come from the saved settings)
+    --size <WxH>              Window size at startup (default 1440x900)
+    --project <DIR>           Open the experiment workspace on the project in DIR at startup
+    --ws-view <VIEW>          Workspace view to show with --project: documents (default),
+                              results, review or presets
+    --party                   Preview the wordmark party-popper animation (easter egg)
+    --portal <DIR>            Run the team web portal without the desktop window: serve
+                              the shared folder DIR over HTTP
+    --port <N>                Port for --portal (default 8787)
+    --check-update            Check GitHub Releases for a newer GeneCraft, print the
+                              result and exit (self-upgrade; exit code 1 if offline)
+    -h, --help                Show this help
+    -V, --version             Show the version
+```
+
+Settings are saved in the user configuration folder and cached downloads in the user cache folder
+(see [Settings and cache](../FEATURE.md#interface)): `~/.config/genecraft/settings.conf` and
+`~/.cache/genecraft/` on Linux, `~/Library/Application Support/GeneCraft/` and
+`~/Library/Caches/GeneCraft/` on macOS, `%APPDATA%\GeneCraft\` and `%LOCALAPPDATA%\GeneCraft\cache\`
+on Windows; `GENECRAFT_CONFIG_DIR` and `GENECRAFT_CACHE_DIR` override them.
+`GENECRAFT_BUILTIN_DIALOG=1` makes GeneCraft always use its built-in file browser instead of the
+system file dialog, and `GENECRAFT_PRIMER_DB` points the primer database at another file.
+
+Examples:
+
+```sh
+genecraft "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
+genecraft --dialog orf "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
+genecraft --dialog mol "assets/samples/3. Sequence library/Reporter genes/RepC.dna"
+genecraft --dialog assemble_run "assets/samples/3. Sequence library/Traces/demo fwd read.scf" "assets/samples/3. Sequence library/Traces/demo rev read.scf"
+genecraft --lang ja --dialog gibson vector.gb insert.fasta
+genecraft --dialog gateway_run "assets/samples/4. Gateway cloning/pDemo7 - Donor vector.dna" "assets/samples/4. Gateway cloning/RepA attB PCR.gb"
+genecraft --dialog revtrans "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
+genecraft --dialog props "assets/samples/1. Annotation basics/pDemo1 - Reporter plasmid.dna"
+genecraft --dialog crispr "assets/samples/3. Sequence library/Vectors/pDemo5 - CRISPR vector.dna"
+genecraft --dialog primerdb "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --dialog primerdesign "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --dialog order "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --dialog proteintools "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --dialog proteingel "assets/samples/3. Sequence library/Reporter genes/RepA.dna"
+genecraft --tour --dialog prefs
+genecraft --lang zh "assets/samples/1. Annotation basics/pDemo2 - Annotated vector.dna"
+genecraft --portal ./shared_dna --port 8787
+genecraft --check-update
+```
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+N` | New DNA or RNA file |
+| `Ctrl+O` | Open file |
+| `Ctrl+S` | Save |
+| `Ctrl+W` / `⌘W` | Close the active tab (asks before discarding unsaved changes) |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
+| `Ctrl+C` / `Ctrl+V` | Copy selected bases / paste bases at the selection |
+| `Ctrl+F` | Find DNA sequence |
+| `F3` / `Shift+F3` | Find next / previous match |
+| `Ctrl+1` … `Ctrl+6` | Switch view: Map, Sequence, Enzymes, Features, Primers, History |
+| `Ctrl+A` | Select all bases |
+| `Ctrl++` / `Ctrl+-` | Zoom in / out |
+
+## Where settings are kept
+
+Preferences, the window layout choices and the recent-project list are stored per user (see
+[Interface](../FEATURE.md#interface) for what is remembered). `GENECRAFT_CONFIG_DIR` and
+`GENECRAFT_CACHE_DIR` override the locations below.
+
+| OS | Settings | Cache (downloaded updates) |
+| --- | --- | --- |
+| Linux | `$XDG_CONFIG_HOME/genecraft/settings.conf` (default `~/.config/genecraft/`) | `$XDG_CACHE_HOME/genecraft/` (default `~/.cache/genecraft/`) |
+| macOS | `~/Library/Application Support/GeneCraft/settings.conf` | `~/Library/Caches/GeneCraft/` |
+| Windows | `%APPDATA%\GeneCraft\settings.conf` | `%LOCALAPPDATA%\GeneCraft\cache\` |
+
+The primer database lives next to the settings in `primers.tsv` unless `GENECRAFT_PRIMER_DB`
+names another file. Experiment workspace projects are self-contained folders (see
+[project-workspace.md](project-workspace.md)); recent project folders are remembered in the
+settings file.
