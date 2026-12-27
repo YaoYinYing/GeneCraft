@@ -145,6 +145,8 @@ pub enum WsError {
     InvalidName(String),
     /// No document with this id is in the project.
     NoSuchDocument(String),
+    /// The folder already holds a project (a primary or a backup project file).
+    AlreadyExists(PathBuf),
 }
 
 impl std::fmt::Display for WsError {
@@ -156,6 +158,7 @@ impl std::fmt::Display for WsError {
             WsError::Io(m) => write!(f, "could not access the project folder: {}", m),
             WsError::InvalidName(m) => write!(f, "invalid name: {}", m),
             WsError::NoSuchDocument(id) => write!(f, "the project has no document {}", id),
+            WsError::AlreadyExists(p) => write!(f, "{} already holds a project - open it instead of creating a new one", p.display()),
         }
     }
 }
@@ -233,6 +236,8 @@ impl Project {
         out.push_str(&format!("name\t{}\n", esc(&self.name)));
         out.push_str(&format!("created\t{}\n", self.created));
         out.push_str(&format!("selected\t{}\n", self.selected.iter().map(|s| esc(s)).collect::<Vec<_>>().join(",")));
+        // the id counter is stored so ids are never handed out twice, even after removals
+        out.push_str(&format!("next-id\t{}\n", self.next_id));
         for f in &self.folders {
             out.push_str(&format!("folder\t{}\t{}\t{}\n", esc(&f.id), esc(&f.name), esc(f.parent.as_deref().unwrap_or(""))));
         }
@@ -258,7 +263,10 @@ impl Project {
         out
     }
 
-    /// Parse the text of a `project.gcproj` file. `next_id` continues after the highest id found.
+    /// Parse the text of a `project.gcproj` file. Returns the project and the next free id.
+    /// Known records must have exactly the expected fields and references must resolve; a
+    /// genuinely unknown record kind is skipped so a file written by a compatible build still
+    /// opens (forward compatibility), but a malformed known record is damage, never "unknown".
     fn parse(dir: &Path, text: &str) -> Result<(Project, u32), WsError> {
         let mut lines = text.lines();
         let header = lines.next().ok_or_else(|| WsError::Corrupt("empty project file".into()))?;
@@ -288,65 +296,132 @@ impl Project {
             next_id: 1,
         };
         let mut max_id = 0u32;
+        let mut stored_next: Option<u32> = None;
+        let bad = |ln: usize, what: &str| WsError::Corrupt(format!("line {}: {}", ln + 2, what));
         for (ln, line) in lines.enumerate() {
             if line.is_empty() {
                 continue;
             }
             let f: Vec<&str> = line.split('\t').collect();
             match f[0] {
-                "name" if f.len() == 2 => p.name = unesc(f[1])?,
-                "created" if f.len() == 2 => p.created = f[1].parse().map_err(|_| WsError::Corrupt(format!("line {}: bad creation time", ln + 2)))?,
-                "selected" if f.len() == 2 => {
+                "name" => {
+                    if f.len() != 2 {
+                        return Err(bad(ln, "a name record needs 1 field"));
+                    }
+                    p.name = unesc(f[1])?;
+                }
+                "created" => {
+                    if f.len() != 2 {
+                        return Err(bad(ln, "a created record needs 1 field"));
+                    }
+                    p.created = f[1].parse().map_err(|_| bad(ln, "bad creation time"))?;
+                }
+                "selected" => {
+                    if f.len() != 2 {
+                        return Err(bad(ln, "a selected record needs 1 field"));
+                    }
                     p.selected = if f[1].is_empty() {
                         Vec::new()
                     } else {
-                        let mut v = Vec::new();
-                        for s in f[1].split(',') {
-                            v.push(unesc(s)?);
-                        }
-                        v
+                        f[1].split(',').map(unesc).collect::<Result<Vec<_>, _>>()?
                     };
                 }
-                "folder" if f.len() == 4 => {
-                    let id = unesc(f[1])?;
-                    max_id = max_id.max(id_number(&id));
-                    p.folders.push(Folder {
-                        id,
-                        name: unesc(f[2])?,
-                        parent: if f[3].is_empty() { None } else { Some(unesc(f[3])?) },
-                    });
+                "next-id" => {
+                    if f.len() != 2 {
+                        return Err(bad(ln, "a next-id record needs 1 field"));
+                    }
+                    stored_next = Some(f[1].parse().map_err(|_| bad(ln, "bad next-id"))?);
                 }
-                "doc" if f.len() == 11 => {
+                "folder" => {
+                    if f.len() != 4 {
+                        return Err(bad(ln, "a folder record needs 3 fields"));
+                    }
                     let id = unesc(f[1])?;
+                    if id.is_empty() {
+                        return Err(bad(ln, "folder without an id"));
+                    }
+                    max_id = max_id.max(id_number(&id));
+                    if p.folders.iter().any(|x| x.id == id) {
+                        return Err(bad(ln, &format!("duplicate folder id {:?}", id)));
+                    }
+                    p.folders.push(Folder { id, name: unesc(f[2])?, parent: if f[3].is_empty() { None } else { Some(unesc(f[3])?) } });
+                }
+                "doc" => {
+                    if f.len() != 11 {
+                        return Err(bad(ln, "a document record needs 10 fields"));
+                    }
+                    let id = unesc(f[1])?;
+                    if id.is_empty() {
+                        return Err(bad(ln, "document without an id"));
+                    }
                     max_id = max_id.max(id_number(&id));
                     let storage = match f[5] {
                         "linked" => Storage::Linked { path: PathBuf::from(unesc(f[6])?) },
                         "copy" => Storage::Copy { file: unesc(f[7])? },
-                        other => return Err(WsError::Corrupt(format!("line {}: unknown storage {:?}", ln + 2, other))),
+                        other => return Err(bad(ln, &format!("unknown storage {:?}", other))),
                     };
+                    let revision: u32 = f[8].parse().map_err(|_| bad(ln, "bad revision"))?;
+                    if revision == 0 {
+                        return Err(bad(ln, "revision 0 does not exist"));
+                    }
                     let entry = DocEntry {
                         id,
                         name: unesc(f[2])?,
                         kind: DocKind::parse(f[3])?,
                         folder: if f[4].is_empty() { None } else { Some(unesc(f[4])?) },
                         storage,
-                        revision: f[8].parse().map_err(|_| WsError::Corrupt(format!("line {}: bad revision", ln + 2)))?,
+                        revision,
                         fingerprint: unesc(f[9])?,
                         imported_from: if f[10].is_empty() { None } else { Some(PathBuf::from(unesc(f[10])?)) },
                     };
                     if p.docs.iter().any(|d| d.id == entry.id) {
-                        return Err(WsError::Corrupt(format!("line {}: duplicate document id {:?}", ln + 2, entry.id)));
+                        return Err(bad(ln, &format!("duplicate document id {:?}", entry.id)));
                     }
                     p.docs.push(entry);
                 }
-                // Unknown record kinds are skipped so a file written by a compatible build still opens.
+                // genuinely unknown record kinds are skipped (forward compatibility)
                 _ => {}
             }
         }
         if p.name.is_empty() {
             return Err(WsError::Corrupt("the project has no name".into()));
         }
-        Ok((p, max_id + 1))
+        // references: a document's folder and a folder's parent must exist; folders form a tree
+        for d in &p.docs {
+            if let Some(fid) = &d.folder {
+                if !p.folders.iter().any(|x| &x.id == fid) {
+                    return Err(WsError::Corrupt(format!("document {:?} references unknown folder {:?}", d.id, fid)));
+                }
+            }
+        }
+        for f in &p.folders {
+            if let Some(pid) = &f.parent {
+                if !p.folders.iter().any(|x| &x.id == pid) {
+                    return Err(WsError::Corrupt(format!("folder {:?} references unknown parent folder {:?}", f.id, pid)));
+                }
+                let mut cur = Some(pid.as_str());
+                let mut steps = 0usize;
+                while let Some(c) = cur {
+                    steps += 1;
+                    if c == f.id || steps > p.folders.len() {
+                        return Err(WsError::Corrupt(format!("folder {:?} is its own ancestor", f.id)));
+                    }
+                    cur = p.folders.iter().find(|x| x.id == c).and_then(|x| x.parent.as_deref());
+                }
+            }
+        }
+        let next_id = match stored_next {
+            Some(n) => {
+                if n <= max_id {
+                    return Err(WsError::Corrupt(format!("next-id {} is not ahead of the highest id {}", n, max_id)));
+                }
+                n
+            }
+            // older files without the counter: continue after the highest id, and the allocator
+            // still skips any id whose copy folder exists on disk
+            None => max_id + 1,
+        };
+        Ok((p, next_id))
     }
 }
 
@@ -364,10 +439,15 @@ fn now_secs() -> u64 {
 
 impl Project {
     /// Create a new project in `dir` (the folder is created if needed) and write its project file.
+    /// A folder that already holds a project file (primary or backup) is refused with
+    /// [`WsError::AlreadyExists`]: open or recover that project instead of resetting it.
     pub fn create(dir: &Path, name: &str) -> Result<Project, WsError> {
         let name = name.trim();
         if name.is_empty() {
             return Err(WsError::InvalidName("the project needs a name".into()));
+        }
+        if dir.join(PROJECT_FILE).exists() || dir.join(format!("{}.bak", PROJECT_FILE)).exists() {
+            return Err(WsError::AlreadyExists(dir.to_path_buf()));
         }
         fs::create_dir_all(dir).map_err(|e| WsError::Io(format!("{}: {}", dir.display(), e)))?;
         let p = Project {
@@ -429,8 +509,17 @@ impl Project {
     }
 
     /// Write the project file atomically: new content goes to `.new`, the previous file is kept as
-    /// `.bak`, then `.new` replaces the project file. On any failure the previous file is untouched.
+    /// `.bak`, then `.new` replaces the project file. Only a *valid* primary is rotated into the
+    /// backup, so a damaged primary never overwrites the last good backup; a damaged primary is
+    /// left in place for [`Project::open`] to recover from the backup. On any failure the previous
+    /// primary and the backup are left as they were.
     pub fn save(&self) -> Result<(), WsError> {
+        self.save_impl(false)
+    }
+
+    /// [`Self::save`] with a seam for tests: `fail_before_rename` returns an error after the new
+    /// content was written and the backup handled, just before the final replacement.
+    fn save_impl(&self, fail_before_rename: bool) -> Result<(), WsError> {
         let main = self.dir.join(PROJECT_FILE);
         let tmp = self.dir.join(format!("{}.new", PROJECT_FILE));
         let bak = self.dir.join(format!("{}.bak", PROJECT_FILE));
@@ -445,25 +534,68 @@ impl Project {
             f.write_all(self.serialize().as_bytes()).map_err(|e| WsError::Io(format!("{}: {}", tmp.display(), e)))?;
             f.sync_all().map_err(|e| WsError::Io(format!("{}: {}", tmp.display(), e)))?;
         }
-        if main.is_file() {
-            // keep the last good file as the backup; a failed copy is not fatal
-            let _ = fs::copy(&main, &bak);
+        let step = (|| -> Result<(), WsError> {
+            if main.is_file() {
+                // rotate the primary into the backup only when it is a valid project file of this
+                // format; a failed copy is an error (the backup is part of the save)
+                let primary_valid = fs::read_to_string(&main)
+                    .ok()
+                    .and_then(|t| Project::parse(&self.dir, &t).ok())
+                    .is_some();
+                if primary_valid {
+                    fs::copy(&main, &bak).map_err(|e| WsError::Io(format!("{}: {}", bak.display(), e)))?;
+                }
+            }
+            if fail_before_rename {
+                return Err(WsError::Io("injected failure before replacing the project file".into()));
+            }
+            fs::rename(&tmp, &main).map_err(|e| WsError::Io(format!("{}: {}", main.display(), e)))
+        })();
+        if step.is_err() {
+            // do not leave the uncommitted `.new` file behind after a failed save
+            let _ = fs::remove_file(&tmp);
         }
-        fs::rename(&tmp, &main).map_err(|e| WsError::Io(format!("{}: {}", main.display(), e)))?;
-        Ok(())
+        step
     }
 
+    /// Allocate a fresh id. The counter only moves forward and is stored in the project file, so
+    /// an id is never reused (not after a removal, not after a reload or a backup recovery).
     fn alloc_id(&mut self, prefix: &str) -> String {
-        let id = format!("{}-{}", prefix, self.next_id);
-        self.next_id += 1;
-        id
+        loop {
+            let id = format!("{}-{}", prefix, self.next_id);
+            self.next_id += 1;
+            if !self.docs.iter().any(|d| d.id == id) && !self.folders.iter().any(|f| f.id == id) {
+                return id;
+            }
+        }
     }
 
     fn next_doc_id(&mut self) -> String {
         loop {
             let id = self.alloc_id("doc");
-            if !self.docs.iter().any(|d| d.id == id) {
+            // an id whose copy folder exists on disk (for example from a later generation that the
+            // recovered backup does not know about) is never handed out again
+            if !self.dir.join(COPIES_DIR).join(&id).exists() {
                 return id;
+            }
+        }
+    }
+
+    /// Run a mutation and save the project as one step: when the save fails (or the mutation
+    /// itself fails) the in-memory project is rolled back to exactly what is on disk.
+    fn commit<T>(&mut self, mutate: impl FnOnce(&mut Self) -> Result<T, WsError>) -> Result<T, WsError> {
+        let before = self.clone();
+        match mutate(self) {
+            Ok(v) => match self.save() {
+                Ok(()) => Ok(v),
+                Err(e) => {
+                    *self = before;
+                    Err(e)
+                }
+            },
+            Err(e) => {
+                *self = before;
+                Err(e)
             }
         }
     }
@@ -479,10 +611,13 @@ impl Project {
                 return Err(WsError::InvalidName(format!("no folder {}", pid)));
             }
         }
-        let id = self.alloc_id("folder");
-        self.folders.push(Folder { id: id.clone(), name: name.to_string(), parent: parent.map(|s| s.to_string()) });
-        self.save()?;
-        Ok(id)
+        let name = name.to_string();
+        let parent = parent.map(|s| s.to_string());
+        self.commit(|p| {
+            let id = p.alloc_id("folder");
+            p.folders.push(Folder { id: id.clone(), name, parent });
+            Ok(id)
+        })
     }
 
     /// The folder inside the project where the bytes of `id` live (for a copy) or the linked path.
@@ -496,7 +631,10 @@ impl Project {
 
     /// Import the file at `src`: its bytes are fingerprinted under a new stable id and, with
     /// [`StorageChoice::Copy`], copied into the project folder under `copies/<id>/<name>`. The
-    /// source file itself is only ever read, never modified or moved.
+    /// source file itself is only ever read, never modified or moved. A copy is created
+    /// exclusively: an existing file is never overwritten. If the project cannot be saved the
+    /// import is rolled back (the id stays retired and its copy folder, if any, is left orphaned
+    /// for a later import to skip).
     pub fn import(&mut self, src: &Path, choice: StorageChoice, folder: Option<&str>) -> Result<DocEntry, WsError> {
         let bytes = fs::read(src).map_err(|e| WsError::Io(format!("{}: {}", src.display(), e)))?;
         let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
@@ -508,37 +646,42 @@ impl Project {
                 return Err(WsError::InvalidName(format!("no folder {}", f)));
             }
         }
-        let id = self.next_doc_id();
-        let storage = match choice {
-            StorageChoice::Linked => Storage::Linked { path: src.to_path_buf() },
-            StorageChoice::Copy => {
-                let rel = format!("{}/{}/{}", COPIES_DIR, id, name);
-                let dest = self.dir.join(&rel);
-                if let Some(parent) = dest.parent() {
-                    fs::create_dir_all(parent).map_err(|e| WsError::Io(format!("{}: {}", parent.display(), e)))?;
+        let kind = DocKind::from_path(src);
+        let folder = folder.map(|s| s.to_string());
+        self.commit(|p| {
+            let id = p.next_doc_id();
+            let storage = match choice {
+                StorageChoice::Linked => Storage::Linked { path: src.to_path_buf() },
+                StorageChoice::Copy => {
+                    let rel = format!("{}/{}/{}", COPIES_DIR, id, name);
+                    let dest = p.dir.join(&rel);
+                    if let Some(parent) = dest.parent() {
+                        fs::create_dir_all(parent).map_err(|e| WsError::Io(format!("{}: {}", parent.display(), e)))?;
+                    }
+                    // exclusive creation: never write over a file that is already there
+                    let mut f = fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&dest)
+                        .map_err(|e| WsError::Io(format!("{}: {}", dest.display(), e)))?;
+                    f.write_all(&bytes).map_err(|e| WsError::Io(format!("{}: {}", dest.display(), e)))?;
+                    f.sync_all().map_err(|e| WsError::Io(format!("{}: {}", dest.display(), e)))?;
+                    Storage::Copy { file: rel }
                 }
-                // a copy lives inside the project folder, so the project never touches `src`
-                fs::write(&dest, &bytes).map_err(|e| WsError::Io(format!("{}: {}", dest.display(), e)))?;
-                Storage::Copy { file: rel }
-            }
-        };
-        let entry = DocEntry {
-            id,
-            name,
-            kind: DocKind::from_path(src),
-            folder: folder.map(|s| s.to_string()),
-            storage,
-            revision: 1,
-            fingerprint: fingerprint(&bytes),
-            imported_from: Some(src.to_path_buf()),
-        };
-        self.docs.push(entry.clone());
-        if let Err(e) = self.save() {
-            // roll the in-memory list back so it matches the saved project
-            self.docs.retain(|d| d.id != entry.id);
-            return Err(e);
-        }
-        Ok(entry)
+            };
+            let entry = DocEntry {
+                id,
+                name: name.clone(),
+                kind,
+                folder: folder.clone(),
+                storage,
+                revision: 1,
+                fingerprint: fingerprint(&bytes),
+                imported_from: Some(src.to_path_buf()),
+            };
+            p.docs.push(entry.clone());
+            Ok(entry)
+        })
     }
 
     fn doc_mut(&mut self, id: &str) -> Result<&mut DocEntry, WsError> {
@@ -567,30 +710,41 @@ impl Project {
     }
 
     /// Point a document at another file, keeping its id. The new file must exist; when its content
-    /// differs from the recorded revision the revision grows (external changes are detected).
+    /// differs from the recorded revision the revision grows (external changes are detected). The
+    /// change is saved with the project and rolled back if the save fails.
     pub fn relink(&mut self, id: &str, new_path: &Path) -> Result<Relink, WsError> {
         let bytes = fs::read(new_path).map_err(|e| WsError::Io(format!("{}: {}", new_path.display(), e)))?;
         let fp = fingerprint(&bytes);
-        let (rev, old_fp) = self.docs.iter().find(|d| d.id == id).map(|d| (d.revision, d.fingerprint.clone())).ok_or_else(|| WsError::NoSuchDocument(id.to_string()))?;
-        let d = self.doc_mut(id)?;
-        d.storage = Storage::Linked { path: new_path.to_path_buf() };
-        if fp == old_fp {
-            Ok(Relink::SameContent)
-        } else {
-            d.revision = rev + 1;
-            d.fingerprint = fp;
-            Ok(Relink::ChangedContent { from: rev, to: d.revision })
-        }
+        let id = id.to_string();
+        self.commit(|p| {
+            let (rev, old_fp) = p
+                .docs
+                .iter()
+                .find(|d| d.id == id)
+                .map(|d| (d.revision, d.fingerprint.clone()))
+                .ok_or_else(|| WsError::NoSuchDocument(id.clone()))?;
+            let d = p.docs.iter_mut().find(|d| d.id == id).unwrap();
+            d.storage = Storage::Linked { path: new_path.to_path_buf() };
+            if fp == old_fp {
+                Ok(Relink::SameContent)
+            } else {
+                d.revision = rev + 1;
+                d.fingerprint = fp.clone();
+                Ok(Relink::ChangedContent { from: rev, to: rev + 1 })
+            }
+        })
     }
 
     /// Remove a document entry from the project. Only the project record is removed: the source
     /// file (or the project copy on disk) is never deleted. Returns the removed entry.
     pub fn remove_entry(&mut self, id: &str) -> Result<DocEntry, WsError> {
-        let idx = self.docs.iter().position(|d| d.id == id).ok_or_else(|| WsError::NoSuchDocument(id.to_string()))?;
-        let removed = self.docs.remove(idx);
-        self.selected.retain(|s| s != id);
-        self.save()?;
-        Ok(removed)
+        let id = id.to_string();
+        self.commit(|p| {
+            let idx = p.docs.iter().position(|d| d.id == id).ok_or_else(|| WsError::NoSuchDocument(id.clone()))?;
+            let removed = p.docs.remove(idx);
+            p.selected.retain(|s| s != &id);
+            Ok(removed)
+        })
     }
 
     /// Move a document to a folder (`None` = project root).
@@ -600,14 +754,21 @@ impl Project {
                 return Err(WsError::InvalidName(format!("no folder {}", f)));
             }
         }
-        self.doc_mut(id)?.folder = folder.map(|s| s.to_string());
-        self.save()
+        let id = id.to_string();
+        let folder = folder.map(|s| s.to_string());
+        self.commit(|p| {
+            p.doc_mut(&id)?.folder = folder;
+            Ok(())
+        })
     }
 
     /// Replace the selection (document ids) and save it with the project.
     pub fn set_selected(&mut self, ids: &[String]) -> Result<(), WsError> {
-        self.selected = ids.iter().filter(|id| self.docs.iter().any(|d| &d.id == *id)).cloned().collect();
-        self.save()
+        let sel: Vec<String> = ids.iter().filter(|id| self.docs.iter().any(|d| &d.id == *id)).cloned().collect();
+        self.commit(|p| {
+            p.selected = sel;
+            Ok(())
+        })
     }
 
     /// Display label that is unique inside the project: the document name, or `name (2)`, `name
@@ -929,5 +1090,285 @@ mod tests {
         let q = Project::open(&pdir).unwrap();
         assert_eq!(q.name, "A\tB \\ C");
         assert_eq!(Project::create(&pdir.join("x"), "  ").unwrap_err(), WsError::InvalidName("the project needs a name".into()));
+    }
+    #[test]
+    fn retired_ids_are_never_reused_and_old_copies_are_never_overwritten() {
+        let tmp = Tmp::new("retired");
+        let src_a = tmp.path().join("in/one.dna");
+        write(&src_a, b"FIRST-VERSION");
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Retired").unwrap();
+        let d1 = p.import(&src_a, StorageChoice::Copy, None).unwrap();
+        let old_copy = pdir.join(format!("copies/{}/one.dna", d1.id));
+        assert_eq!(fs::read(&old_copy).unwrap(), b"FIRST-VERSION");
+
+        // removing the highest entry leaves its copy folder on disk; the id stays retired
+        p.remove_entry(&d1.id).unwrap();
+        assert!(old_copy.is_file(), "the removed copy stays on disk");
+        let mut q = Project::open(&pdir).unwrap();
+        assert!(q.docs.is_empty());
+        // a new import with the same basename and different bytes gets a fresh id and never
+        // touches the old copy folder
+        let src_b = tmp.path().join("in/one.dna");
+        write(&src_b, b"SECOND-VERSION");
+        let d2 = q.import(&src_b, StorageChoice::Copy, None).unwrap();
+        assert_eq!(d1.id, "doc-1");
+        assert_eq!(d2.id, "doc-2", "a retired id is never handed out again");
+        assert_eq!(fs::read(&old_copy).unwrap(), b"FIRST-VERSION", "the old copy is untouched");
+        assert_eq!(fs::read(q.content_path(&d2.id).unwrap()).unwrap(), b"SECOND-VERSION");
+        assert_eq!(Project::open(&pdir).unwrap().next_id, 3, "the counter survives reopen");
+
+        // backup recovery: damage the primary so the project reopens from the backup that does
+        // not know about doc-2; its copy folder on disk still keeps that id retired
+        let main = pdir.join(PROJECT_FILE);
+        let bak = pdir.join(format!("{}.bak", PROJECT_FILE));
+        assert!(fs::read_to_string(&bak).unwrap().contains("next-id\t2"), "backup knows ids 1..2");
+        fs::write(&main, "genecraft-project\t1\nname\t\n").unwrap();
+        let mut r = Project::open(&pdir).unwrap();
+        assert!(r.recovered);
+        assert!(r.docs.is_empty());
+        let d3 = r.import(&src_b, StorageChoice::Copy, None).unwrap();
+        assert_eq!(d3.id, "doc-3", "ids whose copy folder exists on disk are skipped after recovery");
+        assert_eq!(fs::read(&old_copy).unwrap(), b"FIRST-VERSION");
+        assert_eq!(fs::read(pdir.join("copies/doc-2/one.dna")).unwrap(), b"SECOND-VERSION");
+        assert_eq!(fs::read(r.content_path(&d3.id).unwrap()).unwrap(), b"SECOND-VERSION");
+
+        // a file written before the counter existed continues after the highest id, and still
+        // skips an id whose copy folder stays on disk
+        let legacy = tmp.path().join("legacy");
+        write(&legacy.join(PROJECT_FILE), b"genecraft-project\t1\nname\tLegacy\ncreated\t1\nselected\t\n");
+        write(&legacy.join("copies/doc-1/one.dna"), b"ORPHAN");
+        let mut l = Project::open(&legacy).unwrap();
+        let d4 = l.import(&src_b, StorageChoice::Copy, None).unwrap();
+        assert_eq!(d4.id, "doc-2");
+        assert_eq!(fs::read(legacy.join("copies/doc-1/one.dna")).unwrap(), b"ORPHAN", "an existing copy file is never overwritten");
+    }
+
+    #[test]
+    fn recovery_keeps_the_last_valid_backup_through_a_failed_save() {
+        let tmp = Tmp::new("recover");
+        let src = tmp.path().join("a.dna");
+        write(&src, b"AAAA");
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Recover").unwrap();
+        let d = p.import(&src, StorageChoice::Linked, None).unwrap();
+        p.set_selected(&[d.id.clone()]).unwrap(); // another save: .bak holds the generation with the doc
+        let main = pdir.join(PROJECT_FILE);
+        let bak = pdir.join(format!("{}.bak", PROJECT_FILE));
+        let bak_bytes = fs::read(&bak).unwrap();
+        assert!(String::from_utf8_lossy(&bak_bytes).contains(&d.id));
+
+        // the primary is damaged: the record is truncated, so it no longer parses
+        let damaged = "genecraft-project\t1\nname\t\n";
+        fs::write(&main, damaged).unwrap();
+        let mut q = Project::open(&pdir).unwrap();
+        assert!(q.recovered, "reopened from the backup");
+        assert_eq!(q.docs, vec![d.clone()]);
+
+        // a save that fails just before the final replacement must not rotate the damaged primary
+        // into the backup
+        let err = q.save_impl(true).unwrap_err();
+        assert!(matches!(err, WsError::Io(_)), "{:?}", err);
+        assert_eq!(fs::read(&bak).unwrap(), bak_bytes, "the last valid backup is untouched");
+        assert_eq!(fs::read_to_string(&main).unwrap(), damaged, "the primary is left as it was");
+        assert!(!pdir.join(format!("{}.new", PROJECT_FILE)).exists(), "no temp file is left behind");
+
+        // reopening still recovers a valid project
+        let r = Project::open(&pdir).unwrap();
+        assert!(r.recovered);
+        assert_eq!(r.docs, vec![d.clone()]);
+
+        // an ordinary save after recovery replaces the damaged primary and keeps a valid backup
+        let mut r = r;
+        let added = r.add_folder("Lab", None).unwrap();
+        let s = Project::open(&pdir).unwrap();
+        assert!(!s.recovered, "the primary is valid again");
+        assert_eq!(s.docs, vec![d.clone()]);
+        assert_eq!(s.folders.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), vec![added]);
+        assert_eq!(fs::read(&bak).unwrap(), bak_bytes, "the backup is still the last valid generation");
+        assert!(!String::from_utf8_lossy(&fs::read(&bak).unwrap()).contains("folder\t"));
+
+        // a backup that cannot be written fails the save and leaves the primary alone
+        let pdir2 = tmp.path().join("proj2");
+        let mut t = Project::create(&pdir2, "Backup error").unwrap();
+        let bak2 = pdir2.join(format!("{}.bak", PROJECT_FILE));
+        fs::create_dir_all(&bak2).unwrap(); // a directory where the backup file should go
+        let main2 = pdir2.join(PROJECT_FILE);
+        let before2 = fs::read(&main2).unwrap();
+        let e = t.add_folder("F", None).unwrap_err();
+        assert!(matches!(e, WsError::Io(_)), "a failed backup write fails the save: {:?}", e);
+        assert_eq!(fs::read(&main2).unwrap(), before2, "the primary is untouched");
+        assert!(t.folders.is_empty(), "rolled back in memory");
+        assert!(!pdir2.join(format!("{}.new", PROJECT_FILE)).exists(), "no temp file is left behind");
+        assert_eq!(Project::open(&pdir2).unwrap().folders.len(), 0);
+    }
+
+    #[test]
+    fn malformed_known_records_are_rejected_not_skipped() {
+        let tmp = Tmp::new("malformed");
+        let src = tmp.path().join("a.dna");
+        write(&src, b"ACGT");
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Strict").unwrap();
+        let f = p.add_folder("Lab", None).unwrap();
+        let d = p.import(&src, StorageChoice::Linked, Some(&f)).unwrap();
+        let main = pdir.join(PROJECT_FILE);
+        let bak = pdir.join(format!("{}.bak", PROJECT_FILE));
+        let good = fs::read_to_string(&main).unwrap();
+        // sanity: the generated file opens
+        let ok = Project::open(&pdir).unwrap();
+        assert_eq!((ok.docs.len(), ok.folders.len()), (1, 1));
+        fs::remove_file(&bak).ok();
+
+        let drop_last_field = |line: &str| line.rsplit_once('\t').unwrap().0.to_string();
+        let with_line = |pred: &dyn Fn(&str) -> bool, edit: &dyn Fn(&str) -> String| -> String {
+            let mut out: Vec<String> = good.lines().map(|l| if pred(l) { edit(l) } else { l.to_string() }).collect();
+            out.retain(|l| !l.is_empty());
+            out.join("\n") + "\n"
+        };
+        let bad_cases: Vec<(&str, String)> = vec![
+            ("doc row missing its last field", with_line(&|l| l.starts_with("doc\t"), &drop_last_field)),
+            ("doc row with a truncated id list", with_line(&|l| l.starts_with("doc\t"), &|l| l.replacen("\tdna\t", "\tdna", 1))),
+            ("folder row missing its last field", with_line(&|l| l.starts_with("folder\t"), &drop_last_field)),
+            ("name record without a value", good.replacen("name\tStrict\n", "name\n", 1)),
+            ("unknown storage kind", with_line(&|l| l.starts_with("doc\t"), &|l| l.replacen("\tlinked\t", "\tremote\t", 1))),
+            ("doc referencing an unknown folder", with_line(&|l| l.starts_with("doc\t"), &|l| l.replacen(&format!("\t{}\tlinked\t", f), "\tfolder-404\tlinked\t", 1))),
+            ("folder referencing an unknown parent", format!("{}folder\tfolder-x\tOrphan\tfolder-404\n", good)),
+            ("duplicate folder id", format!("{}folder\t{}\tTwin\t\n", good, f)),
+            ("folder cycle", format!("{}folder\tfolder-x\tA\tfolder-y\nfolder\tfolder-y\tB\tfolder-x\n", good)),
+            ("counter behind the highest id", good.replacen("next-id\t3", "next-id\t2", 1)),
+        ];
+        for (what, bad) in &bad_cases {
+            assert_ne!(bad, &good, "case {what:?} changed nothing");
+            fs::write(&main, bad).unwrap();
+            let e = Project::open(&pdir).unwrap_err();
+            assert!(matches!(e, WsError::Corrupt(_)), "{what}: expected Corrupt, got {:?}", e);
+        }
+
+        // recovery with a valid backup: the malformed primary is rejected and the backup's project
+        // opens with every document and folder intact (nothing silently dropped)
+        let malformed = with_line(&|l| l.starts_with("doc\t"), &drop_last_field);
+        fs::write(&main, &malformed).unwrap();
+        fs::write(&bak, &good).unwrap();
+        let r = Project::open(&pdir).unwrap();
+        assert!(r.recovered, "a malformed primary falls back to the valid backup");
+        assert_eq!(r.docs, vec![d.clone()]);
+        assert_eq!(r.folders, vec![Folder { id: f.clone(), name: "Lab".into(), parent: None }]);
+
+        // genuinely unknown record kinds are still skipped (forward compatibility)
+        fs::write(&main, format!("{}future-record\tcolours\tblue\r\nother\t\t\n", good)).unwrap();
+        fs::remove_file(&bak).ok();
+        let future = Project::open(&pdir).unwrap();
+        assert!(!future.recovered);
+        assert_eq!(future.docs, vec![d]);
+        assert_eq!(future.folders.len(), 1);
+    }
+
+    #[test]
+    fn failed_saves_roll_back_every_mutation() {
+        let tmp = Tmp::new("rollback");
+        let src = tmp.path().join("a.dna");
+        let other = tmp.path().join("b.dna");
+        write(&src, b"AAAA");
+        write(&other, b"BBBBBB");
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Rollback").unwrap();
+        let f = p.add_folder("Lab", None).unwrap();
+        let d = p.import(&src, StorageChoice::Linked, Some(&f)).unwrap();
+        let main = pdir.join(PROJECT_FILE);
+        let blocker = pdir.join(format!("{}.new", PROJECT_FILE));
+        fs::create_dir_all(&blocker).unwrap(); // a directory where the temp file should go
+        let before_main = fs::read(&main).unwrap();
+        let snapshot = |p: &Project| (p.docs.clone(), p.folders.clone(), p.selected.clone(), p.next_id);
+        let before = snapshot(&p);
+
+        // every mutating operation fails to save and is rolled back in memory
+        assert!(matches!(p.add_folder("New", None), Err(WsError::Io(_))));
+        assert!(matches!(p.remove_entry(&d.id), Err(WsError::Io(_))));
+        assert!(matches!(p.set_folder(&d.id, None), Err(WsError::Io(_))));
+        assert!(matches!(p.set_selected(&[d.id.clone()]), Err(WsError::Io(_))));
+        assert!(matches!(p.relink(&d.id, &other), Err(WsError::Io(_))));
+        let copy_src = tmp.path().join("c.dna");
+        write(&copy_src, b"CCCC");
+        assert!(matches!(p.import(&copy_src, StorageChoice::Copy, None), Err(WsError::Io(_))));
+        assert_eq!(snapshot(&p), before, "live state after the failed mutations");
+        assert_eq!(p.docs[0].storage, Storage::Linked { path: src.clone() });
+        assert_eq!(p.docs[0].revision, 1);
+        assert_eq!(p.docs[0].folder.as_deref(), Some(f.as_str()));
+        assert_eq!(fs::read(&main).unwrap(), before_main, "the project file on disk is unchanged");
+
+        // once saving works again the next change commits only itself: nothing from the failed
+        // mutations leaks in. The failed copy import left copies/doc-3/c.dna on disk, so doc-3 is
+        // retired even though the counter was rolled back to 3 in memory
+        fs::remove_dir(&blocker).unwrap();
+        let c = p.import(&copy_src, StorageChoice::Copy, None).unwrap();
+        assert_eq!(c.id, "doc-4", "the id whose copy folder was orphaned by the failed copy import is skipped");
+        assert_eq!(fs::read(pdir.join("copies/doc-3/c.dna")).unwrap(), b"CCCC", "the orphaned copy is left alone");
+        assert_eq!(fs::read(pdir.join("copies/doc-4/c.dna")).unwrap(), b"CCCC");
+        let new_folder = p.add_folder("After", None).unwrap();
+        let reopened = Project::open(&pdir).unwrap();
+        assert_eq!(reopened.docs, vec![d.clone(), c.clone()], "the failed removal was not committed by a later save");
+        assert_eq!(reopened.folders.iter().map(|x| x.id.clone()).collect::<Vec<_>>(), vec![f.clone(), new_folder.clone()]);
+        assert!(reopened.selected.is_empty());
+        assert_eq!(reopened.docs[0].folder.as_deref(), Some(f.as_str()));
+        assert_eq!(reopened.docs[0].storage, Storage::Linked { path: src.clone() });
+        // the live state is exactly the reopened state
+        assert_eq!((reopened.docs.clone(), reopened.folders.clone(), reopened.selected.clone(), reopened.next_id), snapshot(&p));
+
+        // selection commits together with its save as well
+        p.set_selected(&[d.id.clone()]).unwrap();
+        let live = Project::open(&pdir).unwrap();
+        assert_eq!(live.selected, vec![d.id.clone()]);
+        assert_eq!(live.docs, p.docs);
+        assert_eq!(live.content_path(&c.id).unwrap(), pdir.join("copies/doc-4/c.dna"));
+    }
+
+    #[test]
+    fn create_refuses_to_reset_an_existing_project() {
+        let tmp = Tmp::new("exists");
+        let src = tmp.path().join("a.dna");
+        write(&src, b"AAAA");
+        let pdir = tmp.path().join("proj");
+        let mut p = Project::create(&pdir, "Original").unwrap();
+        let d = p.import(&src, StorageChoice::Linked, None).unwrap();
+        let main = pdir.join(PROJECT_FILE);
+        let bak = pdir.join(format!("{}.bak", PROJECT_FILE));
+        assert!(bak.is_file(), "a backup exists after the second save");
+        let main_bytes = fs::read(&main).unwrap();
+        let bak_bytes = fs::read(&bak).unwrap();
+
+        // a second create on the same folder is refused and leaves both files byte-identical
+        let e = Project::create(&pdir, "Replacement").unwrap_err();
+        assert_eq!(e, WsError::AlreadyExists(pdir.clone()));
+        assert_eq!(fs::read(&main).unwrap(), main_bytes, "the primary is byte-identical");
+        assert_eq!(fs::read(&bak).unwrap(), bak_bytes, "the backup is byte-identical");
+        let q = Project::open(&pdir).unwrap();
+        assert_eq!(q.name, "Original");
+        assert_eq!(q.docs, vec![d.clone()]);
+
+        // a folder holding only a recoverable backup is refused as well: open recovers it
+        let pdir2 = tmp.path().join("only-bak");
+        let mut t = Project::create(&pdir2, "Backup only").unwrap();
+        let d2 = t.import(&src, StorageChoice::Linked, None).unwrap();
+        t.set_selected(&[d2.id.clone()]).unwrap();
+        let main2 = pdir2.join(PROJECT_FILE);
+        let bak2 = pdir2.join(format!("{}.bak", PROJECT_FILE));
+        let bak2_bytes = fs::read(&bak2).unwrap();
+        assert!(String::from_utf8_lossy(&bak2_bytes).contains(&d2.id));
+        fs::remove_file(&main2).unwrap();
+        assert_eq!(Project::create(&pdir2, "Replacement").unwrap_err(), WsError::AlreadyExists(pdir2.clone()));
+        assert!(!main2.exists(), "nothing was written");
+        assert_eq!(fs::read(&bak2).unwrap(), bak2_bytes, "the backup is byte-identical");
+        let r = Project::open(&pdir2).unwrap();
+        assert!(r.recovered);
+        assert_eq!(r.docs, vec![d2]);
+
+        // an empty folder (even holding unrelated files) can still be created in
+        let fresh = tmp.path().join("fresh");
+        write(&fresh.join("notes.txt"), b"hi");
+        let n = Project::create(&fresh, "Fresh").unwrap();
+        assert_eq!(n.name, "Fresh");
+        assert!(fresh.join(PROJECT_FILE).is_file());
+        assert_eq!(fs::read(fresh.join("notes.txt")).unwrap(), b"hi");
     }
 }
