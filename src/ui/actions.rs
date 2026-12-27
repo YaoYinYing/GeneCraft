@@ -1431,6 +1431,10 @@ impl App {
                 let st = super::revtrans_dialog::RevTransState::new(self.active_ref());
                 self.dialog = Dialog::RevTrans(st);
             }
+            Action::OpenRecipeDialog => {
+                let st = super::recipe_dialog::RecipeState::new(self.active_ref());
+                self.dialog = Dialog::Recipe(Box::new(st));
+            }
             Action::OpenPropsDialog => {
                 if let Some(doc) = self.active_ref() {
                     self.dialog = Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna));

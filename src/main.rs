@@ -27,7 +27,7 @@ OPTIONS:
     --dialog <NAME>           Open a dialog at startup (for example cloning, pcr, gg,
                               gibson, primerdesign, order, proteintools, proteingel (sds, native),
                               gateway, detect, gel, feature, primer, align, orf,
-                              codon, revtrans, props, props_protein, crispr, primerdb, online,
+                              codon, revtrans, recipe, props, props_protein, crispr, primerdb, online,
                               mapexport, swissmodel, download, fold, mol, assemble, portal, upgrade, newdoc,
                               about, prefs; adding _run to
                               orf, fold, mol, assemble, align, gateway or upgrade performs that

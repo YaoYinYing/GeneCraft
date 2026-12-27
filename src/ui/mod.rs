@@ -22,6 +22,7 @@ pub mod upgrade_dialog;
 pub mod assemble_dialog;
 pub mod gateway_dialog;
 pub mod revtrans_dialog;
+pub mod recipe_dialog;
 pub mod props_dialog;
 pub mod crispr_dialog;
 pub mod primer_db_dialog;
@@ -234,6 +235,8 @@ pub enum Action {
     SyncSnapGeneData(std::path::PathBuf),
     OpenGatewayDialog,
     OpenRevTransDialog,
+    /// Open the Reaction Setup dialog (PCR master mix and ligation recipes).
+    OpenRecipeDialog,
     OpenPropsDialog,
     OpenCrisprDialog,
     OpenPrimerDbDialog,

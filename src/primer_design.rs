@@ -961,7 +961,7 @@ pub fn parse_protein_mutation(input: &str) -> Result<ProteinMutation, String> {
 }
 
 /// The codon table: amino acid → codons.
-fn codons_for(aa: char) -> &'static [&'static str] {
+pub fn codons_for(aa: char) -> &'static [&'static str] {
     match aa {
         'A' => &["GCT", "GCC", "GCA", "GCG"],
         'R' => &["CGT", "CGC", "CGA", "CGG", "AGA", "AGG"],

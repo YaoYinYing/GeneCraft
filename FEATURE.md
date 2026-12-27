@@ -207,6 +207,19 @@ project-format contract.
   ligation product with features and primers carried over.
 - **PCR** – pick a template and primers, check annealing and product size, add 5′ tails, save
   edited primers back to the document.
+- **Reaction Setup (bench recipes)** – **Actions → Reaction Setup (PCR Master Mix, Ligation)…**
+  (`--dialog recipe`) turns the in-silico design into pipetting volumes. The **PCR master mix**
+  tab takes the reaction volume (20, 25 or 50 µL), the number of reactions and an overage and
+  lists every component per reaction and in total: 10× PCR buffer, dNTP mix (0.2 mM each),
+  forward and reverse primer (0.4 µM each), polymerase (1.25 U per 25 µL) and nuclease-free
+  water to volume, with the template DNA (1 µL) added to each tube separately; volumes below
+  1 µL are called out so they are prepared in the mix rather than tube by tube. The **Ligation**
+  tab computes a T4 DNA ligase reaction from the vector and insert lengths (the open document
+  prefills the vector), the vector DNA amount, the insert : vector molar ratio (1:1, 3:1, 5:1 or
+  8:1) and the stock concentrations: insert ng = vector ng × ratio × insert bp / vector bp,
+  pmol (pmol = ng × 1000 / (bp × 660)), the µL of vector, insert, 10× ligase buffer, ligase and
+  water to volume, a dilution hint when a DNA volume is below 1 µL, and a warning when the DNA
+  overfills the reaction.
 - **Golden Gate assembly** – simulate a BsaI-type assembly from compatible fragments.
 - **Gibson assembly (homology cloning, In-Fusion / NEBuilder style)** – pick a circular or linear
   vector backbone and one or more inserts that share short homology arms (15–40 bp by default,
@@ -298,6 +311,18 @@ project-format contract.
   (amino acids the document does not use fall back to the chosen table). The dialog opens
   prefilled with the translation of the active document's CDS, reports length, GC content and
   any skipped characters, and creates a new linear DNA document with the CDS feature annotated.
+  Tick **Optimize for expression (codon optimization)** to keep the host's codons but swap
+  synonymous ones where the sequence would carry restriction sites to avoid (a comma-separated
+  enzyme list, prefilled with the common cloning and Golden Gate Type IIS sites EcoRI, BamHI,
+  HindIII, XbaI, SalI, PstI, KpnI, SmaI, SacI, NotI, XhoI, NdeI, NcoI, SpeI, BglII, NheI, EcoRV,
+  BsaI, BsmBI and BbsI) or runs of five or more identical bases. Each repair takes the synonymous
+  codon that loses the least host preference (the codon's share among its amino acid relative to
+  the most used one; with a document reference the codon adaptation index, CAI, is reported) and
+  a swap is only taken when it removes more sites or runs than it creates. The dialog reports the
+  restriction sites and homopolymer runs before → after, the number of synonymous swaps, the
+  share of preferred codons, the CAI when a document codon usage is used, and any site that no
+  synonymous codon can remove or unknown enzyme name; the created CDS document carries the
+  optimized sequence ("Created by codon optimization").
 - **RNA Secondary Structure** – Nussinov-style folding prediction with stacking bonus, dot-bracket
   output and an arc diagram; copy the dot-bracket string.
 - **Primer Database** – a personal library of primers shared by every document and saved in

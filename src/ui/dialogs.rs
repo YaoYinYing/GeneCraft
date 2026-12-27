@@ -30,6 +30,7 @@ pub enum Dialog {
     ProteinTools(Box<super::protein_tools_dialog::ProteinToolsState>),
     Gateway(super::gateway_dialog::GatewayState),
     RevTrans(super::revtrans_dialog::RevTransState),
+    Recipe(Box<super::recipe_dialog::RecipeState>),
     Props(super::props_dialog::PropsState),
     Crispr(super::crispr_dialog::CrisprState),
     PrimerDb(Box<super::primer_db_dialog::PrimerDbState>),

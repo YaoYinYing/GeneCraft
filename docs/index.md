@@ -30,7 +30,8 @@ is original or canonical published data.
 - **Views** — circular and linear plasmid maps, colour-coded sequence view, enzyme and feature
   cards, primer table, history graph, gel simulation and SCF chromatogram viewer.
 - **Cloning and analysis** — restriction, PCR, Golden Gate, Gibson and Gateway cloning; automatic
-  primer design; alignments, ORF finding, codon usage, reverse translation, sequence and protein
+  primer design; alignments, ORF finding, codon usage, reverse translation with codon optimization,
+  PCR master mix and ligation bench recipes, sequence and protein
   properties, CRISPR guide design, contig assembly, RNA folding with a 3D molecule viewer, and
   PDF / Word protocol reports.
 

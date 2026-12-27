@@ -1,6 +1,8 @@
 //! Reverse Translation (back-translation) dialog: a protein sequence is turned into coding DNA
 //! with the preferred codons of a host (E. coli, human, S. cerevisiae) or with the codon usage
-//! of the open document.
+//! of the open document. The optional codon optimization step keeps the host's codons but swaps
+//! synonymous ones where the sequence would carry restriction sites to avoid or runs of
+//! identical bases.
 
 use super::cloning_dialogs::dialog_footer;
 use super::dialogs::{field_label, modal, status_box};
@@ -9,8 +11,12 @@ use super::{Action, ProductData};
 use eframe::egui::{self, Stroke};
 use genecraft::codon::{self, CodonUsage};
 use genecraft::i18n::{t, tf};
+use genecraft::codon_opt::{self, OptOptions, OptResult};
 use genecraft::model::{DnaDoc, Feature, HistoryKind, ViewTab};
 use genecraft::revtrans::{self, BackTable, RevTransResult};
+
+/// Length of a run of identical bases the optimizer breaks when the option is on.
+pub const HOMOPOLYMER_LIMIT: usize = 5;
 
 pub struct RevTransState {
     pub protein: String,
@@ -24,6 +30,18 @@ pub struct RevTransState {
     pub product_name: String,
     pub product_name_edited: bool,
     pub result: Result<RevTransResult, String>,
+    /// Codon optimization: remove the listed restriction sites and break runs of identical bases
+    /// with synonymous codon swaps.
+    pub optimize: bool,
+    /// Restriction enzymes to keep out of the sequence, separated by commas or spaces.
+    pub avoid_text: String,
+    /// Break runs of five or more identical bases.
+    pub break_homopolymers: bool,
+    /// The optimized sequence (only computed while `optimize` is on).
+    pub opt_result: Option<Result<OptResult, String>>,
+    /// Inputs the results were computed from, so a frame with unchanged inputs does not redo the
+    /// optimization.
+    cache: Option<(String, BackTable, bool, bool, String, bool)>,
 }
 
 /// Protein of the selected CDS of `doc` (or of its longest CDS when none is selected), with the
@@ -56,6 +74,11 @@ impl RevTransState {
             product_name: String::new(),
             product_name_edited: false,
             result: Err(String::new()),
+            optimize: false,
+            avoid_text: codon_opt::DEFAULT_AVOID.join(", "),
+            break_homopolymers: true,
+            opt_result: None,
+            cache: None,
         };
         // Start from the protein of the active document's CDS when there is one.
         if let Some((_, protein)) = &st.prefill {
@@ -67,8 +90,14 @@ impl RevTransState {
 
     fn default_name(&self) -> String {
         match &self.prefill {
-            Some((name, protein)) if self.protein.trim() == protein => tf("{} (reverse translated)", &[name]),
-            _ => t("Reverse Translated").to_string(),
+            Some((name, protein)) if self.protein.trim() == protein => {
+                if self.optimize {
+                    tf("{} (codon optimized)", &[name])
+                } else {
+                    tf("{} (reverse translated)", &[name])
+                }
+            }
+            _ => t(if self.optimize { "Codon Optimized" } else { "Reverse Translated" }).to_string(),
         }
     }
 
@@ -83,51 +112,97 @@ impl RevTransState {
     }
 
     pub fn refresh(&mut self) {
+        let key = (self.protein.clone(), self.table, self.doc_table, self.optimize, self.avoid_text.clone(), self.break_homopolymers);
+        if self.cache.as_ref() == Some(&key) {
+            return;
+        }
         let usage = if self.doc_table { self.doc_usage.as_ref() } else { None };
         self.result = revtrans::reverse_translate(&self.protein, self.table, usage);
+        self.opt_result = if self.optimize {
+            let opts = OptOptions {
+                avoid: parse_avoid(&self.avoid_text),
+                max_homopolymer: if self.break_homopolymers { HOMOPOLYMER_LIMIT } else { 0 },
+            };
+            Some(codon_opt::optimize(&self.protein, self.table, usage, &opts))
+        } else {
+            None
+        };
+        self.cache = Some(key);
         if !self.product_name_edited {
             self.product_name = self.default_name();
         }
     }
 
-    /// The translated DNA, when the protein could be read.
+    /// The DNA to create: the optimized sequence while optimizing, otherwise the plain
+    /// back-translation; `None` when there is no result.
     pub fn dna(&self) -> Option<&[u8]> {
-        match &self.result {
-            Ok(r) if !r.dna.is_empty() => Some(&r.dna),
-            _ => None,
+        if self.optimize {
+            match &self.opt_result {
+                Some(Ok(r)) if !r.dna.is_empty() => Some(&r.dna),
+                _ => None,
+            }
+        } else {
+            match &self.result {
+                Ok(r) if !r.dna.is_empty() => Some(&r.dna),
+                _ => None,
+            }
         }
     }
 
     /// The new DNA document, ready to be created, when there is a result.
     pub fn product(&self) -> Option<ProductData> {
-        let r = self.result.as_ref().ok()?;
-        if r.dna.is_empty() {
-            return None;
-        }
+        let dna = self.dna()?.to_vec();
         let name = if self.product_name.trim().is_empty() { self.default_name() } else { self.product_name.trim().to_string() };
-        let protein_clean: String = revtrans::protein_of(&r.dna).chars().filter(|c| *c != '*').collect();
-        let mut feat = Feature::new(1, &name, "CDS", 0, r.dna.len(), 1, "#00c853");
+        let protein_clean: String = revtrans::protein_of(&dna).chars().filter(|c| *c != '*').collect();
+        let mut feat = Feature::new(1, &name, "CDS", 0, dna.len(), 1, "#00c853");
         feat.set_qualifier("translation", &protein_clean);
-        feat.set_qualifier("note", t("Created by reverse translation"));
         let src = self.source_label();
-        let details = tf(
-            "Reverse translation of the protein ({} aa) into {} bp of coding DNA using {}.",
-            &[&r.residues.to_string(), &r.dna.len().to_string(), &src],
-        );
+        let (details, note, title) = if self.optimize {
+            let r = match &self.opt_result {
+                Some(Ok(r)) => r,
+                _ => return None,
+            };
+            let details = tf(
+                "Codon-optimized reverse translation of the protein ({} aa) into {} bp of coding DNA using {}.",
+                &[&r.residues.to_string(), &dna.len().to_string(), &src],
+            );
+            (details, t("Created by codon optimization"), t("Codon Optimization"))
+        } else {
+            let r = match &self.result {
+                Ok(r) if !r.dna.is_empty() => r,
+                _ => return None,
+            };
+            let details = tf(
+                "Reverse translation of the protein ({} aa) into {} bp of coding DNA using {}.",
+                &[&r.residues.to_string(), &dna.len().to_string(), &src],
+            );
+            (details, t("Created by reverse translation"), t("Reverse Translation"))
+        };
+        feat.set_qualifier("note", note);
         Some(ProductData {
             name,
-            seq: r.dna.clone(),
+            seq: dna,
             features: vec![feat],
             primers: Vec::new(),
             circular: false,
             description: details.clone(),
-            history_title: t("Reverse Translation").to_string(),
+            history_title: title.to_string(),
             history_details: details,
             history_kind: HistoryKind::Edit,
             extra_parents: self.doc_name.clone().into_iter().collect(),
             view_tab: Some(ViewTab::Sequence),
         })
     }
+}
+
+/// Enzyme names from the "Restriction sites to avoid" field: separated by commas, semicolons or
+/// whitespace.
+pub fn parse_avoid(text: &str) -> Vec<String> {
+    text.split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect()
 }
 
 /// DNA laid out as codons, ten codons (30 nt) per line.
@@ -228,26 +303,91 @@ pub fn revtrans_dialog(ctx: &egui::Context, st: &mut RevTransState, actions: &mu
                     .color(theme::TEXT_FAINT()),
             );
         }
+        ui.add_space(6.0);
+        // codon optimization options
+        ui.checkbox(&mut st.optimize, egui::RichText::new(t("Optimize for expression (codon optimization)")).size(11.5));
+        if st.optimize {
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                field_label(ui, t("Restriction sites to avoid"));
+                theme::text_edit(ui, &mut st.avoid_text, "EcoRI, BamHI, …", 430.0);
+            });
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut st.break_homopolymers, egui::RichText::new(t("Break runs of 5 or more identical bases")).size(11.5));
+                ui.label(
+                    egui::RichText::new(t("Only synonymous codons are swapped, so the protein and the codon source stay the same."))
+                        .size(10.5)
+                        .color(theme::TEXT_FAINT()),
+                );
+            });
+        }
         ui.add_space(8.0);
         // status
-        match &st.result {
-            Ok(r) => {
-                let gc = format!("{:.1}", r.gc);
-                let mut lines = vec![
-                    tf(
-                        "{} amino acids → {} codons, {} bp · GC {}%",
-                        &[&r.residues.to_string(), &(r.dna.len() / 3).to_string(), &r.dna.len().to_string(), &gc],
-                    ),
-                    tf("Codon source: {}", &[&st.source_label()]),
-                ];
-                for w in &r.warnings {
-                    lines.push(warning_text(w));
+        let plain_error = |e: &str| -> Vec<String> {
+            if e.is_empty() { vec![t("Enter a protein sequence to translate.").to_string()] } else { vec![error_text(e)] }
+        };
+        if st.optimize {
+            match st.opt_result.as_ref() {
+                Some(Ok(r)) => {
+                    let gc = format!("{:.1}", r.gc);
+                    let mut lines = vec![
+                        tf(
+                            "{} amino acids → {} codons, {} bp · GC {}%",
+                            &[&r.residues.to_string(), &r.codons.to_string(), &r.dna.len().to_string(), &gc],
+                        ),
+                        tf("Codon source: {}", &[&st.source_label()]),
+                        tf(
+                            "Restriction sites avoided: {} → {} · homopolymer runs: {} → {} · {} synonymous codon swap(s)",
+                            &[
+                                &r.sites_before.len().to_string(),
+                                &r.sites_after.len().to_string(),
+                                &r.homopolymers_before.to_string(),
+                                &r.homopolymers_after.to_string(),
+                                &r.swaps.to_string(),
+                            ],
+                        ),
+                    ];
+                    let pct = format!("{:.0}", r.preferred_share * 100.0);
+                    match r.cai {
+                        Some(cai) => lines.push(tf("Preferred codons: {}% · codon adaptation index (CAI): {}", &[&pct, &format!("{:.2}", cai)])),
+                        None => lines.push(tf("Preferred codons: {}%", &[&pct])),
+                    }
+                    if !r.sites_after.is_empty() {
+                        let list: Vec<String> = r.sites_after.iter().map(|s| format!("{} @ {}", s.enzyme, s.pos + 1)).collect();
+                        lines.push(tf("Sites that no synonymous codon can remove: {}", &[&list.join(", ")]));
+                    }
+                    if r.homopolymers_after > 0 {
+                        lines.push(tf("{} homopolymer run(s) remain.", &[&r.homopolymers_after.to_string()]));
+                    }
+                    if !r.unknown.is_empty() {
+                        lines.push(tf("Unknown enzyme name(s) ignored: {}", &[&r.unknown.join(", ")]));
+                    }
+                    for w in &r.warnings {
+                        lines.push(warning_text(w));
+                    }
+                    let clean = r.sites_after.is_empty() && r.homopolymers_after == 0;
+                    status_box(ui, clean, t("Ready to Create DNA"), &lines);
                 }
-                status_box(ui, true, t("Ready to Create DNA"), &lines);
+                Some(Err(e)) => status_box(ui, false, t("Enter a Protein Sequence"), &plain_error(e)),
+                None => status_box(ui, false, t("Enter a Protein Sequence"), &plain_error("")),
             }
-            Err(e) => {
-                let lines = if e.is_empty() { vec![t("Enter a protein sequence to translate.").to_string()] } else { vec![error_text(e)] };
-                status_box(ui, false, t("Enter a Protein Sequence"), &lines);
+        } else {
+            match &st.result {
+                Ok(r) => {
+                    let gc = format!("{:.1}", r.gc);
+                    let mut lines = vec![
+                        tf(
+                            "{} amino acids → {} codons, {} bp · GC {}%",
+                            &[&r.residues.to_string(), &(r.dna.len() / 3).to_string(), &r.dna.len().to_string(), &gc],
+                        ),
+                        tf("Codon source: {}", &[&st.source_label()]),
+                    ];
+                    for w in &r.warnings {
+                        lines.push(warning_text(w));
+                    }
+                    status_box(ui, true, t("Ready to Create DNA"), &lines);
+                }
+                Err(e) => status_box(ui, false, t("Enter a Protein Sequence"), &plain_error(e)),
             }
         }
         ui.add_space(8.0);
@@ -363,5 +503,133 @@ mod tests {
         st.protein = p;
         st.refresh();
         assert!(st.dna().is_some());
+    }
+
+    #[test]
+    fn optimization_mode_removes_sites_and_builds_an_optimized_product() {
+        let mut st = RevTransState::new(None);
+        st.protein = "MEFG".to_string();
+        st.refresh();
+        // plain back-translation keeps the EcoRI site over GAA TTC
+        assert_eq!(st.dna().unwrap(), b"ATGGAATTCGGT");
+        assert_eq!(st.product_name, "Reverse Translated");
+        // codon optimization breaks it with one synonymous swap
+        st.optimize = true;
+        st.avoid_text = "EcoRI".to_string();
+        st.break_homopolymers = false;
+        st.refresh();
+        assert_eq!(st.dna().unwrap(), b"ATGGAGTTCGGT");
+        assert_eq!(st.product_name, "Codon Optimized");
+        let data = st.product().unwrap();
+        assert_eq!(data.seq, b"ATGGAGTTCGGT".to_vec());
+        assert_eq!(data.history_title, "Codon Optimization");
+        assert!(data.description.contains("Codon-optimized"), "{}", data.description);
+        assert_eq!(data.features[0].note(), "Created by codon optimization");
+        assert_eq!(data.features[0].qualifier("translation"), Some("MEFG"));
+        let r = match &st.opt_result {
+            Some(Ok(r)) => r,
+            _ => panic!("optimization result expected"),
+        };
+        assert_eq!(r.sites_before.len(), 1);
+        assert!(r.sites_after.is_empty());
+        assert_eq!(r.swaps, 1);
+        // homopolymer breaking is on by default: M K K K has nine A's in a row
+        st.avoid_text = String::new();
+        st.break_homopolymers = true;
+        st.protein = "MKKK".to_string();
+        st.refresh();
+        let dna = st.dna().unwrap().to_vec();
+        let s = String::from_utf8_lossy(&dna).to_string();
+        assert!(!s.contains("AAAAA"), "{}", s);
+        assert_eq!(revtrans::protein_of(&dna), "MKKK");
+        // switching optimization off returns the plain sequence and name
+        st.optimize = false;
+        st.refresh();
+        assert_eq!(st.dna().unwrap(), b"ATGAAAAAAAAA");
+        assert_eq!(st.product_name, "Reverse Translated");
+        assert_eq!(st.product().unwrap().history_title, "Reverse Translation");
+        // the default enzyme list is prefilled and editable
+        let fresh = RevTransState::new(None);
+        assert!(fresh.avoid_text.contains("EcoRI") && fresh.avoid_text.contains("BsaI"));
+        assert!(fresh.break_homopolymers);
+        assert!(!fresh.optimize);
+        assert_eq!(parse_avoid("EcoRI, BamHI;XhoI  SalI"), vec!["EcoRI", "BamHI", "XhoI", "SalI"]);
+    }
+
+    fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        ctx
+    }
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn frame(ctx: &egui::Context, st: &mut RevTransState) -> Vec<String> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 1000.0))),
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| {
+            let mut actions: Vec<Action> = Vec::new();
+            let _ = revtrans_dialog(ctx, st, &mut actions);
+        });
+        texts(&out.shapes)
+    }
+
+    #[test]
+    fn optimization_report_is_shown_in_the_dialog() {
+        let ctx = test_ctx();
+        let mut st = RevTransState::new(None);
+        st.protein = "MEFG".to_string();
+        st.table = BackTable::Ecoli;
+        let _ = frame(&ctx, &mut st);
+        let all = frame(&ctx, &mut st);
+        // the option starts unticked and the plain report has no optimization lines
+        assert!(all.iter().any(|t| t == "Optimize for expression (codon optimization)"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Ready to Create DNA"), "{:?}", all);
+        assert!(!all.iter().any(|t| t.contains("Restriction sites avoided")), "{:?}", all);
+        // tick it: the report names the sites before → after, the swaps and the codon quality
+        st.optimize = true;
+        let all = frame(&ctx, &mut st);
+        assert!(all.iter().any(|t| t == "Restriction sites to avoid"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Break runs of 5 or more identical bases"), "{:?}", all);
+        assert!(all.iter().any(|t| t.contains("Restriction sites avoided: 1 → 0")), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Preferred codons: 75%"), "{:?}", all);
+        // the shown DNA is the optimized one (codons ten per line in the preview box)
+        assert!(all.iter().any(|t| t.replace(' ', "") == "ATGGAGTTCGGT"), "{:?}", all);
+        // a document reference adds the CAI and the doc name
+        let mut doc = DnaDoc::new(1, "codon_doc.dna", b"ATGGAATTCGATGAATTCGATGAATTCGAT".to_vec());
+        doc.topology = Topology::Linear;
+        let mut st = RevTransState::new(Some(&doc));
+        st.protein = "MEF".to_string();
+        st.doc_table = true;
+        st.optimize = true;
+        st.avoid_text = "EcoRI".to_string();
+        let _ = frame(&ctx, &mut st);
+        let all = frame(&ctx, &mut st);
+        assert!(all.iter().any(|t| t.contains("codon adaptation index (CAI)")), "{:?}", all);
+        // an unknown enzyme name is called out and the rest still works
+        st.avoid_text = "EcoRI, MadeUpI".to_string();
+        let all = frame(&ctx, &mut st);
+        assert!(all.iter().any(|t| t == "Unknown enzyme name(s) ignored: MadeUpI"), "{:?}", all);
+        assert!(all.iter().any(|t| t.contains("Restriction sites avoided: 1 → 0")), "{:?}", all);
     }
 }
