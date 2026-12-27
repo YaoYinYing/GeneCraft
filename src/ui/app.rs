@@ -103,6 +103,8 @@ pub struct App {
     pub primer_db: Vec<genecraft::primer_db::DbPrimer>,
     /// Where the primer database is saved; `None` keeps it in memory only (tests).
     pub primer_db_path: Option<PathBuf>,
+    /// Experiment workspace: open project, dialogs and the background batch worker.
+    pub workspace: super::workspace_ui::WorkspaceUi,
 }
 
 impl App {
@@ -197,6 +199,11 @@ impl App {
             tour: tour_start.map(tour::TourState::at),
             tour_rects: tour::TourRects::default(),
             tour_on_start: stored_settings.tour_on_start,
+            workspace: {
+                let mut w = super::workspace_ui::WorkspaceUi::new();
+                w.recent = stored_settings.recent_projects.clone();
+                w
+            },
             saved_settings: stored_settings,
             persist_settings,
             tour_auto: false,
@@ -526,6 +533,7 @@ impl App {
             mutagenesis_ignore_wt: false,
             primer_db: Vec::new(),
             primer_db_path: None,
+            workspace: super::workspace_ui::WorkspaceUi::new(),
         };
         app.next_doc_id = app.docs.iter().map(|d| d.doc_id).max().unwrap_or(0) + 1;
         for d in &mut app.docs {
@@ -549,6 +557,7 @@ impl App {
             mutagenesis_species: self.mutagenesis_species.clone(),
             mutagenesis_recent_species: self.mutagenesis_recent_species.clone(),
             mutagenesis_ignore_wt: self.mutagenesis_ignore_wt,
+            recent_projects: self.workspace.recent.clone(),
         }
     }
 
@@ -902,6 +911,10 @@ impl App {
         }
         if Self::menu_item(ui, tr("Open File…"), "Ctrl+O") {
             actions.push(Action::OpenFileDialog);
+            ui.close_menu();
+        }
+        if Self::menu_item(ui, tr("Experiment Workspace…"), "") {
+            actions.push(Action::OpenWorkspace);
             ui.close_menu();
         }
         ui.menu_button(tr("Open Sample"), |ui| {
@@ -1313,11 +1326,8 @@ impl App {
                     ui.horizontal(|ui| {
                         theme::section_title(ui, tr("Project"));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(egui::Button::new(egui::RichText::new(tr("Export")).size(11.0).color(theme::TEXT_MUTED())).frame(false)).on_hover_text(tr("Export project")).clicked() {
-                                actions.push(Action::Status("Project export is not available in this build".into()));
-                            }
-                            if ui.add(egui::Button::new(egui::RichText::new(tr("Move")).size(11.0).color(theme::TEXT_MUTED())).frame(false)).on_hover_text(tr("Move project")).clicked() {
-                                actions.push(Action::Status("Project move is not available in this build".into()));
+                            if ui.add(egui::Button::new(egui::RichText::new(tr("Workspace")).size(11.0).color(theme::ACCENT_DARK())).frame(false)).on_hover_text(tr("Open or hide the experiment workspace: projects, metadata, results, review, presets")).clicked() {
+                                actions.push(Action::OpenWorkspace);
                             }
                         });
                     });
@@ -2260,16 +2270,24 @@ impl eframe::App for App {
         }
         self.handle_shortcuts(ctx, &mut actions);
         self.menu_bar(ctx, &mut actions);
-        if self.show_sidebar {
-            self.project_panel(ctx, &mut actions);
+        // The workspace screen takes the whole window: the sample list, document header, view tabs
+        // and description panel belong to the standalone document view.
+        if !self.workspace.visible {
+            if self.show_sidebar {
+                self.project_panel(ctx, &mut actions);
+            }
+            self.doc_header(ctx, &mut actions);
+            self.view_tab_bar(ctx, &mut actions);
         }
-        self.doc_header(ctx, &mut actions);
-        self.view_tab_bar(ctx, &mut actions);
         self.status_bar(ctx);
-        if self.show_desc_panel && !self.docs.is_empty() {
+        if self.show_desc_panel && !self.docs.is_empty() && !self.workspace.visible {
             self.description_panel(ctx, &mut actions);
         }
-        self.central(ctx, &mut actions);
+        if self.workspace.visible {
+            self.workspace.show(ctx, &mut actions);
+        } else {
+            self.central(ctx, &mut actions);
+        }
         self.dialogs(ctx, &mut actions);
         self.file_dialog_ui(ctx, &mut actions);
         self.native_dialog_ui(ctx, &mut actions);

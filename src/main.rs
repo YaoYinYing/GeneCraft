@@ -40,6 +40,9 @@ OPTIONS:
     --theme <MODE>            Colour scheme: system (follows the OS), light or dark
                               (defaults for --lang and --theme come from the saved settings)
     --size <WxH>              Window size at startup (default 1440x900)
+    --project <DIR>           Open the experiment workspace on the project in DIR at startup
+    --ws-view <VIEW>          Workspace view to show with --project: documents (default),
+                              results, review or presets
     --party                   Preview the wordmark party-popper animation (easter egg)
     --portal <DIR>            Run the team web portal without the desktop window: serve
                               the shared folder DIR over HTTP so collaborators can browse,
@@ -79,10 +82,20 @@ fn main() -> eframe::Result<()> {
     let mut tour_start: Option<usize> = None;
     let mut portal_dir: Option<PathBuf> = None;
     let mut portal_port: Option<u16> = None;
+    let mut ws_project: Option<PathBuf> = None;
+    let mut ws_view: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
-        if (a == "--view" || a == "--dialog") && i + 1 < args.len() {
+        if (a == "--project" || a == "--ws-view") && i + 1 < args.len() {
+            if a == "--project" {
+                ws_project = Some(PathBuf::from(&args[i + 1]));
+            } else {
+                ws_view = Some(args[i + 1].clone());
+            }
+            i += 2;
+            continue;
+        } else if (a == "--view" || a == "--dialog") && i + 1 < args.len() {
             if a == "--view" {
                 startup_view = Some(args[i + 1].clone());
             } else {
@@ -242,10 +255,29 @@ fn main() -> eframe::Result<()> {
     let view = startup_view.clone();
     let dialog = startup_dialog.clone();
     let stored = stored_settings.clone();
+    let ws_project = ws_project.clone();
+    let ws_view = ws_view.clone();
     eframe::run_native(
         "GeneCraft",
         options,
-        Box::new(move |cc| Ok(Box::new(genecraft::ui::App::new(cc, shot.clone(), files.clone(), view.clone(), dialog.clone(), rc_display, selection, theme_mode, preview_party, tour_start, stored.clone())))),
+        Box::new(move |cc| {
+            let mut app = genecraft::ui::App::new(cc, shot.clone(), files.clone(), view.clone(), dialog.clone(), rc_display, selection, theme_mode, preview_party, tour_start, stored.clone());
+            if let Some(dir) = &ws_project {
+                app.workspace.open_project(&dir.display().to_string());
+                app.workspace.view = match ws_view.as_deref() {
+                    Some("results") => genecraft::ui::workspace_ui::WsView::Results,
+                    Some("review") => genecraft::ui::workspace_ui::WsView::Review,
+                    Some("presets") => genecraft::ui::workspace_ui::WsView::Presets,
+                    _ => genecraft::ui::workspace_ui::WsView::Documents,
+                };
+                if app.workspace.visible && app.workspace.selected.is_empty() {
+                    if let Some(id) = app.workspace.visible_ids().first().cloned() {
+                        app.workspace.click_row(&id, false, false);
+                    }
+                }
+            }
+            Ok(Box::new(app))
+        }),
     )
 }
 
