@@ -15,6 +15,7 @@ pub mod trace_view;
 pub mod align_dialog;
 pub mod analysis_dialogs;
 pub mod portal_dialog;
+pub mod biosamples_dialog;
 pub mod molview;
 pub mod upgrade_dialog;
 pub mod assemble_dialog;
@@ -238,6 +239,8 @@ pub enum Action {
     OpenCodonDialog,
     OpenFoldDialog,
     OpenPortalDialog,
+    OpenBiosamplesDialog,
+    OpenBiosample(std::path::PathBuf),
     OpenMolView(Box<molview::MolViewState>),
     OpenUpgradeDialog,
     OpenAssembleDialog,

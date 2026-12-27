@@ -445,6 +445,7 @@ impl App {
             },
             "prefs" | "preferences" | "settings" => Dialog::Prefs,
             "portal" | "web" => Dialog::Portal(super::portal_dialog::PortalState::new(&self.docs, self.active)),
+            "biosamples" => Dialog::Biosamples(super::biosamples_dialog::BiosamplesState::new()),
             "portal_run" | "web_run" => {
                 let mut st = super::portal_dialog::PortalState::new(&self.docs, self.active);
                 st.start();
@@ -1286,6 +1287,10 @@ impl App {
             ui.close_menu();
         }
         ui.separator();
+        if ui.button(tr("Biosamples…")).clicked() {
+            actions.push(Action::OpenBiosamplesDialog);
+            ui.close_menu();
+        }
         if ui.button(tr("Team Web Portal…")).clicked() {
             actions.push(Action::OpenPortalDialog);
             ui.close_menu();
@@ -2157,6 +2162,7 @@ impl App {
                 keep
             }
             Dialog::Portal(st) => super::portal_dialog::portal_dialog(ctx, st),
+            Dialog::Biosamples(st) => super::biosamples_dialog::biosamples_dialog(ctx, st, &mut dacts),
             Dialog::Upgrade(st) => {
                 let (keep, uacts) = super::upgrade_dialog::upgrade_dialog(ctx, st);
                 dacts.extend(uacts);

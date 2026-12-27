@@ -42,6 +42,7 @@ pub enum Dialog {
     Fold(super::analysis_dialogs::FoldState),
     MolView(Box<super::molview::MolViewState>),
     Portal(super::portal_dialog::PortalState),
+    Biosamples(super::biosamples_dialog::BiosamplesState),
     Upgrade(super::upgrade_dialog::UpgradeState),
     Assemble(super::assemble_dialog::AssembleState),
     Prefs,

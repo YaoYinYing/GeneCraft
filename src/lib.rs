@@ -5,6 +5,7 @@ extern crate self as genecraft;
 
 pub mod align;
 pub mod assemble;
+pub mod biosamples;
 pub mod cloning;
 pub mod codon;
 pub mod enzymes;

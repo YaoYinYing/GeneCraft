@@ -1221,6 +1221,12 @@ impl App {
                 let ai = self.active.min(self.docs.len().saturating_sub(1));
                 self.dialog = Dialog::Portal(super::portal_dialog::PortalState::new(&self.docs, ai));
             }
+            Action::OpenBiosamplesDialog => {
+                self.dialog = Dialog::Biosamples(super::biosamples_dialog::BiosamplesState::new());
+            }
+            Action::OpenBiosample(path) => {
+                self.open_path(path.clone());
+            }
             Action::OpenMolView(st) => {
                 self.dialog = Dialog::MolView(st);
             }
