@@ -20,6 +20,15 @@ dependencies.
 > Dotmatics. All bundled data is original or canonical published data — see
 > [Provenance and clean-room policy](#provenance-and-clean-room-policy) and [Acknowledgements](#acknowledgements).
 
+## Experiment workspace
+
+**File ▸ Experiment Workspace…** opens a local project folder that keeps a whole experiment
+together: documents with stable ids (linked or copied into the project), folders, project-defined
+metadata, dynamic saved collections, durable results with provenance and freshness, sample review
+with linked evidence, and reusable presets that run as background batches. Standalone file
+opening is unchanged. See [docs/project-workspace.md](docs/project-workspace.md) for the user guide
+and the project-format contract.
+
 ## Features
 
 ### Views

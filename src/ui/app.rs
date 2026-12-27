@@ -2270,13 +2270,17 @@ impl eframe::App for App {
         }
         self.handle_shortcuts(ctx, &mut actions);
         self.menu_bar(ctx, &mut actions);
-        if self.show_sidebar {
-            self.project_panel(ctx, &mut actions);
+        // The workspace screen takes the whole window: the sample list, document header, view tabs
+        // and description panel belong to the standalone document view.
+        if !self.workspace.visible {
+            if self.show_sidebar {
+                self.project_panel(ctx, &mut actions);
+            }
+            self.doc_header(ctx, &mut actions);
+            self.view_tab_bar(ctx, &mut actions);
         }
-        self.doc_header(ctx, &mut actions);
-        self.view_tab_bar(ctx, &mut actions);
         self.status_bar(ctx);
-        if self.show_desc_panel && !self.docs.is_empty() {
+        if self.show_desc_panel && !self.docs.is_empty() && !self.workspace.visible {
             self.description_panel(ctx, &mut actions);
         }
         if self.workspace.visible {

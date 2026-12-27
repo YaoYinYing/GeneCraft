@@ -361,9 +361,13 @@ impl WorkspaceUi {
         self.evidence_dirty = true;
         self.evidence.clear();
         let dir = p.dir.display().to_string();
+        let last_result = p.results.last().map(|r| r.id.clone());
         self.project = Some(p);
         self.visible = true;
         self.chooser_open = false;
+        if let Some(id) = last_result {
+            self.select_result(&id);
+        }
         self.chooser_dialog_open = false;
         self.status.clear();
         self.status_err = false;
@@ -1850,7 +1854,7 @@ impl WorkspaceUi {
                             RowOutcome::DuplicateKey { first_row } => (theme::AMBER(), tf("row {} {} → duplicate key (first at row {})", &[&(r.row + 1).to_string(), &r.key, &(first_row + 1).to_string()])),
                             RowOutcome::Unmatched => (theme::TEXT_MUTED(), tf("row {} {} → no matching document", &[&(r.row + 1).to_string(), &r.key])),
                             RowOutcome::Ambiguous(ids) => (theme::AMBER(), tf("row {} {} → matches several documents: {}", &[&(r.row + 1).to_string(), &r.key, &ids.join(", ")])),
-                            RowOutcome::ConversionError { column, value, message } => (theme::RED(), tf("row {} {} → {} = {:?}: {}", &[&(r.row + 1).to_string(), &r.key, column, value, message])),
+                            RowOutcome::ConversionError { column, value, message } => (theme::RED(), tf("row {} {} → {} “{}”: {}", &[&(r.row + 1).to_string(), &r.key, column, value, message])),
                         };
                         ui.colored_label(col, egui::RichText::new(text).size(11.5));
                     }
@@ -2146,7 +2150,7 @@ impl WorkspaceUi {
             });
             theme::hline(ui, theme::BORDER_SOFT());
             ui.label(egui::RichText::new(tr("Review")).font(theme::bold(12.0)).color(theme::TEXT()));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for r in [ReviewState::Unreviewed, ReviewState::Approved, ReviewState::NeedsChanges] {
                     if ui.selectable_label(self.review_state == r, r.label()).clicked() {
                         self.review_state = r;
@@ -2479,7 +2483,7 @@ impl WorkspaceUi {
         }
         ui.add_space(4.0);
         ui.label(egui::RichText::new(tr("Review decision (separate from freshness)")).font(theme::bold(12.0)).color(theme::TEXT()));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for st in [ReviewState::Unreviewed, ReviewState::Approved, ReviewState::NeedsChanges] {
                 if ui.selectable_label(self.result_review == st, st.label()).clicked() {
                     self.result_review = st;
@@ -2679,7 +2683,7 @@ impl WorkspaceUi {
         let ok = ev.status.ok();
         ui.colored_label(if ok { theme::GREEN() } else { theme::RED() }, egui::RichText::new(tr(ev.status.label())).size(12.0));
         if let (Some(cov), Some(cov_n), Some(rlen)) = (ev.coverage, ev.covered_bases, ev.reference_len) {
-            ui.label(egui::RichText::new(tf("Coverage {:.1}% = {} of {} reference bp covered by observed read bases", &[&format!("{:.1}", cov * 100.0), &cov_n.to_string(), &rlen.to_string()])).size(11.5).color(theme::TEXT_MUTED()));
+            ui.label(egui::RichText::new(tf("Coverage {}% = {} of {} reference bp covered by observed read bases", &[&format!("{:.1}", cov * 100.0), &cov_n.to_string(), &rlen.to_string()])).size(11.5).color(theme::TEXT_MUTED()));
         } else {
             ui.label(egui::RichText::new(tr("Coverage: unavailable (no complete evidence)")).size(11.5).color(theme::TEXT_FAINT()));
         }
@@ -2755,7 +2759,7 @@ impl WorkspaceUi {
         }
         ui.add_space(4.0);
         ui.label(egui::RichText::new(tr("Reviewer decision")).font(theme::bold(12.0)).color(theme::TEXT()));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for st in [ReviewState::Unreviewed, ReviewState::Approved, ReviewState::NeedsChanges] {
                 if ui.selectable_label(self.review_state == st, st.label()).clicked() {
                     self.review_state = st;
