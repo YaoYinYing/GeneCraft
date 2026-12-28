@@ -25,7 +25,7 @@ pub struct BiosamplesState {
     pub preview_for: Option<usize>,
     pub msg: String,
     pub msg_err: bool,
-    /// A background `git clone` of the collection, while it runs.
+    /// A background download of the collection (archive first, git only as fallback), while it runs.
     pub fetching: Option<Receiver<Result<PathBuf, String>>>,
 }
 
@@ -281,7 +281,7 @@ pub fn biosamples_dialog(ctx: &egui::Context, st: &mut BiosamplesState, actions:
             ui.add_space(8.0);
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(tr("The biosamples folder was not found. Check out the git submodule (git submodule update --init third_party/biosamples), point GENECRAFT_BIOSAMPLES_DIR at a checkout, or fetch the collection from GitHub."))
+                    egui::RichText::new(tr("The biosamples folder was not found. Fetch the collection from GitHub (the pinned archive is downloaded — no git needed), point GENECRAFT_BIOSAMPLES_DIR at a copy, or check out the git submodule when building from source."))
                         .size(11.5)
                         .color(theme::TEXT_MUTED()),
                 )

@@ -188,8 +188,14 @@ pub fn summary(doc: &DnaDoc) -> String {
 pub const UPSTREAM: &str = "https://github.com/DNALinux/biosamples";
 pub const FORK: &str = "https://github.com/YaoYinYing/biosamples";
 
-/// Clone a shallow copy of the collection into `dest` with the system `git` program (the backup
-/// fork first, the upstream repository as fallback). Returns the folder on success.
+/// The collection revision pinned by the `third_party/biosamples` submodule.
+pub const PINNED_COMMIT: &str = "f94a0c4774dde9d746bc6cb296feabb6bc45dda0";
+
+/// Fetch the collection into `dest` without needing `git` on the machine: the pinned archive
+/// (`.tar.gz`, backup fork first, upstream repository second) is downloaded with `curl` — the
+/// same helper every other GeneCraft download uses — and unpacked by the built-in tar.gz
+/// reader. Only when that fails is the system `git` program tried (shallow clone). Returns the
+/// folder on success.
 pub fn fetch(dest: &Path) -> Result<PathBuf, String> {
     if is_collection(dest) {
         return Ok(dest.to_path_buf());
@@ -201,17 +207,166 @@ pub fn fetch(dest: &Path) -> Result<PathBuf, String> {
         let _ = fs::remove_dir_all(dest);
     }
     let mut errors = Vec::new();
+    match fetch_archive(dest) {
+        Ok(()) => return Ok(dest.to_path_buf()),
+        Err(e) => errors.push(e),
+    }
+    let _ = fs::remove_dir_all(dest);
+    if let Err(e) = fetch_git(dest) {
+        errors.push(e);
+    }
+    if is_collection(dest) {
+        Ok(dest.to_path_buf())
+    } else {
+        let _ = fs::remove_dir_all(dest);
+        Err(format!("could not fetch the biosamples collection ({})", errors.join("; ")))
+    }
+}
+
+/// Download the pinned archive with `curl` and unpack it into `dest` (no git required).
+fn fetch_archive(dest: &Path) -> Result<(), String> {
+    let mut errors: Vec<String> = Vec::new();
+    let tmp = dest.with_extension("download.tar.gz");
     for repo in [FORK, UPSTREAM] {
-        let out = std::process::Command::new("git")
-            .args(["clone", "--depth", "1", "--quiet", repo, &dest.to_string_lossy()])
-            .output();
+        for reference in [PINNED_COMMIT, "refs/heads/main"] {
+            let url = format!("{}/archive/{}.tar.gz", repo, reference);
+            let out = std::process::Command::new("curl").args(["-fsSL", "--max-time", "300", "-o", &tmp.to_string_lossy(), &url]).output();
+            let o = match out {
+                Ok(o) => o,
+                Err(e) => {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(format!("curl could not be started: {}", e));
+                }
+            };
+            if !o.status.success() {
+                errors.push(format!("{}: curl: {}", url, String::from_utf8_lossy(&o.stderr).trim()));
+                continue;
+            }
+            let Ok(bytes) = fs::read(&tmp) else {
+                errors.push(format!("{}: the download could not be read", url));
+                continue;
+            };
+            match untar_gz(&bytes, dest) {
+                Ok(()) if is_collection(dest) => {
+                    let _ = fs::remove_file(&tmp);
+                    return Ok(());
+                }
+                Ok(()) => errors.push(format!("{}: the archive did not contain the collection", url)),
+                Err(e) => errors.push(format!("{}: {}", url, e)),
+            }
+            let _ = fs::remove_dir_all(dest);
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+    Err(errors.join("; "))
+}
+
+/// Shallow clone with the system `git` program (used only when the archive download fails).
+fn fetch_git(dest: &Path) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for repo in [FORK, UPSTREAM] {
+        if dest.exists() {
+            let _ = fs::remove_dir_all(dest);
+        }
+        let out = std::process::Command::new("git").args(["clone", "--depth", "1", "--quiet", repo, &dest.to_string_lossy()]).output();
         match out {
-            Ok(o) if o.status.success() && is_collection(dest) => return Ok(dest.to_path_buf()),
+            Ok(o) if o.status.success() && is_collection(dest) => return Ok(()),
             Ok(o) => errors.push(format!("{}: {}", repo, String::from_utf8_lossy(&o.stderr).trim())),
             Err(e) => errors.push(format!("{}: {}", repo, e)),
         }
     }
-    Err(format!("could not fetch the biosamples collection ({})", errors.join("; ")))
+    Err(errors.join("; "))
+}
+
+/// Drop the archive's single top-level folder and refuse paths that leave `dest`.
+fn archive_rel_path(full: &str) -> Result<String, String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for c in full.split('/') {
+        if c.is_empty() || c == "." {
+            continue;
+        }
+        if c == ".." {
+            return Err(format!("the archive entry {:?} leaves the collection", full));
+        }
+        parts.push(c);
+    }
+    if full.starts_with('/') {
+        return Err(format!("the archive entry {:?} is absolute", full));
+    }
+    if parts.len() <= 1 {
+        return Ok(String::new());
+    }
+    Ok(parts[1..].join("/"))
+}
+
+fn pax_path(body: &[u8]) -> Option<String> {
+    for line in String::from_utf8_lossy(body).lines() {
+        if let Some(rest) = line.split_once(" path=") {
+            return Some(rest.1.to_string());
+        }
+    }
+    None
+}
+
+/// Unpack a gzipped tar archive into `dest` (the archive's top-level folder is removed).
+/// Regular files and folders are written; links and special entries are skipped.
+fn untar_gz(gz: &[u8], dest: &Path) -> Result<(), String> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    flate2::read::GzDecoder::new(gz).read_to_end(&mut data).map_err(|e| format!("not a gzip archive: {}", e))?;
+    let mut pos = 0usize;
+    let mut long_name: Option<String> = None;
+    while pos + 512 <= data.len() {
+        let h = &data[pos..pos + 512];
+        if h.iter().all(|&b| b == 0) {
+            break;
+        }
+        let field = |a: usize, b: usize| -> String {
+            let s = &h[a..b];
+            let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
+            String::from_utf8_lossy(&s[..n]).to_string()
+        };
+        let name = long_name.take().unwrap_or_else(|| field(0, 100));
+        let size_s = field(124, 136);
+        let size_t = size_s.trim();
+        let size = if size_t.is_empty() { 0 } else { usize::from_str_radix(size_t, 8).map_err(|_| format!("bad tar entry size {:?}", size_s))? };
+        let typeflag = h[156] as char;
+        let prefix = field(345, 500);
+        let full = if prefix.is_empty() { name } else { format!("{}/{}", prefix, name) };
+        let start = pos + 512;
+        let end = start.checked_add(size).filter(|&e| e <= data.len()).ok_or_else(|| "the archive is truncated".to_string())?;
+        let body = &data[start..end];
+        pos = start + size.div_ceil(512) * 512;
+        match typeflag {
+            'x' => {
+                if let Some(p) = pax_path(body) {
+                    long_name = Some(p);
+                }
+            }
+            'g' => {}
+            'L' => long_name = Some(String::from_utf8_lossy(body).trim_end_matches('\0').trim_end().to_string()),
+            '0' | '\0' => {
+                let rel = archive_rel_path(&full)?;
+                if rel.is_empty() {
+                    continue;
+                }
+                let target = dest.join(&rel);
+                if let Some(p) = target.parent() {
+                    fs::create_dir_all(p).map_err(|e| format!("cannot create {}: {}", p.display(), e))?;
+                }
+                fs::write(&target, body).map_err(|e| format!("cannot write {}: {}", target.display(), e))?;
+            }
+            '5' => {
+                let rel = archive_rel_path(&full)?;
+                if !rel.is_empty() {
+                    let target = dest.join(&rel);
+                    fs::create_dir_all(&target).map_err(|e| format!("cannot create {}: {}", target.display(), e))?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -324,6 +479,62 @@ mod tests {
         for s in list.iter().filter(|s| ["snapgene", "embl", "abi", "uniprot", "pir", "fastq"].contains(&s.format)) {
             let doc = load(&sub, s).unwrap_or_else(|e| panic!("{}/{}: {}", s.format, s.rel, e));
             assert!(!doc.seq.is_empty(), "{}/{}", s.format, s.rel);
+        }
+    }
+
+    /// Build a small `.tar.gz` in memory (ustar headers) for the archive-reader tests.
+    fn make_tar_gz(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut tar: Vec<u8> = Vec::new();
+        for (name, body) in entries {
+            let mut h = [0u8; 512];
+            h[..name.len()].copy_from_slice(name.as_bytes());
+            let size = format!("{:011o}", body.len());
+            h[124..124 + size.len()].copy_from_slice(size.as_bytes());
+            h[156] = b'0';
+            h[257..263].copy_from_slice(b"ustar\0");
+            h[263..265].copy_from_slice(b"00");
+            let sum: u32 = h.iter().map(|&b| b as u32).sum();
+            let chk = format!("{:06o}\0 ", sum);
+            h[148..148 + chk.len()].copy_from_slice(chk.as_bytes());
+            tar.extend_from_slice(&h);
+            tar.extend_from_slice(body);
+            tar.resize(tar.len().div_ceil(512) * 512, 0);
+        }
+        tar.resize(tar.len() + 1024, 0);
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        enc.write_all(&tar).unwrap();
+        enc.finish().unwrap()
+    }
+
+    #[test]
+    fn archive_reader_unpacks_without_git_and_refuses_escaping_paths() {
+        let tmp = Tmp::new("archive");
+        let dest = tmp.path().join("biosamples");
+        let gz = make_tar_gz(&[
+            ("biosamples-f94a0c4/", b""),
+            ("biosamples-f94a0c4/README.md", b"# collection\n"),
+            ("biosamples-f94a0c4/formats/fasta/a.fasta", b">a\nACGTACGT\n"),
+            ("biosamples-f94a0c4/formats/genbank/deep/p.gbk", b"LOCUS       P 12 bp DNA linear\nORIGIN\n        1 acgtacgtacgt\n//\n"),
+        ]);
+        untar_gz(&gz, &dest).expect("the archive unpacks");
+        assert!(is_collection(&dest), "the top-level archive folder is dropped");
+        assert_eq!(fs::read(dest.join("README.md")).unwrap(), b"# collection\n");
+        assert_eq!(list(&dest).len(), 2);
+        assert_eq!(load(&dest, &list(&dest)[0]).unwrap().len(), 8);
+        // a path that leaves the destination is refused and nothing is written outside
+        let evil = make_tar_gz(&[("top/../../escaped.txt", b"x")]);
+        assert!(untar_gz(&evil, &tmp.path().join("out")).is_err());
+        assert!(!tmp.path().join("escaped.txt").exists());
+        assert!(untar_gz(b"not gzip", &tmp.path().join("out2")).is_err());
+        // a real fetch works with the system curl and without git (skipped when offline)
+        if std::process::Command::new("curl").arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
+            let live = tmp.path().join("live");
+            if let Ok(dir) = fetch(&live) {
+                assert!(is_collection(&dir));
+                assert!(!dir.join(".git").exists(), "the archive download needs no git checkout");
+                assert!(list(&dir).iter().any(|s| s.format == "genbank"));
+            }
         }
     }
 }
