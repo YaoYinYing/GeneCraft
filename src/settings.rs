@@ -142,6 +142,11 @@ pub struct Settings {
     pub recent_projects: Vec<String>,
     /// Colour-blind-friendly palette (Okabe–Ito hue families) for status and feature colours.
     pub color_blind: bool,
+    /// Reagent library provider selection, saved by stable provider id. `None` = no preference
+    /// saved yet (fresh install or an upgrade without one): the default set `neb`,
+    /// `thermo-fisher`, `takara` is enabled. `Some(vec![])` = every provider explicitly disabled;
+    /// that choice survives a restart and is never re-enabled by an update.
+    pub reagent_providers: Option<Vec<String>>,
 }
 
 impl Default for Settings {
@@ -162,8 +167,35 @@ impl Default for Settings {
             tm_model: "santalucia".to_string(),
             recent_projects: Vec::new(),
             color_blind: false,
+            reagent_providers: None,
         }
     }
+}
+
+/// `settings` row value of [`Settings::reagent_providers`]: `"default"` when no preference has
+/// been saved, otherwise the comma-separated provider ids (an empty string = none enabled).
+pub fn reagent_providers_row(saved: &Option<Vec<String>>) -> String {
+    match saved {
+        None => "default".to_string(),
+        Some(list) => list.join(","),
+    }
+}
+
+/// Parse the `reagent_providers` row: `"default"` (or an absent row) → `None`; otherwise the
+/// list of valid provider ids (`Some(vec![])` for an empty value).
+pub fn parse_reagent_providers(value: &str) -> Option<Vec<String>> {
+    let v = value.trim();
+    if v.eq_ignore_ascii_case("default") {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for tok in v.split(',') {
+        let id = tok.trim().to_ascii_lowercase();
+        if !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    Some(out)
 }
 
 fn parse_bool(v: &str) -> Option<bool> {
@@ -255,6 +287,9 @@ impl Settings {
                         s.color_blind = b;
                     }
                 }
+                "reagent_providers" => {
+                    s.reagent_providers = parse_reagent_providers(v);
+                }
                 "tm_model" => {
                     s.tm_model = crate::sequtil::TmModel::from_code(v).unwrap_or_default().code().to_string();
                 }
@@ -293,6 +328,7 @@ impl Settings {
             ("tm_model", self.tm_model.clone()),
             ("recent_projects", self.recent_projects.join("|")),
             ("color_blind", self.color_blind.to_string()),
+            ("reagent_providers", reagent_providers_row(&self.reagent_providers)),
         ]
     }
 
@@ -312,8 +348,8 @@ impl Settings {
     /// one-time import and by tests).
     pub fn to_text(&self) -> String {
         format!(
-            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\ntm_model={}\nrecent_projects={}\ncolor_blind={}\n",
-            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.tm_model, self.recent_projects.join("|"), self.color_blind
+            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\ntm_model={}\nrecent_projects={}\ncolor_blind={}\nreagent_providers={}\n",
+            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.tm_model, self.recent_projects.join("|"), self.color_blind, reagent_providers_row(&self.reagent_providers)
         )
     }
 
@@ -476,6 +512,7 @@ mod tests {
             tm_model: "wallace".to_string(),
             recent_projects: vec!["/home/tester/proj-a".to_string(), "/home/tester/proj b".to_string()],
             color_blind: true,
+            reagent_providers: Some(vec!["neb".to_string(), "solis".to_string()]),
         };
         s.save_to(&path).unwrap();
         assert!(path.exists());
@@ -506,6 +543,7 @@ mod tests {
         assert_eq!(get("mutagenesis_ignore_wt"), "true");
         assert_eq!(get("tm_model"), "wallace");
         assert_eq!(get("color_blind"), "true");
+        assert_eq!(get("reagent_providers"), "neb,solis");
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
         assert_eq!(count, s.rows().len() as i64, "one row per preference");
         drop(conn);
@@ -564,6 +602,59 @@ mod tests {
         // a database that exists is never overwritten from a conf file
         std::fs::write(&conf, "theme=dark\n").unwrap();
         assert_eq!(Settings::load_from(&db).theme, "light");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reagent_provider_selection_migrates_resets_and_keeps_an_explicit_empty_choice() {
+        let dir = std::env::temp_dir().join(format!("genecraft_settings_reagents_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join(DB_FILE);
+        // no preference saved yet: None means "the built-in defaults"
+        assert_eq!(Settings::default().reagent_providers, None);
+        assert_eq!(reagent_providers_row(&None), "default");
+        assert_eq!(parse_reagent_providers("default"), None);
+        assert_eq!(parse_reagent_providers("DEFAULT"), None);
+        assert_eq!(Settings::parse("reagent_providers=default\n").reagent_providers, None);
+        // an older settings file / database without the key migrates to the defaults
+        assert_eq!(Settings::parse("theme=dark\nlang=zh\n").reagent_providers, None);
+        let old = Settings { theme: "dark".to_string(), ..Settings::default() };
+        old.save_to(&db).unwrap();
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute("DELETE FROM settings WHERE key = 'reagent_providers'", []).unwrap();
+        }
+        let loaded = Settings::load_from(&db);
+        assert_eq!(loaded.theme, "dark");
+        assert_eq!(loaded.reagent_providers, None, "an old database migrates to the default provider set");
+
+        // an explicit choice is remembered by stable provider id; unknown or malformed ids are dropped
+        assert_eq!(parse_reagent_providers("NEB, bogus!, solis , neb,,bio-rad"), Some(vec!["neb".to_string(), "solis".to_string(), "bio-rad".to_string()]));
+        let mut chosen = Settings::default();
+        chosen.reagent_providers = Some(vec!["solis".to_string(), "vazyme".to_string()]);
+        chosen.save_to(&db).unwrap();
+        assert_eq!(Settings::load_from(&db).reagent_providers, Some(vec!["solis".to_string(), "vazyme".to_string()]));
+        assert_eq!(Settings::parse(&chosen.to_text()).reagent_providers, chosen.reagent_providers);
+        // a newly installed provider (not in the saved list) stays disabled after a restart: the
+        // saved list is used as it is, not extended with defaults
+        assert_eq!(chosen.rows().iter().find(|(k, _)| *k == "reagent_providers").map(|(_, v)| v.as_str()), Some("solis,vazyme"));
+
+        // an explicitly empty selection survives a restart (it is not the same as "default")
+        let mut none_on = Settings::default();
+        none_on.reagent_providers = Some(Vec::new());
+        assert_eq!(reagent_providers_row(&none_on.reagent_providers), "");
+        assert_eq!(parse_reagent_providers(""), Some(Vec::new()));
+        none_on.save_to(&db).unwrap();
+        assert_eq!(Settings::load_from(&db).reagent_providers, Some(Vec::new()), "an explicit empty choice is kept");
+        assert_eq!(Settings::parse(&none_on.to_text()).reagent_providers, Some(Vec::new()));
+        assert_ne!(Settings::load_from(&db).reagent_providers, Settings::default().reagent_providers);
+
+        // Reset to Defaults drops the saved selection back to None ("default")
+        let mut reset = none_on.clone();
+        reset.reagent_providers = None;
+        reset.save_to(&db).unwrap();
+        assert_eq!(Settings::load_from(&db).reagent_providers, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

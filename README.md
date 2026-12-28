@@ -10,7 +10,9 @@ traces, draws plasmid maps and annotated
 sequences, simulates cloning experiments, runs sequence analyses (alignment, ORF finding, codon
 usage and optimization, sequence properties, CRISPR guide design, contig assembly, RNA secondary structure folding
 with a 3D molecule viewer), keeps a local experiment workspace with projects, batch review and
-result provenance, keeps a personal primer database, can upgrade itself from GitHub Releases and
+result provenance, keeps a personal primer database, browses a built-in reagent library of 18
+manufacturer catalogs with a personal list of lab reagents and per-project reagent snapshots, can
+upgrade itself from GitHub Releases and
 can share a folder of sequence files with collaborators through a built-in team web portal.
 
 The desktop interface is built with [`eframe`/`egui`](https://github.com/emilk/egui) and renders
@@ -36,6 +38,8 @@ This README is only a short introduction. Everything else lives in its own docum
 | [User manual](docs/user-manual.md) | Installing and starting the app, command line options, keyboard shortcuts, where settings are kept |
 | [Developer docs](docs/development.md) | Building from source, packaging, project layout, continuous integration, version tags and releases, provenance and clean-room policy, shift-left testing |
 | [Experiment workspace and project format](docs/project-workspace.md) | Workspace workflow and the `project.gcproj` format contract |
+| [Reagent library](docs/reagent-library.md) | Manufacturer catalog packages (18 data-only providers), My Reagents, project reagent snapshots, package and snapshot formats, the future Tm integration contract |
+| [Reagent catalog sources](docs/reagent-sources.md) | Every bundled reagent product, its official source page, retrieval date, fields supported, redistribution basis, limitations and coverage gaps (generated from the registry) |
 | [Interoperability notes](docs/interoperability.md) | How the supported formats and sequence sites are handled |
 | [Development provenance](docs/development-provenance.md) | Provenance of bundled resources and the clean-room policy in practice |
 | [Development lessons](LESSONS.md) | Lessons learned while building GeneCraft |

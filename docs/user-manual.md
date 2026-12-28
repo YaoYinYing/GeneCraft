@@ -40,7 +40,7 @@ OPTIONS:
                               codon, revtrans, recipe, props, props_protein, crispr, primerdb, online,
                               mapexport, primerdesign, order, proteintools, proteingel (sds, native),
                               blastp, blastn, swissmodel, download, fold, mol, assemble, portal,
-                              upgrade, newdoc, about, prefs; adding _run to
+                              upgrade, newdoc, about, prefs, reagents; adding _run to
                               orf, fold, mol, assemble, align, gateway or upgrade performs that
                               dialog's action immediately)
     --rc                      Show the reverse complement (bottom strand) in the Sequence view
@@ -60,6 +60,12 @@ OPTIONS:
     --port <N>                Port for --portal (default 8787)
     --check-update            Check GitHub Releases for a newer GeneCraft, print the
                               result and exit (self-upgrade; exit code 1 if offline)
+    --validate-reagents [DIR] Validate the bundled reagent catalog packages (and local
+                              packages in DIR, or in <config>/reagents/packages when DIR is
+                              omitted), print the per-provider coverage report and exit
+                              (exit code 1 when a package has diagnostics)
+    --reagent-sources         Print the reagent source table (docs/reagent-sources.md) generated
+                              from the bundled registry and exit
     -h, --help                Show this help
     -V, --version             Show the version
 ```

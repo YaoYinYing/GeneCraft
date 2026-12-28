@@ -21,6 +21,16 @@ were taken from another application. Per-file origin, license, redistribution st
 checksum are recorded in `assets/SOURCES.toml`; see `docs/development-provenance.md` for the
 history and `CONTRIBUTING.md` for the clean-room policy.
 
+REAGENT CATALOG DATA
+
+The bundled reagent catalog packages under assets/reagents/ contain factual identifiers (product
+names, catalog numbers, package sizes, reported specifications) and original GeneCraft
+descriptions compiled from official manufacturer product pages. Source document URLs, retrieval
+dates, document revisions, fields supported, redistribution basis, limitations and coverage gaps
+are listed per manufacturer in docs/reagent-sources.md; no vendor marketing text, manuals, images,
+logos or calculator code are included. Manufacturer and product names are trademarks of their
+respective owners and are used only to identify catalog products.
+
 THIRD-PARTY COMPONENTS
 
 Bundled third-party components (fonts and published data tables) and the Rust crates GeneCraft

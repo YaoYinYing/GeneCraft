@@ -38,6 +38,26 @@ Each file carries a header naming its source.
 | `dnafull.txt` | DNAFULL (EDNAFULL) nucleotide scoring table, the standard EMBOSS table (Rice, Longden & Bleasby 2000, *Trends Genet.* 16:276) |
 | `nuc44.txt` | NUC44 (NUC4.4) nucleotide scoring table, the standard NCBI/EMBOSS-compatible table (Rice, Longden & Bleasby 2000, *Trends Genet.* 16:276) |
 
+## Reagent catalog data (`assets/reagents/`)
+
+The reagent library ships 18 data-only manufacturer catalog packages (`assets/reagents/<provider-id>/package.json`)
+and their index (`assets/reagents/index.json`). They are not third-party software: each package
+holds independently compiled factual identifiers (product names, catalog numbers, package sizes,
+reported specifications) and original GeneCraft descriptions, compiled from the official product
+pages cited inside the package. No vendor marketing text, manuals, images or logos are bundled,
+and no vendor calculator code is used. The complete per-manufacturer list of products, source
+document URLs, retrieval dates, document revisions, fields supported, redistribution basis,
+limitations and recorded gaps is in [`docs/reagent-sources.md`](docs/reagent-sources.md); the
+format and the provenance policy are described in [`docs/reagent-library.md`](docs/reagent-library.md).
+Per-file sizes and SHA-256 checksums are recorded in `assets/SOURCES.toml`.
+
+Manufacturer and product names (for example NEB, Q5, Thermo Fisher Scientific, Invitrogen,
+Platinum, Takara, PrimeSTAR, Promega, GoTaq, Bio-Rad, iProof, SsoAdvanced, Zymo Research, IDT,
+QIAGEN, Roche, LightCycler, Merck, Sigma-Aldrich, Jena Bioscience, Solis BioDyne, FIREPol, EURx,
+Vazyme, Phanta, TransGen, TOYOBO, KOD, Yeasen, Bioneer, AccuPower) are trademarks of their
+respective owners and are used only to identify the catalog products they designate. GeneCraft is
+not affiliated with, sponsored by or endorsed by any of these manufacturers.
+
 ## Rust crates
 
 Direct dependencies (pinned exact versions in `Cargo.toml`):

@@ -6,7 +6,7 @@
    "id": "bio-rad",
    "name": "Bio-Rad",
    "file": "bio-rad/package.json",
-   "sha256": "7cd4f710f7d8a6a005ed3dcb17db81d1a427f8584965147a1ce4d42722388c45",
+   "sha256": "c2ef75d3656ef0cee1162377fb0c656b90bb16aa7fcaa51400af0c77c1ee1166",
    "products": 12,
    "sources": 6
   },
@@ -14,7 +14,7 @@
    "id": "bioneer",
    "name": "Bioneer",
    "file": "bioneer/package.json",
-   "sha256": "fdfe3116b03390e6a79c7a89109bb667ffdc3063d0c8c9c3d9fd0c5fef1d89cb",
+   "sha256": "de870ef0e04e3b84ca492e08ad5f7304e6e77070a5c61b5a3bac0dd47b30af8c",
    "products": 12,
    "sources": 12
   },
@@ -22,7 +22,7 @@
    "id": "eurx",
    "name": "EURx",
    "file": "eurx/package.json",
-   "sha256": "4af4514f94b7d858d8a479f138bcf881b587bcb88a1322a8bf45b438c8677a70",
+   "sha256": "7046f4e98c175efb348759e151d1c7a8e963f6e862f4781e37e24e1edcf14dae",
    "products": 10,
    "sources": 10
   },
@@ -30,7 +30,7 @@
    "id": "idt",
    "name": "Integrated DNA Technologies (IDT)",
    "file": "idt/package.json",
-   "sha256": "efd595be2bab9e80aa65c11b14d2c04767e70d821cfa591dc0135073ad59f1b1",
+   "sha256": "e97b0e587a21a72ddd69f889f79cbbf9bd80ef1b55bf11f8e72b8d653c03f792",
    "products": 8,
    "sources": 3
   },
@@ -38,7 +38,7 @@
    "id": "jena-bioscience",
    "name": "Jena Bioscience",
    "file": "jena-bioscience/package.json",
-   "sha256": "d1e6acbc2e84a7548625335761777838907c5de7aa93f644729de954a5b12312",
+   "sha256": "d6a61c66fc4b46db594ec39b60c8947117fb5e421fa61cef19977abeab2d05ea",
    "products": 6,
    "sources": 6
   },
@@ -46,7 +46,7 @@
    "id": "merck",
    "name": "Merck / Sigma-Aldrich",
    "file": "merck/package.json",
-   "sha256": "bfce5d31cb00493cb348dc9ea74e0b00d5c08653bae566f760ae7eda67b19237",
+   "sha256": "9208073c79ff60698cc6bc57c902a020271aee18f0dbc691c8757a8b5e8a211a",
    "products": 7,
    "sources": 7
   },
@@ -54,7 +54,7 @@
    "id": "neb",
    "name": "New England Biolabs (NEB)",
    "file": "neb/package.json",
-   "sha256": "b5b5b69f15eea4b9befcbb3448bdbeea469650d8095e9ee1f60a8d5418e055f1",
+   "sha256": "c4e3eda05a9066479758d5d992e301d8398d58dc0850b4246ee494a14c92bb76",
    "products": 18,
    "sources": 18
   },
@@ -62,7 +62,7 @@
    "id": "promega",
    "name": "Promega",
    "file": "promega/package.json",
-   "sha256": "0a655b76c4f3932539856ce17f75afde2b4253ccb93d28deff999ebb29cb2e43",
+   "sha256": "1b9d405b31e2563d803a791b4f7b3eba474200cc606a13a232d5ceeb2b460cdd",
    "products": 10,
    "sources": 10
   },
@@ -70,7 +70,7 @@
    "id": "qiagen",
    "name": "QIAGEN",
    "file": "qiagen/package.json",
-   "sha256": "e64608b80dd3921ee3f52805a932b71e1a1b7a13e18bbf43d6f2ebc8a2013470",
+   "sha256": "f941eff4b9669ddb03da2602118382dc1ca1efe07596d7cf54b8e601dfbaab5a",
    "products": 9,
    "sources": 9
   },
@@ -78,7 +78,7 @@
    "id": "roche",
    "name": "Roche Life Science",
    "file": "roche/package.json",
-   "sha256": "3273cfe321e88c0f9018944689fc402be508416c7c00a31e1233edce1c1b5ccc",
+   "sha256": "58002bafa9adf1c676a1a94e36495bdd220157f24ec338edaf218ce6fe99a2a8",
    "products": 6,
    "sources": 6
   },
@@ -86,7 +86,7 @@
    "id": "solis",
    "name": "Solis BioDyne",
    "file": "solis/package.json",
-   "sha256": "2e0420251bc7cd0e3766a7118921501b18e50e7fcbff815852cf21aee260c418",
+   "sha256": "d9c1533042c3a65e6466c264bd42f80daeac0b3be78a44e54951aec4d8796ce0",
    "products": 13,
    "sources": 13
   },
@@ -94,7 +94,7 @@
    "id": "takara",
    "name": "Takara Bio",
    "file": "takara/package.json",
-   "sha256": "fb6545e1b38151499298cbbd212536fe4d39d40526501b1a081371b50d202e73",
+   "sha256": "2fe3d537ef3250211f28c58a36f2ac67a0f3b439f4df2903484fa8df54a67b87",
    "products": 17,
    "sources": 15
   },
@@ -102,7 +102,7 @@
    "id": "thermo-fisher",
    "name": "Thermo Fisher Scientific",
    "file": "thermo-fisher/package.json",
-   "sha256": "971ae96543ddddb76504560dcbb6905dd5f83006d5fe5e5c2b2002c51e35e3b2",
+   "sha256": "c01823cb408488284317e9b3f53f91ec903fe8ce3fe84ea84d2a7d3512c2f522",
    "products": 19,
    "sources": 19
   },
@@ -110,7 +110,7 @@
    "id": "toyo",
    "name": "TOYOBO",
    "file": "toyo/package.json",
-   "sha256": "3635865fc3c9683df579f6d21e5e45762c0d639fd2fb6d5e330bd183bfdb7c0d",
+   "sha256": "2b807dbd9e03440745fb8894ee3b727a0c9d9316133c2cc03fbc0cc5fa8432ef",
    "products": 12,
    "sources": 11
   },
@@ -118,7 +118,7 @@
    "id": "transgen",
    "name": "TransGen Biotech",
    "file": "transgen/package.json",
-   "sha256": "8bdfda5f16a4607ed3137cbfb1b4c81817603793fb81617abe2acbbb8f6fa7f5",
+   "sha256": "1b7c53c1c54668562fedeae7e970a93652d9ff09acf3ca9c22f49f83a6f28ee1",
    "products": 9,
    "sources": 9
   },
@@ -126,7 +126,7 @@
    "id": "vazyme",
    "name": "Vazyme Biotech",
    "file": "vazyme/package.json",
-   "sha256": "209aff2c60aa79c72d303405e46ccfac297ca83ad1283a59e4272967213a0506",
+   "sha256": "ce5d86e99c63e624dc38bef7e53fb5b6e99c8cef3bc4ea66b329a845a4b57a7a",
    "products": 21,
    "sources": 10
   },
@@ -134,7 +134,7 @@
    "id": "yeasen",
    "name": "Yeasen Biotechnology",
    "file": "yeasen/package.json",
-   "sha256": "f7963eaf234668358f253afe431919c7f02d15e412e9d91aca7d56dac5abe280",
+   "sha256": "444478b2231d6b2ab7cae0a6d8322cd24e10d63320227cc4c6adcc8b23dbf5b1",
    "products": 8,
    "sources": 8
   },
@@ -142,7 +142,7 @@
    "id": "zymo",
    "name": "Zymo Research",
    "file": "zymo/package.json",
-   "sha256": "e1e28f50e3272eb559946272728ddc66d33c836345397d1b69f307f38aa7fb2f",
+   "sha256": "368b744cbf5df1f07d3e34537be3ef4f1182a9a1ee71cb5966853ebea0bf7f39",
    "products": 6,
    "sources": 6
   }

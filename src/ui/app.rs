@@ -109,6 +109,8 @@ pub struct App {
     pub primer_db_path: Option<PathBuf>,
     /// Experiment workspace: open project, dialogs and the background batch worker.
     pub workspace: super::workspace_ui::WorkspaceUi,
+    /// Reagent Library state: installed catalogs, provider selection, My Reagents, project snapshots.
+    pub reagents: super::reagent_dialog::ReagentState,
 }
 
 impl App {
@@ -211,6 +213,11 @@ impl App {
                 let mut w = super::workspace_ui::WorkspaceUi::new();
                 w.recent = stored_settings.recent_projects.clone();
                 w
+            },
+            reagents: {
+                let mut st = super::reagent_dialog::ReagentState::new();
+                st.saved_providers = stored_settings.reagent_providers.clone();
+                st
             },
             saved_settings: stored_settings,
             persist_settings,
@@ -448,6 +455,10 @@ impl App {
                 None => Dialog::None,
             },
             "prefs" | "preferences" | "settings" => Dialog::Prefs,
+            "reagents" | "reagent" | "reagent_library" | "reagentlibrary" => {
+                self.reagents.reload();
+                Dialog::ReagentLibrary
+            }
             "portal" | "web" => Dialog::Portal(super::portal_dialog::PortalState::new(&self.docs, self.active)),
             "biosamples" => Dialog::Biosamples(super::biosamples_dialog::BiosamplesState::new()),
             "snapgene" | "snapgene_sync" | "snapgene-sync" => Dialog::SnapGeneSync(Box::new(super::snapgene_sync_dialog::SnapGeneSyncState::new())),
@@ -545,6 +556,7 @@ impl App {
             primer_db: Vec::new(),
             primer_db_path: None,
             workspace: super::workspace_ui::WorkspaceUi::new(),
+            reagents: super::reagent_dialog::ReagentState::detached(),
         };
         app.next_doc_id = app.docs.iter().map(|d| d.doc_id).max().unwrap_or(0) + 1;
         for d in &mut app.docs {
@@ -571,6 +583,7 @@ impl App {
             mutagenesis_ignore_wt: self.mutagenesis_ignore_wt,
             tm_model: self.tm_model.code().to_string(),
             recent_projects: self.workspace.recent.clone(),
+            reagent_providers: self.reagents.saved_providers.clone(),
         }
     }
 
@@ -1238,6 +1251,10 @@ impl App {
         }
         if ui.button(tr("Primer Database…")).clicked() {
             actions.push(Action::OpenPrimerDbDialog);
+            ui.close_menu();
+        }
+        if ui.button(tr("Reagent Library…")).clicked() {
+            actions.push(Action::OpenReagentLibraryDialog);
             ui.close_menu();
         }
         if ui.button(tr("Online Tools (BLAST, SWISS-MODEL, Downloads)…")).clicked() {
@@ -2179,8 +2196,13 @@ impl App {
                 &mut self.tour_on_start,
                 &mut self.tm_model,
                 self.docs.get_mut(ai),
+                &mut self.reagents,
                 &mut dacts,
             ),
+            Dialog::ReagentLibrary => {
+                self.reagents.set_project(self.workspace.project.as_ref().map(|p| p.dir.clone()));
+                super::reagent_dialog::reagent_dialog(ctx, &mut self.reagents, &mut dacts)
+            }
             Dialog::IconSheet => super::analysis_dialogs::icon_sheet_dialog(ctx),
             Dialog::BaseEdit(st) => match self.docs.get(ai) {
                 Some(doc) => dialogs::base_dialog(ctx, st, doc, &mut dacts),

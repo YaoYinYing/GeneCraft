@@ -14,7 +14,7 @@
   ],
   "region": "North America",
   "homepage": "https://www.thermofisher.com/",
-  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "version": "2026-12-28",
   "retrieved": "2026-12-28",
   "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
   "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",

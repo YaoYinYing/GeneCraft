@@ -45,6 +45,10 @@ is original or canonical published data.
   keyboard shortcuts and where settings are kept.
 - [Experiment workspace and project format](project-workspace.md) — the workspace workflow and the
   `project.gcproj` format contract.
+- [Reagent library](reagent-library.md) — manufacturer catalog packages, My Reagents, project
+  reagent snapshots and the future Tm integration contract.
+- [Reagent catalog sources](reagent-sources.md) — official product pages, retrieval dates,
+  redistribution basis and coverage gaps of the bundled reagent catalogs.
 - [Release notes](../RELEASE_NOTES.md) — what changed in each version.
 
 ## Developer docs

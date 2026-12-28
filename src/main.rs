@@ -29,7 +29,7 @@ OPTIONS:
                               gateway, detect, gel, feature, primer, align, orf,
                               codon, revtrans, recipe, props, props_protein, crispr, primerdb, online,
                               mapexport, swissmodel, download, fold, mol, assemble, portal, upgrade, newdoc,
-                              about, prefs; adding _run to
+                              about, prefs, reagents; adding _run to
                               orf, fold, mol, assemble, align, gateway or upgrade performs that
                               dialog's action immediately)
     --rc                      Show the reverse complement (bottom strand) in the Sequence view
@@ -51,6 +51,12 @@ OPTIONS:
     --port <N>                Port for --portal (default 8787)
     --check-update            Check GitHub Releases for a newer GeneCraft, print the
                               result and exit (self-upgrade; exit code 1 if offline)
+    --validate-reagents [DIR] Validate the bundled reagent catalog packages (and local
+                              packages in DIR, or in <config>/reagents/packages when DIR is
+                              omitted), print the per-provider coverage report and exit
+                              (exit code 1 when a package has diagnostics)
+    --reagent-sources         Print the reagent source table (docs/reagent-sources.md) generated
+                              from the bundled registry and exit
     -h, --help                Show this help
     -V, --version             Show the version
 
@@ -190,6 +196,11 @@ fn main() -> eframe::Result<()> {
             }
             i += 2;
             continue;
+        } else if a == "--validate-reagents" {
+            let dir = if i + 1 < args.len() && !args[i + 1].starts_with("--") { Some(PathBuf::from(&args[i + 1])) } else { None };
+            return run_validate_reagents_cli(dir.as_deref());
+        } else if a == "--reagent-sources" {
+            return run_reagent_sources_cli();
         } else if a == "--help" || a == "-h" {
             println!("{}", HELP);
             return Ok(());
@@ -332,6 +343,41 @@ fn run_portal_cli(dir: &std::path::Path, port: u16) -> eframe::Result<()> {
             }
         }
     }
+}
+
+/// Headless reagent catalog validation (`--validate-reagents [DIR]`): validate the bundled
+/// packages and the local packages of DIR (or of `<config>/reagents/packages`), print the
+/// per-provider coverage report and exit with code 1 when anything has diagnostics.
+fn run_validate_reagents_cli(local_dir: Option<&std::path::Path>) -> eframe::Result<()> {
+    let dir = match local_dir {
+        Some(d) => d.to_path_buf(),
+        None => genecraft::settings::config_dir().join("reagents").join("packages"),
+    };
+    let reg = genecraft::reagents::Registry::installed(if dir.is_dir() { Some(dir.as_path()) } else { None });
+    print!("{}", genecraft::reagents::coverage_report(&reg));
+    if local_dir.is_some() && !dir.is_dir() {
+        println!("note: {} is not a directory; only the bundled packages were validated", dir.display());
+    }
+    let problems = genecraft::reagents::validate_registry(&reg);
+    if problems.is_empty() {
+        println!("validation: ok ({} packages, {} products, {} sources)", reg.packages.len(), reg.packages.iter().map(|p| p.products.len()).sum::<usize>(), reg.packages.iter().map(|p| p.sources.len()).sum::<usize>());
+        return Ok(());
+    }
+    for e in &problems {
+        println!("validation problem: {}", e);
+    }
+    std::process::exit(1);
+}
+
+/// Print the generated source table (`docs/reagent-sources.md`) from the bundled registry.
+fn run_reagent_sources_cli() -> eframe::Result<()> {
+    let reg = genecraft::reagents::Registry::bundled();
+    print!("{}", genecraft::reagents::sources_markdown(&reg));
+    if !reg.diagnostics.is_empty() {
+        eprintln!("warning: {} bundled package diagnostics", reg.diagnostics.len());
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 /// Headless self-upgrade check (`--check-update`): ask GitHub Releases for the latest version.

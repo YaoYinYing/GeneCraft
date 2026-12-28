@@ -420,3 +420,155 @@ license = "MIT"
 redistribution = "permitted (original work)"
 size = 128071
 sha256 = "5ccc0dad782686311d25c2af02cb09803ec76b2e891fa6f9b7de08674f463818"
+
+[assets."assets/reagents/index.json"]
+kind = "reagent-catalog-index"
+origin = "GeneCraft reagent catalog index: lists the 18 bundled data-only manufacturer packages with product/source counts and the SHA-256 of each package.json"
+license = "MIT (original GeneCraft index; the packages it lists are factual catalog data, see docs/reagent-sources.md)"
+redistribution = "permitted (factual identifiers and independently written fields; see THIRD_PARTY_LICENSES.md and docs/reagent-sources.md)"
+size = 3919
+sha256 = "76fe50a1cdb214069a7d29c2e0304b40796762e8bcf250e3b04914058e4ec730"
+
+[assets."assets/reagents/bio-rad/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Bio-Rad (bio-rad): 12 product records compiled from 6 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 15664
+sha256 = "c2ef75d3656ef0cee1162377fb0c656b90bb16aa7fcaa51400af0c77c1ee1166"
+
+[assets."assets/reagents/bioneer/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Bioneer (bioneer): 12 product records compiled from 12 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 23231
+sha256 = "de870ef0e04e3b84ca492e08ad5f7304e6e77070a5c61b5a3bac0dd47b30af8c"
+
+[assets."assets/reagents/eurx/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for EURx (eurx): 10 product records compiled from 10 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 14943
+sha256 = "7046f4e98c175efb348759e151d1c7a8e963f6e862f4781e37e24e1edcf14dae"
+
+[assets."assets/reagents/idt/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Integrated DNA Technologies (IDT) (idt): 8 product records compiled from 3 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 9217
+sha256 = "e97b0e587a21a72ddd69f889f79cbbf9bd80ef1b55bf11f8e72b8d653c03f792"
+
+[assets."assets/reagents/jena-bioscience/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Jena Bioscience (jena-bioscience): 6 product records compiled from 6 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 11392
+sha256 = "d6a61c66fc4b46db594ec39b60c8947117fb5e421fa61cef19977abeab2d05ea"
+
+[assets."assets/reagents/merck/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Merck / Sigma-Aldrich (merck): 7 product records compiled from 7 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 12399
+sha256 = "9208073c79ff60698cc6bc57c902a020271aee18f0dbc691c8757a8b5e8a211a"
+
+[assets."assets/reagents/neb/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for New England Biolabs (NEB) (neb): 18 product records compiled from 18 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 25152
+sha256 = "c4e3eda05a9066479758d5d992e301d8398d58dc0850b4246ee494a14c92bb76"
+
+[assets."assets/reagents/promega/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Promega (promega): 10 product records compiled from 10 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 15621
+sha256 = "1b9d405b31e2563d803a791b4f7b3eba474200cc606a13a232d5ceeb2b460cdd"
+
+[assets."assets/reagents/qiagen/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for QIAGEN (qiagen): 9 product records compiled from 9 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 12556
+sha256 = "f941eff4b9669ddb03da2602118382dc1ca1efe07596d7cf54b8e601dfbaab5a"
+
+[assets."assets/reagents/roche/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Roche Life Science (roche): 6 product records compiled from 6 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 9659
+sha256 = "58002bafa9adf1c676a1a94e36495bdd220157f24ec338edaf218ce6fe99a2a8"
+
+[assets."assets/reagents/solis/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Solis BioDyne (solis): 13 product records compiled from 13 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 23387
+sha256 = "d9c1533042c3a65e6466c264bd42f80daeac0b3be78a44e54951aec4d8796ce0"
+
+[assets."assets/reagents/takara/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Takara Bio (takara): 17 product records compiled from 15 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 23500
+sha256 = "2fe3d537ef3250211f28c58a36f2ac67a0f3b439f4df2903484fa8df54a67b87"
+
+[assets."assets/reagents/thermo-fisher/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Thermo Fisher Scientific (thermo-fisher): 19 product records compiled from 19 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 29057
+sha256 = "c01823cb408488284317e9b3f53f91ec903fe8ce3fe84ea84d2a7d3512c2f522"
+
+[assets."assets/reagents/toyo/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for TOYOBO (toyo): 12 product records compiled from 11 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 17231
+sha256 = "2b807dbd9e03440745fb8894ee3b727a0c9d9316133c2cc03fbc0cc5fa8432ef"
+
+[assets."assets/reagents/transgen/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for TransGen Biotech (transgen): 9 product records compiled from 9 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 14850
+sha256 = "1b7c53c1c54668562fedeae7e970a93652d9ff09acf3ca9c22f49f83a6f28ee1"
+
+[assets."assets/reagents/vazyme/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Vazyme Biotech (vazyme): 21 product records compiled from 10 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 20746
+sha256 = "ce5d86e99c63e624dc38bef7e53fb5b6e99c8cef3bc4ea66b329a845a4b57a7a"
+
+[assets."assets/reagents/yeasen/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Yeasen Biotechnology (yeasen): 8 product records compiled from 8 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 12614
+sha256 = "444478b2231d6b2ab7cae0a6d8322cd24e10d63320227cc4c6adcc8b23dbf5b1"
+
+[assets."assets/reagents/zymo/package.json"]
+kind = "reagent-catalog-package"
+origin = "Data-only reagent catalog package for Zymo Research (zymo): 6 product records compiled from 6 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
+redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
+size = 9060
+sha256 = "368b744cbf5df1f07d3e34537be3ef4f1182a9a1ee71cb5966853ebea0bf7f39"

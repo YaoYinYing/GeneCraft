@@ -258,6 +258,11 @@ fn jstr_list(v: &Json, key: &str) -> Vec<String> {
     v.get(key).and_then(|x| x.as_arr()).map(|a| a.iter().filter_map(|i| i.as_str()).map(|s| s.to_string()).collect()).unwrap_or_default()
 }
 
+/// Today's date in UTC as YYYY-MM-DD (lineage dates and new snapshots).
+pub fn today_utc() -> String {
+    crate::sequtil::now_timestamp().chars().take(10).collect()
+}
+
 /// True for a `YYYY-MM-DD` calendar date.
 pub fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
@@ -631,6 +636,112 @@ pub fn coverage_report(reg: &Registry) -> String {
         out.push_str(&format!("diagnostic [{}]: {}\n", d.package, d.message));
     }
     out
+}
+
+/// Markdown table of every source document in the registry, grouped by manufacturer. Used for
+/// `docs/reagent-sources.md` (printed by `--reagent-sources`) so the documentation and the detail
+/// view refer to the same source ids. English, independent of the interface language.
+pub fn sources_markdown(reg: &Registry) -> String {
+    let mut out = String::new();
+    out.push_str("# Reagent catalog sources\n\n");
+    out.push_str("This document is generated from the bundled catalog registry (`genecraft --reagent-sources`). Do not edit it by hand: change the package under `assets/reagents/<provider-id>/package.json` and regenerate.\n\n");
+    out.push_str("Every shipped product record cites one source id below. The detail view in **Tools → Reagent Library** shows the same source id and link. Each package is data only: catalog numbers, product names, package sizes and reported values are compiled from the cited official product pages; descriptions are original GeneCraft wording. Values a page does not state are listed as *missing information* on the product and are never estimated. The packages contain factual identifiers and links only — no vendor text, images, logos or calculator code are redistributed.\n\n");
+    out.push_str("Legend: *Revision* is the document revision when the page states one (— otherwise); the retrieval date applies to every source of a package. *Fields supported* is the field-level locator recorded in the package (where in the page the record's fields come from).\n\n");
+    out.push_str("## Summary\n\n");
+    out.push_str("| Provider id | Manufacturer | Coverage group | Products | Sources | Records with missing information |\n|---|---|---|---:|---:|---:|\n");
+    for p in &reg.packages {
+        let missing = p.products.iter().filter(|pr| !pr.missing.is_empty()).count();
+        out.push_str(&format!("| `{}` | {} | {} | {} | {} | {} |\n", p.provider.id, p.provider.name, p.provider.region, p.products.len(), p.sources.len(), missing));
+    }
+    out.push_str("\n## Normalization and limitations\n\n");
+    out.push_str("- Manufacturer names, storefronts and sub-brands are normalized into one provider per manufacturer; the brand of each product (for example Invitrogen or Applied Biosystems within Thermo Fisher Scientific) is kept on the record.\n");
+    out.push_str("- Product identifiers are namespaced as `<provider-id>:<slug>` and are independent of translated names, list order and vendor SKUs; the vendor catalog numbers stay in `sku` and `variants`. They are not connected to the restriction-enzyme recognition database.\n");
+    out.push_str("- Reported values keep their units and basis (for example concentration of a stock vs. a final concentration in the reaction). A value the source does not disclose is listed under missing information; it is never filled with zero or a guess.\n");
+    out.push_str("- Storefronts: NEB was read on the official China catalog (neb.cn), Bio-Rad on the zh-cn ordering pages of bio-rad.com, Merck / Sigma-Aldrich on sigmaaldrich.cn, Yeasen on yeasen.com and Vazyme and TransGen on their global English sites; the catalog numbers are the manufacturers' own.\n");
+    out.push_str("- Prices, stock, promotions, local currency and lot data are not included.\n\n");
+    for p in &reg.packages {
+        out.push_str(&format!("## {} (`{}`)\n\n", p.provider.name, p.provider.id));
+        out.push_str(&format!("- Homepage: <{}>\n", p.provider.homepage));
+        out.push_str(&format!("- Coverage group: {}\n", p.provider.region));
+        if !p.provider.aliases.is_empty() {
+            out.push_str(&format!("- Also searched as: {}\n", p.provider.aliases.join(", ")));
+        }
+        out.push_str(&format!("- Catalog version: {}\n", p.provider.version));
+        out.push_str(&format!("- Retrieval date: {}\n", p.provider.retrieved));
+        out.push_str(&format!("- Products: {} · Source documents: {}\n", p.products.len(), p.sources.len()));
+        out.push_str(&format!("- Redistribution basis: {} {}\n", p.provider.license, p.provider.redistribution));
+        if !p.provider.notes.trim().is_empty() {
+            out.push_str(&format!("- Limitations and normalization: {}\n", p.provider.notes));
+        }
+        match &p.provider.gap {
+            Some(g) => out.push_str(&format!("- **Recorded coverage gap:** {}\n\n", g)),
+            None => out.push_str("- Recorded coverage gap: none\n\n"),
+        }
+        out.push_str("| Source | Document | URL | Retrieved | Revision | Fields supported | Products |\n|---|---|---|---|---|---|---|\n");
+        for s in &p.sources {
+            let uses: Vec<String> = p.products.iter().filter(|pr| pr.source == s.id).map(|pr| format!("`{}`", pr.id)).collect();
+            let esc = |x: &str| x.replace('|', "\\|").replace('\n', " ");
+            out.push_str(&format!(
+                "| `{}` | {} | <{}> | {} | {} | {} | {} |\n",
+                s.id,
+                esc(&s.title),
+                s.url,
+                s.retrieved,
+                s.revision.as_deref().map(esc).unwrap_or_else(|| "—".to_string()),
+                esc(&s.locator),
+                if uses.is_empty() { "—".to_string() } else { uses.join(", ") }
+            ));
+        }
+        out.push('\n');
+    }
+    for d in &reg.diagnostics {
+        out.push_str(&format!("- Diagnostic [{}]: {}\n", d.package, d.message));
+    }
+    out
+}
+
+/// Cross-package checks run by `--validate-reagents`: provider ids and product ids must be
+/// unique across all installed packages, and every product must carry package variants. Returns
+/// human-readable problems (empty when the registry is consistent).
+pub fn validate_registry(reg: &Registry) -> Vec<String> {
+    let mut errs: Vec<String> = Vec::new();
+    for (i, a) in reg.packages.iter().enumerate() {
+        for b in &reg.packages[i + 1..] {
+            if a.provider.id == b.provider.id {
+                errs.push(format!("provider id {:?} is provided by two packages", a.provider.id));
+            }
+            for pa in &a.products {
+                if b.product(&pa.id).is_some() {
+                    errs.push(format!("product id {:?} appears in both {} and {}", pa.id, a.provider.id, b.provider.id));
+                }
+            }
+        }
+        for pr in &a.products {
+            if pr.variants.is_empty() {
+                errs.push(format!("product {}: no package variant / catalog number", pr.id));
+            }
+            if pr.description.trim().is_empty() {
+                errs.push(format!("product {}: no description", pr.id));
+            }
+            for (name, value) in &pr.attributes {
+                if name.trim().is_empty() || value.trim().is_empty() {
+                    errs.push(format!("product {}: empty reported value", pr.id));
+                }
+            }
+        }
+        let cited: Vec<&str> = a.products.iter().map(|pr| pr.source.as_str()).collect();
+        for src in &a.sources {
+            if !cited.contains(&src.id.as_str()) {
+                errs.push(format!("package {}: source {} is not cited by any product", a.provider.id, src.id));
+            }
+        }
+    }
+    for d in &reg.diagnostics {
+        if d.fatal {
+            errs.push(format!("package {}: {}", d.package, d.message));
+        }
+    }
+    errs
 }
 
 // ---------------------------------------------------------------------
