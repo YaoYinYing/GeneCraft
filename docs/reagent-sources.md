@@ -25,7 +25,7 @@ Legend: *Revision* is the document revision when the page states one (— otherw
 | `thermo-fisher` | Thermo Fisher Scientific | North America | 19 | 19 | 17 |
 | `toyo` | TOYOBO | Asia-Pacific | 12 | 11 | 12 |
 | `transgen` | TransGen Biotech | Asia-Pacific | 9 | 9 | 9 |
-| `vazyme` | Vazyme Biotech | Asia-Pacific | 21 | 10 | 21 |
+| `vazyme` | Vazyme Biotech | Asia-Pacific | 21 | 14 | 21 |
 | `yeasen` | Yeasen Biotechnology | Asia-Pacific | 8 | 8 | 8 |
 | `zymo` | Zymo Research | North America | 6 | 6 | 6 |
 
@@ -247,8 +247,8 @@ Legend: *Revision* is the document revision when the page states one (— otherw
 | `q2` | QIAquick Gel Extraction Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/qiaquick-gel-extraction-kit> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:qiaquick-gel-extraction-kit` |
 | `q3` | QIAprep Spin Miniprep Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/plasmid-dna/qiaprep-spin-miniprep-kit> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:qiaprep-spin-miniprep-kit` |
 | `q4` | RNeasy Mini Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/rna-purification/rna-purification/rneasy-mini-kit/> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:rneasy-mini-kit` |
-| `q5` | MinElute PCR Purification Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-pcr-purification-k> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:minelute-pcr-purification-kit` |
-| `q6` | MinElute Reaction Cleanup Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-reaction-cleanup-k> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:minelute-reaction-cleanup-kit` |
+| `q5` | MinElute PCR Purification Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-pcr-purification-kit> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:minelute-pcr-purification-kit` |
+| `q6` | MinElute Reaction Cleanup Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-reaction-cleanup-kit> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:minelute-reaction-cleanup-kit` |
 | `q7` | QIAEX II Gel Extraction Kit | <https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/qiaex-ii-system> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:qiaex-ii-gel-extraction-kit` |
 | `q8` | Taq DNA Polymerase (Taq PCR Core Kit) | <https://www.qiagen.com/us/products/discovery-and-translational-research/pcr-qpcr-dpcr/pcr-enzymes-and-kits/end-point-pcr/taq-pcr-core-kit> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:taq-dna-polymerase` |
 | `q9` | HotStarTaq DNA Polymerase | <https://www.qiagen.com/us/products/discovery-and-translational-research/pcr-qpcr-dpcr/pcr-enzymes-and-kits/end-point-pcr/hotstartaq-dna-polymerase> | 2026-12-28 | — | Product page: product title with Cat no. / ID and pack contents, Product Details text | `qiagen:hotstartaq-dna-polymerase` |
@@ -423,7 +423,7 @@ Legend: *Revision* is the document revision when the page states one (— otherw
 - Also searched as: Vazyme, Vazyme Biotech, 诺唯赞, vazymeglobal.com, vazyme.com
 - Catalog version: 2026-12-28
 - Retrieval date: 2026-12-28
-- Products: 21 · Source documents: 10
+- Products: 21 · Source documents: 14
 - Redistribution basis: Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text. Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.
 - Limitations and normalization: Catalog entries (product names, item numbers, catalog numbers and package sizes) come from the official product-center catalog of vazymeglobal.com. The listing does not publish enzyme concentrations or component tables, so those fields are recorded as missing rather than taken from resellers. The site certificate did not validate for plain HTTP clients during curation; the pages were read in a browser session.
 - Recorded coverage gap: none
@@ -436,10 +436,14 @@ Legend: *Revision* is the document revision when the page states one (— otherw
 | `v4` | Rapid PCR | <https://www.vazymeglobal.com/product-center/rapid-pcr> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:p222` |
 | `v5` | Direct PCR | <https://www.vazymeglobal.com/product-center/direct-pcr> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:pd111` |
 | `v6` | PCR-Related | <https://www.vazymeglobal.com/product-center/pcr-related> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:p031` |
-| `v7` | Reverse Transcription | <https://www.vazymeglobal.com/product-center/reverse-transcription> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:r333`, `vazyme:r301` |
-| `v8` | Real-Time PCR / qPCR | <https://www.vazymeglobal.com/product-center/real-time-pcr-qpcr> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:q312`, `vazyme:q712`, `vazyme:qn222`, `vazyme:qn213` |
-| `v9` | Cloning and Mutagenesis | <https://www.vazymeglobal.com/product-center/cloning-mutagenesis> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:c115`, `vazyme:c301` |
-| `v10` | Nucleic Acid Electrophoresis | <https://www.vazymeglobal.com/product-center/nucleic-acid-electrophoresis> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:gr501`, `vazyme:md102`, `vazyme:md104` |
+| `v7` | RT-qPCR SuperMix | <https://www.vazymeglobal.com/product-center/rt-qpcr-supermix> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:r333` |
+| `v8` | Reverse Transcription Related | <https://www.vazymeglobal.com/product-center/reverse-transcription-related> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:r301` |
+| `v9` | Dye-Based qPCR | <https://www.vazymeglobal.com/product-center/dye-based-qpcr> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:q312`, `vazyme:q712` |
+| `v10` | Probe-Based qPCR | <https://www.vazymeglobal.com/product-center/probe-based-qpcr> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:qn222`, `vazyme:qn213` |
+| `v11` | Seamless Cloning | <https://www.vazymeglobal.com/product-center/seamless-cloning> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:c115` |
+| `v12` | Traditional/TA Cloning | <https://www.vazymeglobal.com/product-center/traditional-ta-cloning> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:c301` |
+| `v13` | DNA Marker | <https://www.vazymeglobal.com/product-center/dna-marker> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:md102`, `vazyme:md104` |
+| `v14` | Nucleic Acid Stain | <https://www.vazymeglobal.com/product-center/nucleic-acid-stain> | 2026-12-28 | — | Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog | `vazyme:gr501` |
 
 ## Yeasen Biotechnology (`yeasen`)
 

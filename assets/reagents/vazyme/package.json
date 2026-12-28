@@ -71,32 +71,64 @@
   },
   {
    "id": "v7",
-   "url": "https://www.vazymeglobal.com/product-center/reverse-transcription",
-   "title": "Reverse Transcription",
+   "url": "https://www.vazymeglobal.com/product-center/rt-qpcr-supermix",
+   "title": "RT-qPCR SuperMix",
    "retrieved": "2026-12-28",
    "revision": null,
    "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
   },
   {
    "id": "v8",
-   "url": "https://www.vazymeglobal.com/product-center/real-time-pcr-qpcr",
-   "title": "Real-Time PCR / qPCR",
+   "url": "https://www.vazymeglobal.com/product-center/reverse-transcription-related",
+   "title": "Reverse Transcription Related",
    "retrieved": "2026-12-28",
    "revision": null,
    "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
   },
   {
    "id": "v9",
-   "url": "https://www.vazymeglobal.com/product-center/cloning-mutagenesis",
-   "title": "Cloning and Mutagenesis",
+   "url": "https://www.vazymeglobal.com/product-center/dye-based-qpcr",
+   "title": "Dye-Based qPCR",
    "retrieved": "2026-12-28",
    "revision": null,
    "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
   },
   {
    "id": "v10",
-   "url": "https://www.vazymeglobal.com/product-center/nucleic-acid-electrophoresis",
-   "title": "Nucleic Acid Electrophoresis",
+   "url": "https://www.vazymeglobal.com/product-center/probe-based-qpcr",
+   "title": "Probe-Based qPCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v11",
+   "url": "https://www.vazymeglobal.com/product-center/seamless-cloning",
+   "title": "Seamless Cloning",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v12",
+   "url": "https://www.vazymeglobal.com/product-center/traditional-ta-cloning",
+   "title": "Traditional/TA Cloning",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v13",
+   "url": "https://www.vazymeglobal.com/product-center/dna-marker",
+   "title": "DNA Marker",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v14",
+   "url": "https://www.vazymeglobal.com/product-center/nucleic-acid-stain",
+   "title": "Nucleic Acid Stain",
    "retrieved": "2026-12-28",
    "revision": null,
    "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
@@ -491,7 +523,7 @@
    "family": "RNase inhibitors",
    "category": "enzyme",
    "description": "Murine RNase inhibitor that prevents RNA degradation during reverse transcription and related reactions.",
-   "source": "v7",
+   "source": "v8",
    "aliases": [
     "RNase Inhibitor"
    ],
@@ -526,7 +558,7 @@
    "family": "qPCR master mixes",
    "category": "master-mix",
    "description": "SYBR Green dye-based qPCR master mix with a blue loading tracer, universal across real-time PCR platforms.",
-   "source": "v8",
+   "source": "v9",
    "aliases": [
     "ChamQ Blue"
    ],
@@ -557,7 +589,7 @@
    "family": "qPCR master mixes",
    "category": "master-mix",
    "description": "SYBR Green dye-based qPCR master mix for sensitive detection of low-expression genes.",
-   "source": "v8",
+   "source": "v9",
    "aliases": [
     "Taq Pro Universal SYBR"
    ],
@@ -588,7 +620,7 @@
    "family": "Probe qPCR master mixes",
    "category": "master-mix",
    "description": "Probe-based qPCR master mix that supports premixing of primers and probes and multiplex amplification in one tube.",
-   "source": "v8",
+   "source": "v10",
    "aliases": [
     "BioSmart U+"
    ],
@@ -623,7 +655,7 @@
    "family": "Probe qPCR master mixes",
    "category": "master-mix",
    "description": "Probe-based qPCR mix for multiplex detection with high sensitivity and platform compatibility.",
-   "source": "v8",
+   "source": "v10",
    "aliases": [
     "Taq Pro U+"
    ],
@@ -654,7 +686,7 @@
    "family": "Seamless cloning kits",
    "category": "kit",
    "description": "One-step seamless cloning kit based on homologous recombination for stable, compatible assembly.",
-   "source": "v9",
+   "source": "v11",
    "aliases": [
     "ClonExpress Ultra"
    ],
@@ -685,7 +717,7 @@
    "family": "DNA ligases",
    "category": "enzyme",
    "description": "T4 DNA ligase for sticky-end and blunt-end ligation.",
-   "source": "v9",
+   "source": "v12",
    "aliases": [],
    "variants": [
     {
@@ -710,7 +742,7 @@
    "family": "Nucleic acid stains",
    "category": "reagent",
    "description": "GelRed nucleic acid gel stain, 10,000× concentrate; listed as a non-toxic alternative to ethidium bromide.",
-   "source": "v10",
+   "source": "v14",
    "aliases": [
     "GelRed",
     "Ultra GelRed"
@@ -747,7 +779,7 @@
    "family": "DNA ladders",
    "category": "reagent",
    "description": "DNA molecular weight marker for sizing double-stranded DNA fragments on agarose gels.",
-   "source": "v10",
+   "source": "v13",
    "aliases": [
     "DL5000"
    ],
@@ -779,7 +811,7 @@
    "family": "DNA ladders",
    "category": "reagent",
    "description": "100 bp DNA ladder for sizing double-stranded DNA fragments on agarose gels.",
-   "source": "v10",
+   "source": "v13",
    "aliases": [],
    "variants": [
     {

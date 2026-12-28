@@ -70,7 +70,7 @@
    "id": "qiagen",
    "name": "QIAGEN",
    "file": "qiagen/package.json",
-   "sha256": "f941eff4b9669ddb03da2602118382dc1ca1efe07596d7cf54b8e601dfbaab5a",
+   "sha256": "ed3aa1f7673c5b28177f35e8a77867bc263c30ae10ec7a958f81fb3c665697fb",
    "products": 9,
    "sources": 9
   },
@@ -126,9 +126,9 @@
    "id": "vazyme",
    "name": "Vazyme Biotech",
    "file": "vazyme/package.json",
-   "sha256": "ce5d86e99c63e624dc38bef7e53fb5b6e99c8cef3bc4ea66b329a845a4b57a7a",
+   "sha256": "ac9aec522b1b43c136e60369218d9296b8a32cdde01ae4e4aa25b017d71dd0c9",
    "products": 21,
-   "sources": 10
+   "sources": 14
   },
   {
    "id": "yeasen",

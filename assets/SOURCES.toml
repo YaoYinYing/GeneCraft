@@ -427,7 +427,7 @@ origin = "GeneCraft reagent catalog index: lists the 18 bundled data-only manufa
 license = "MIT (original GeneCraft index; the packages it lists are factual catalog data, see docs/reagent-sources.md)"
 redistribution = "permitted (factual identifiers and independently written fields; see THIRD_PARTY_LICENSES.md and docs/reagent-sources.md)"
 size = 3919
-sha256 = "76fe50a1cdb214069a7d29c2e0304b40796762e8bcf250e3b04914058e4ec730"
+sha256 = "add26085b95933c063b85a20733ac458ac553fac7d93a1d4422a27eadb443a01"
 
 [assets."assets/reagents/bio-rad/package.json"]
 kind = "reagent-catalog-package"
@@ -498,8 +498,8 @@ kind = "reagent-catalog-package"
 origin = "Data-only reagent catalog package for QIAGEN (qiagen): 9 product records compiled from 9 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
 license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
 redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
-size = 12556
-sha256 = "f941eff4b9669ddb03da2602118382dc1ca1efe07596d7cf54b8e601dfbaab5a"
+size = 12560
+sha256 = "ed3aa1f7673c5b28177f35e8a77867bc263c30ae10ec7a958f81fb3c665697fb"
 
 [assets."assets/reagents/roche/package.json"]
 kind = "reagent-catalog-package"
@@ -551,11 +551,11 @@ sha256 = "1b7c53c1c54668562fedeae7e970a93652d9ff09acf3ca9c22f49f83a6f28ee1"
 
 [assets."assets/reagents/vazyme/package.json"]
 kind = "reagent-catalog-package"
-origin = "Data-only reagent catalog package for Vazyme Biotech (vazyme): 21 product records compiled from 10 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
+origin = "Data-only reagent catalog package for Vazyme Biotech (vazyme): 21 product records compiled from 14 cited official pages; sources, retrieval dates and field locators are inside the package and in docs/reagent-sources.md"
 license = "factual catalog data (catalog numbers, names, package sizes, reported values) compiled from the cited official manufacturer pages; descriptions are original GeneCraft text"
 redistribution = "factual identifiers and independently written fields only; no vendor text, images or logos. See docs/reagent-sources.md"
-size = 20746
-sha256 = "ce5d86e99c63e624dc38bef7e53fb5b6e99c8cef3bc4ea66b329a845a4b57a7a"
+size = 22002
+sha256 = "ac9aec522b1b43c136e60369218d9296b8a32cdde01ae4e4aa25b017d71dd0c9"
 
 [assets."assets/reagents/yeasen/package.json"]
 kind = "reagent-catalog-package"
