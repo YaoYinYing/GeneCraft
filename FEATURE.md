@@ -261,8 +261,15 @@ project-format contract.
   ones. If the starting residue does not match the reference sequence a warning explains the
   mismatch; tick **Ignore WT** (off by default, remembered as a user setting) to mutate that
   position anyway. When a plasmid contains a BsaI site, the Golden Gate design automatically
-  falls back to BsmBI, BbsI, PaqCI or BtgZI. Batch results are shown per change and incomplete
-  entries are named. In the result cards the mismatched (mutagenesis) bases are highlighted in
+  falls back to BsmBI, BbsI, PaqCI or BtgZI. The batch designer fits the whole input into the
+  **fewest reactions**: proximal changes — codons within 18 bp of each other whose combined
+  primer stays within 90 bases — are merged into one reaction (`L45F, Q48W` becomes the single
+  reaction `L45F + Q48W`), so one primer pair (Gibson) or one Golden Gate pot installs them
+  together; the merged Golden Gate design keeps the overhang on one change and carries the
+  others as mismatched bases in the 3′ annealing part of the neighbouring primer (at least 12
+  matching bases stay at the 3′ end). Distant changes stay separate reactions, results are shown
+  per reaction, the summary counts changes and reactions (for example 3 changes in 2 reactions),
+  and incomplete entries are named. In the result cards the mismatched (mutagenesis) bases are highlighted in
   red right in the primer sequences (with a legend), and the key parameters — product size,
   enzyme, annealing temperature, extension time and cycles — are emphasised. **Export PDF…** and
   **Export Word (.docx)…** write the complete protocol — primers, PCR programmes, workflow,
@@ -445,9 +452,17 @@ everyone who can reach it:
   the quick tour on startup* in Preferences, or replay it any time from there.
 - **Preferences** – **Edit → Preferences…** (`--dialog prefs`) gathers every setting in one
   dialog, laid out like a system preferences window with group tags on the left (Appearance, Language,
-  Panels, Map view, Sequence view, Tour): appearance (System / Light / Dark, and a **Color-blind friendly palette** switch that remaps the feature, enzyme, primer and tool colours to a colour-blind-safe palette), language, project and description panels, map
+  Panels, Map view, Sequence view, Primers, Tour): appearance (System / Light / Dark, and a **Color-blind friendly palette** switch that remaps the feature, enzyme, primer and tool colours to a colour-blind-safe palette), language, project and description panels, map
   display options (enzymes, features, primers, labels, colours, translations), sequence view
-  options (reverse complement, all restriction sites) and the tour. The dialog shows where the
+  options (reverse complement, all restriction sites), the **Tm model** and the tour. The
+  **Primers** group chooses the melting-temperature model used for every primer Tm in the
+  application: SantaLucia 1998 nearest-neighbour with the classical 16.6·log10[Na⁺] salt
+  correction (default), SantaLucia 1998 with the length-dependent 0.368·(N−1)·ln[Na⁺] salt
+  correction, Breslauer 1986, the GC-content formula (81.5 + 16.6·log10[Na⁺] + 0.41·GC% −
+  675/N) or the Wallace rule 2(A+T) + 4(G+C) — all at 50 mM Na⁺ and 250 nM oligo. The same
+  choice is offered as a **Tm model** picker in the Auto Primer Design dialog; it applies to the
+  primer list, primer design (annealing length and PCR annealing temperature), order sheet and
+  exported protocols, and is remembered in the settings. The dialog shows where the
   settings file is saved. Choices made inside other dialogs are remembered too: the map watermark
   (on/off and text), the registered Primer Order Sheet template, and — for mutagenesis primer
   design — the codon-usage species (last used and the five most recent), and the **Ignore WT**

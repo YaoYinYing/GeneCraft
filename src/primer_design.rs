@@ -24,6 +24,14 @@ pub const MAX_ANNEAL: usize = 30;
 /// Gibson terminal homology (whole-plasmid circularisation) and flank lengths.
 pub const GIBSON_OVERLAP: usize = 25;
 pub const MUT_FLANK_5: usize = 15;
+/// Mutagenesis designer: changes whose codons lie within this many bases on the template (first
+/// codon base of the first change to the last codon base of the last) are proximal and can be
+/// merged into one reaction — one primer pair carries them all.
+pub const MERGE_WINDOW_BP: usize = 18;
+/// Longest mutagenesis primer accepted for a merged reaction (bases).
+pub const MAX_MUT_PRIMER: usize = 90;
+/// Matching bases a Golden Gate primer keeps at its 3' end beyond a merged change.
+pub const MIN_3P_EXACT: usize = 12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DesignedPrimer {
@@ -1275,19 +1283,132 @@ pub fn mutated_doc(doc: &DnaDoc, plan: &MutPlan) -> DnaDoc {
     m
 }
 
-fn edit_str(plan: &MutPlan) -> String {
-    plan.edits.iter().map(|&(_, from, to)| format!("{}{}>{}", plan.c_positions[0], from as char, to as char)).collect::<Vec<_>>().join(" ")
+/// One mutagenesis reaction: the protein changes it introduces. Usually a single change; when
+/// several changes are proximal (their codons fit into the same primer — see
+/// [`MERGE_WINDOW_BP`]) they are merged into one set and designed together, so one primer pair
+/// (Gibson whole-plasmid PCR) or one two-fragment Golden Gate reaction installs them all.
+#[derive(Clone, Debug)]
+pub struct MutSet {
+    /// The changes, ordered by their first codon base on the template.
+    pub plans: Vec<MutPlan>,
+}
+
+impl MutSet {
+    /// A set holding one change.
+    pub fn single(plan: MutPlan) -> MutSet {
+        MutSet { plans: vec![plan] }
+    }
+
+    /// True when several protein changes are made in this one reaction.
+    pub fn merged(&self) -> bool {
+        self.plans.len() > 1
+    }
+
+    /// The protein change labels in order, e.g. `K56F` or `L45F + Q48W`.
+    pub fn label(&self) -> String {
+        self.plans.iter().map(|p| p.mutation.label()).collect::<Vec<_>>().join(" + ")
+    }
+
+    /// Compact protein change labels for primer names: `L45F_Q48W`.
+    pub fn tag(&self) -> String {
+        self.plans.iter().map(|p| p.mutation.label()).collect::<Vec<_>>().join("_")
+    }
+
+    /// Codon changes old → new, e.g. `AAA → TTC` or `AAA → TTC, CAG → TGG`.
+    pub fn codon_changes(&self) -> String {
+        self.plans
+            .iter()
+            .map(|p| format!("{} → {}", String::from_utf8_lossy(&p.old_codon), String::from_utf8_lossy(&p.new_codon)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Template span of all codons: (first base, last base), 0-based doc positions.
+    pub fn span(&self) -> (usize, usize) {
+        let lo = self.plans.iter().flat_map(|p| p.codon_doc_pos).min().unwrap_or(0);
+        let hi = self.plans.iter().flat_map(|p| p.codon_doc_pos).max().unwrap_or(0);
+        (lo, hi)
+    }
+
+    /// All top-strand substitutions, sorted by template position.
+    pub fn edits(&self) -> Vec<(usize, u8, u8)> {
+        let mut e: Vec<(usize, u8, u8)> = self.plans.iter().flat_map(|p| p.edits.iter().copied()).collect();
+        e.sort_by_key(|x| x.0);
+        e.dedup();
+        e
+    }
+
+    /// The template with every change of the set applied (substitutions only, same length).
+    pub fn mutated_doc(&self, doc: &DnaDoc) -> DnaDoc {
+        let mut m = doc.clone();
+        for (pos, _, to) in self.edits() {
+            m.seq[pos] = to;
+        }
+        m
+    }
+
+    /// DNA changes in coding order, each at its own coding position: `166A>T 167A>T 168A>C`.
+    pub fn edit_str(&self) -> String {
+        let mut out: Vec<String> = Vec::new();
+        for p in &self.plans {
+            for (i, &(_, from, to)) in p.edits.iter().enumerate() {
+                let c = p.c_positions.get(i).or_else(|| p.c_positions.first()).copied().unwrap_or(0);
+                out.push(format!("{}{}>{}", c, from as char, to as char));
+            }
+        }
+        out.join(" ")
+    }
+
+    /// Marked description of the codon changes for the report, one clause per change:
+    /// `codon 45 (AAA) → F ([[TTC]]) = [[L45F]]; codon 48 (CAG) → W ([[TGG]]) = [[Q48W]]; DNA
+    /// change [[166A>T …]]` (`[[…]]` spans are the key values highlighted in the PDF / Word
+    /// protocol).
+    pub fn design_text(&self) -> String {
+        if self.plans.len() == 1 {
+            let p = &self.plans[0];
+            let old_s = String::from_utf8_lossy(&p.old_codon);
+            let new_s = String::from_utf8_lossy(&p.new_codon);
+            return tf(
+                "codon {} ({}) → {} ([[{}]]) = [[{}]]; DNA change [[{}]]",
+                &[&p.mutation.pos.to_string(), &old_s, &p.mutation.to.to_string(), &new_s, &p.mutation.label(), &self.edit_str()],
+            );
+        }
+        let mut parts: Vec<String> = Vec::new();
+        for p in &self.plans {
+            let old_s = String::from_utf8_lossy(&p.old_codon);
+            let new_s = String::from_utf8_lossy(&p.new_codon);
+            parts.push(tf(
+                "codon {} ({}) → {} ([[{}]]) = [[{}]]",
+                &[&p.mutation.pos.to_string(), &old_s, &p.mutation.to.to_string(), &new_s, &p.mutation.label()],
+            ));
+        }
+        parts.push(tf("DNA change [[{}]]", &[&self.edit_str()]));
+        parts.join("; ")
+    }
+}
+
+/// Primer-name stem of a set: `{stem}_Mut` for a single change (as before) and
+/// `{stem}_Mut_L45F_Q48W` for changes merged into one reaction, so the primers of different
+/// reactions keep different names.
+fn primer_stem(doc_stem: &str, set: &MutSet) -> String {
+    if set.merged() {
+        format!("{}_Mut_{}", doc_stem, set.tag())
+    } else {
+        format!("{}_Mut", doc_stem)
+    }
 }
 
 /// Gibson mutagenesis: whole-plasmid inverse PCR with back-to-back primers (the forward primer
 /// carries the mutation and a 5' tail duplicating the last bases of the product), followed by
 /// Gibson circularisation of the linear amplicon. Validated by in-silico PCR and by checking the
-/// terminal homology and the assembled sequence against the mutated plasmid.
-pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan) -> DesignResult {
+/// terminal homology and the assembled sequence against the mutated plasmid. A merge of several
+/// proximal changes puts them all into the middle of the same forward primer, so one primer
+/// pair and one reaction install them together.
+pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, set: &MutSet) -> DesignResult {
     let mut res = DesignResult {
         strategy: Strategy::Gibson,
         enzyme: String::new(),
-        title: format!("Gibson mutagenesis: {} {}", feature.name, plan.mutation.label()),
+        title: format!("Gibson mutagenesis: {} {}", feature.name, set.label()),
         primers: Vec::new(),
         programs: Vec::new(),
         steps: Vec::new(),
@@ -1304,9 +1425,8 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
         return res;
     }
     let len = doc.len();
-    let mdoc = mutated_doc(doc, plan);
-    let lo = plan.codon_doc_pos.iter().copied().min().unwrap();
-    let hi = plan.codon_doc_pos.iter().copied().max().unwrap();
+    let mdoc = set.mutated_doc(doc);
+    let (lo, hi) = set.span();
     if len < 120 {
         res.messages.push(t("The plasmid is too small for whole-plasmid mutagenesis primers.").to_string());
         return res;
@@ -1316,42 +1436,39 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
     let flank5 = MUT_FLANK_5.min(len / 4);
     let a = lo as isize - flank5 as isize; // 5' start of the annealing part on the top strand
     let rev_len = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, a - l as isize, l, true))), 24.min(len / 4));
-    // forward primer: [overlap tail] [template a..lo] [mutated codon] [template hi+1..hi+1+flank3]
+    // forward primer: [overlap tail] [template a..lo] [template lo..=hi with the mutations]
+    // [template hi+1..hi+1+flank3]
     let mut f_seq: Vec<u8> = Vec::new();
     f_seq.extend_from_slice(&slice_circ(&doc.seq, a - ov as isize, ov, true));
     f_seq.extend_from_slice(&slice_circ(&doc.seq, a, flank5, true));
-    // the three codon bases in top-strand order (codon_doc_pos is in coding order, which is the
-    // reverse of the top-strand order for a reverse-strand CDS)
-    let mut codon_positions = plan.codon_doc_pos;
-    codon_positions.sort_unstable();
-    // the bases that differ from the template come from the mutated codon: remember where they
-    // sit in the primer so the interface and the printed protocol can highlight them
-    let mut mismatches: Vec<usize> = Vec::new();
-    for (j, pos) in codon_positions.iter().enumerate() {
-        // take the (possibly mutated) base at this codon position
-        let base = if (*pos as isize) >= a && (*pos as isize) < hi as isize + 1 + flank3 as isize { mdoc.seq[*pos] } else { doc.seq[*pos] };
-        if base != doc.seq[*pos] {
-            mismatches.push(ov + flank5 + j);
-        }
-        f_seq.push(base);
-    }
+    let mid_start = f_seq.len();
+    let mid_wt = slice_circ(&doc.seq, lo as isize, hi - lo + 1, true);
+    let mid_mut = slice_circ(&mdoc.seq, lo as isize, hi - lo + 1, true);
+    f_seq.extend_from_slice(&mid_mut);
+    // the bases that differ from the template come from the mutated codon(s): remember where
+    // they sit in the primer so the interface and the printed protocol can highlight them
+    let mismatches: Vec<usize> = (0..mid_mut.len())
+        .filter(|&k| mid_mut[k].to_ascii_uppercase() != mid_wt[k].to_ascii_uppercase())
+        .map(|k| mid_start + k)
+        .collect();
     f_seq.extend_from_slice(&slice_circ(&doc.seq, hi as isize + 1, flank3, true));
     // reverse primer: reverse complement of the rev_len bases just upstream of a
     let r_seq = sequtil::revcomp(&slice_circ(&doc.seq, a - rev_len as isize, rev_len, true));
     let stem = short_name(&doc.stem());
-    let old_s = String::from_utf8_lossy(&plan.old_codon).to_string();
-    let new_s = String::from_utf8_lossy(&plan.new_codon).to_string();
-    let label = plan.mutation.label();
-    let fp = mk_primer(
-        &format!("{}_Mut_F", stem),
-        f_seq,
-        &doc.display_name(),
-        flank3,
-        tf("{} ({} → {}), plus {} bp Gibson overlap", &[&label, &old_s, &new_s, &ov.to_string()]),
-    );
-    let mut fp = fp;
+    let pstem = primer_stem(&stem, set);
+    let label = set.label();
+    let codon_s = set.codon_changes();
+    let note = if set.merged() {
+        tf("{} ({}), plus {} bp Gibson overlap", &[&label, &codon_s, &ov.to_string()])
+    } else {
+        tf(
+            "{} ({} → {}), plus {} bp Gibson overlap",
+            &[&label, &String::from_utf8_lossy(&set.plans[0].old_codon), &String::from_utf8_lossy(&set.plans[0].new_codon), &ov.to_string()],
+        )
+    };
+    let mut fp = mk_primer(&format!("{}_F", pstem), f_seq, &doc.display_name(), flank3, note);
     fp.mismatches = mismatches;
-    let rp = mk_primer(&format!("{}_Mut_R", stem), r_seq, &doc.display_name(), rev_len, t("back-to-back across the mutation (whole-plasmid PCR)").to_string());
+    let rp = mk_primer(&format!("{}_R", pstem), r_seq, &doc.display_name(), rev_len, t("back-to-back across the mutation (whole-plasmid PCR)").to_string());
     res.primers.push(fp.clone());
     res.primers.push(rp.clone());
 
@@ -1368,7 +1485,7 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
         detail = if pcr_ok {
             tf(
                 "{} bp linear amplicon ({} bp plasmid + {} bp terminal overlap); carries {} ({}, c.{})",
-                &[&p.seq.len().to_string(), &len.to_string(), &ov.to_string(), &label, &new_s, &edit_str(plan)],
+                &[&p.seq.len().to_string(), &len.to_string(), &ov.to_string(), &label, &codon_s, &set.edit_str()],
             )
         } else if !same {
             t("the amplicon does not match the mutated plasmid").to_string()
@@ -1398,15 +1515,22 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
     }
     res.validations.push(Validation { label: t("Gibson circularisation of the amplicon").to_string(), ok: asm_ok, detail: asm_detail });
     res.ok = pcr_ok && asm_ok;
-    res.title = tf(
-        "Gibson mutagenesis: {} {} ({}: {} → {})",
-        &[&feature.name, &label, &short_name(&doc.stem()), &old_s, &new_s],
-    );
+    res.title = if set.merged() {
+        tf("Gibson mutagenesis: {} {} ({}: {})", &[&feature.name, &label, &short_name(&doc.stem()), &codon_s])
+    } else {
+        tf(
+            "Gibson mutagenesis: {} {} ({}: {} → {})",
+            &[
+                &feature.name,
+                &label,
+                &short_name(&doc.stem()),
+                &String::from_utf8_lossy(&set.plans[0].old_codon),
+                &String::from_utf8_lossy(&set.plans[0].new_codon),
+            ],
+        )
+    };
 
-    let design = tf(
-        "codon {} ({}) → {} ([[{}]]) = [[{}]]; DNA change [[{}]]",
-        &[&plan.mutation.pos.to_string(), &old_s, &plan.mutation.to.to_string(), &new_s, &label, &edit_str(plan)],
-    );
+    let design = set.design_text();
     let thermo = slice_circ(&doc.seq, a - ov as isize, ov, true);
     let thermo_s = String::from_utf8_lossy(&thermo).to_string();
     res.steps = vec![
@@ -1440,7 +1564,7 @@ pub fn design_mutagenesis_gibson(doc: &DnaDoc, feature: &Feature, plan: &MutPlan
             reverse: rp.name.clone(),
             start_overlap: thermo_s.clone(),
             end_overlap: thermo_s,
-            mutation: Some((label.clone(), format!("{} → {}", old_s, new_s))),
+            mutation: Some((label.clone(), codon_s.clone())),
         }],
         product_name: tf("{} ({})", &[&doc.display_name(), &label]),
         product_len: len,
@@ -1472,11 +1596,39 @@ fn summary_changes(doc: &DnaDoc, mdoc: &DnaDoc) -> String {
 /// carries the mutated codon; both fragments are amplified with primers adding BsaI sites and
 /// the overhangs, digested and ligated in one pot. Validated by in-silico PCR of both fragments
 /// and by `cloning::evaluate_golden_gate` on the amplicons (product must equal the mutant).
-pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, enzyme_name: &str) -> DesignResult {
+/// When several proximal changes are merged into one reaction, the overhang is placed on one of
+/// them (the anchor) and the other changes are carried as mismatched bases in the 3' annealing
+/// part of the fragment A forward primer (changes downstream of the overhang) or of the
+/// fragment B reverse primer (changes upstream of it); the anchor is tried in turn until a
+/// design validates.
+pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, set: &MutSet, enzyme_name: &str) -> DesignResult {
+    let n = set.plans.len().max(1);
+    let mut first: Option<DesignResult> = None;
+    for anchor in 0..n {
+        let r = design_mutagenesis_gg_anchor(doc, feature, set, enzyme_name, anchor);
+        if r.ok {
+            return r;
+        }
+        if first.is_none() {
+            first = Some(r);
+        }
+    }
+    first.unwrap_or_else(|| design_mutagenesis_gg_anchor(doc, feature, set, enzyme_name, 0))
+}
+
+/// The `(old, new)` codon strings of a single-change set (`AAA`, `TTC`), for the report phrases
+/// that keep the `AAA → TTC` arrow form.
+fn single_codons(set: &MutSet) -> (String, String) {
+    let p = &set.plans[0];
+    (String::from_utf8_lossy(&p.old_codon).to_string(), String::from_utf8_lossy(&p.new_codon).to_string())
+}
+
+/// One Golden Gate mutagenesis attempt with the overhang anchored on `set.plans[anchor_idx]`.
+fn design_mutagenesis_gg_anchor(doc: &DnaDoc, feature: &Feature, set: &MutSet, enzyme_name: &str, anchor_idx: usize) -> DesignResult {
     let mut res = DesignResult {
         strategy: Strategy::GoldenGate,
         enzyme: enzyme_name.to_string(),
-        title: format!("Golden Gate mutagenesis: {} {}", feature.name, plan.mutation.label()),
+        title: format!("Golden Gate mutagenesis: {} {}", feature.name, set.label()),
         primers: Vec::new(),
         programs: Vec::new(),
         steps: Vec::new(),
@@ -1497,14 +1649,15 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         return res;
     }
     let len = doc.len();
-    let mdoc = mutated_doc(doc, plan);
-    let lo = plan.codon_doc_pos.iter().copied().min().unwrap();
-    let hi = plan.codon_doc_pos.iter().copied().max().unwrap();
-    if len < 240 {
+    let mdoc = set.mutated_doc(doc);
+    if len < 240 || set.plans.is_empty() {
         res.messages.push(t("The plasmid is too short to split into two Golden Gate fragments.").to_string());
         return res;
     }
-    // Overhang 1 covers the mutated codon: a 4-nt window (on the mutant) containing lo..=hi.
+    let anchor = &set.plans[anchor_idx.min(set.plans.len() - 1)];
+    let lo = anchor.codon_doc_pos.iter().copied().min().unwrap();
+    let hi = anchor.codon_doc_pos.iter().copied().max().unwrap();
+    // Overhang 1 covers the anchor's mutated codon: a 4-nt window (on the mutant) containing lo..=hi.
     let mut s1 = lo.saturating_sub(1);
     if s1 + 3 < hi {
         s1 = lo;
@@ -1544,27 +1697,61 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     }
     let spacer = vec![b'A'; enz.spacer];
     let stem = short_name(&doc.stem());
-    let old_s = String::from_utf8_lossy(&plan.old_codon).to_string();
-    let new_s = String::from_utf8_lossy(&plan.new_codon).to_string();
-    let label = plan.mutation.label();
+    let pstem = primer_stem(&stem, set);
+    let label = set.label();
+    let codon_s = set.codon_changes();
     let oh1_s = String::from_utf8_lossy(&oh1_mut).to_string();
     let oh2_s = String::from_utf8_lossy(&oh2).to_string();
-    // F1: mutated overhang at its 5' start; F1's 3' end overhang is OH2.
-    let a1 = choose_anneal_len(|l| primer_tm(&slice_circ(&doc.seq, s1 as isize + 4, l, true)), (l1 - 4).min(MAX_ANNEAL));
-    let a1r = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, s2 as isize - l as isize, l, true))), (l1 - 4).min(MAX_ANNEAL));
+    let tail_off = enz.site.len() + enz.spacer;
+    // changes merged into this reaction that are not part of the overhang: downstream of the
+    // overhang they are carried by the forward primer of fragment A, upstream of it by the
+    // reverse primer of fragment B, as mismatched bases of the 3' annealing part — which must
+    // keep MIN_3P_EXACT matching bases at the 3' end so the primer still anneals
+    let edits = set.edits();
+    let oh_end = s1 + 4;
+    let down_max = edits.iter().map(|e| e.0).filter(|&p| p >= oh_end).max();
+    let up_min = edits.iter().map(|e| e.0).filter(|&p| p < s1).min();
+    let max1 = (l1 - 4).min(MAX_ANNEAL);
+    let max2 = (len - l1 - 4).min(MAX_ANNEAL);
+    let mut a1 = choose_anneal_len(|l| primer_tm(&slice_circ(&doc.seq, s1 as isize + 4, l, true)), max1);
+    let a1r = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, s2 as isize - l as isize, l, true))), max1);
+    let a2 = choose_anneal_len(|l| primer_tm(&slice_circ(&doc.seq, s2 as isize + 4, l, true)), max2);
+    let mut a2r = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, s1 as isize - l as isize, l, true))), max2);
+    let too_far = || t("A merged change is too close to the 3' end of the Golden Gate primer — use the Gibson reaction for this set.").to_string();
+    if let Some(last) = down_max {
+        let need = last - oh_end + 1 + MIN_3P_EXACT;
+        if need > max1 {
+            res.messages.push(too_far());
+            return res;
+        }
+        a1 = a1.max(need);
+    }
+    if let Some(first) = up_min {
+        let need = (s1 - first) + MIN_3P_EXACT;
+        if need > max2 {
+            res.messages.push(too_far());
+            return res;
+        }
+        a2r = a2r.max(need);
+    }
+    // F1 forward: site + mutated overhang at its 5' start + fragment A start (with any merged
+    // change downstream of the overhang applied); F1's 3' end overhang is OH2.
+    let a1_wt = slice_circ(&doc.seq, s1 as isize + 4, a1, true);
+    let a1_mut = slice_circ(&mdoc.seq, s1 as isize + 4, a1, true);
     let mut f1_f = Vec::new();
     f1_f.extend_from_slice(&enz.site);
     f1_f.extend_from_slice(&spacer);
     f1_f.extend_from_slice(&oh1_mut);
-    f1_f.extend_from_slice(&slice_circ(&doc.seq, s1 as isize + 4, a1, true));
+    f1_f.extend_from_slice(&a1_mut);
     let mut f1_r = Vec::new();
     f1_r.extend_from_slice(&enz.site);
     f1_r.extend_from_slice(&spacer);
     f1_r.extend_from_slice(&sequtil::revcomp(&oh2));
     f1_r.extend_from_slice(&sequtil::revcomp(&slice_circ(&doc.seq, s2 as isize - a1r as isize, a1r, true)));
-    // F2: wild-type start at OH2; its 3' end overhang is the mutant OH1 (added through the reverse primer).
-    let a2 = choose_anneal_len(|l| primer_tm(&slice_circ(&doc.seq, s2 as isize + 4, l, true)), (len - l1 - 4).min(MAX_ANNEAL));
-    let a2r = choose_anneal_len(|l| primer_tm(&sequtil::revcomp(&slice_circ(&doc.seq, s1 as isize - l as isize, l, true))), (len - l1 - 4).min(MAX_ANNEAL));
+    // F2 forward: wild-type start at OH2; F2 reverse: its 3' end overhang is the mutant OH1, and
+    // its annealing part carries any merged change upstream of the overhang.
+    let a2r_wt = slice_circ(&doc.seq, s1 as isize - a2r as isize, a2r, true);
+    let a2r_mut = slice_circ(&mdoc.seq, s1 as isize - a2r as isize, a2r, true);
     let mut f2_f = Vec::new();
     f2_f.extend_from_slice(&enz.site);
     f2_f.extend_from_slice(&spacer);
@@ -1574,17 +1761,22 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     f2_r.extend_from_slice(&enz.site);
     f2_r.extend_from_slice(&spacer);
     f2_r.extend_from_slice(&sequtil::revcomp(&oh1_mut));
-    f2_r.extend_from_slice(&sequtil::revcomp(&slice_circ(&doc.seq, s1 as isize - a2r as isize, a2r, true)));
+    f2_r.extend_from_slice(&sequtil::revcomp(&a2r_mut));
 
-    // mismatched bases (the mutation) sit in the two overhang tails: in the forward primer of
-    // fragment A and in the reverse primer of fragment B
-    let tail_off = enz.site.len() + enz.spacer;
-    let mut p1f = mk_primer(&format!("{}_MutA_F", stem), f1_f, &doc.display_name(), a1, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
-    p1f.mismatches = (0..4).filter(|&k| oh1_mut[k] != oh1_wt[k]).map(|k| tail_off + k).collect();
-    let p1r = mk_primer(&format!("{}_MutA_R", stem), f1_r, &doc.display_name(), a1r, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
-    let p2f = mk_primer(&format!("{}_MutB_F", stem), f2_f, &doc.display_name(), a2, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
-    let mut p2r = mk_primer(&format!("{}_MutB_R", stem), f2_r, &doc.display_name(), a2r, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
-    p2r.mismatches = (0..4).filter(|&k| oh1_mut[3 - k] != oh1_wt[3 - k]).map(|k| tail_off + k).collect();
+    // mismatched bases: the mutation(s) in the two overhang tails (forward primer of fragment A
+    // and reverse primer of fragment B) and, for merged changes, in their annealing parts
+    let part_name = |part: &str| if set.merged() { format!("{}_{}", pstem, part) } else { format!("{}{}", pstem, part) };
+    let mut p1f = mk_primer(&part_name("A_F"), f1_f, &doc.display_name(), a1, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
+    let mut mm1f: Vec<usize> = (0..4).filter(|&k| oh1_mut[k] != oh1_wt[k]).map(|k| tail_off + k).collect();
+    mm1f.extend((0..a1).filter(|&k| a1_mut[k].to_ascii_uppercase() != a1_wt[k].to_ascii_uppercase()).map(|k| tail_off + 4 + k));
+    p1f.mismatches = mm1f;
+    let p1r = mk_primer(&part_name("A_R"), f1_r, &doc.display_name(), a1r, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
+    let p2f = mk_primer(&part_name("B_F"), f2_f, &doc.display_name(), a2, tf("{} site + overhang {}", &[&enz.name, &oh2_s]));
+    let mut p2r = mk_primer(&part_name("B_R"), f2_r, &doc.display_name(), a2r, tf("{} site + overhang {} (carries {})", &[&enz.name, &oh1_s, &label]));
+    let mut mm2r: Vec<usize> = (0..4).filter(|&k| oh1_mut[3 - k] != oh1_wt[3 - k]).map(|k| tail_off + k).collect();
+    mm2r.extend((0..a2r).filter(|&k| a2r_mut[a2r - 1 - k].to_ascii_uppercase() != a2r_wt[a2r - 1 - k].to_ascii_uppercase()).map(|k| tail_off + 4 + k));
+    mm2r.sort_unstable();
+    p2r.mismatches = mm2r;
     for p in [&p1f, &p1r, &p2f, &p2r] {
         res.primers.push(p.clone());
     }
@@ -1607,7 +1799,7 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
             let core_end = p.seq.len() - (enz.site.len() + enz.spacer + enz.oh_len);
             let body = &p.seq[core_start..core_end.max(core_start)];
             let f1_expected = slice_circ(&mdoc.seq, s1 as isize, l1, true);
-            let f2_expected = slice_circ(&doc.seq, s2 as isize, len - l1, true);
+            let f2_expected = slice_circ(&mdoc.seq, s2 as isize, len - l1, true);
             let want = if label_f == t("fragment A") { &f1_expected } else { &f2_expected };
             if has_seq(body, &enz.site) || has_seq(body, &rc_site) {
                 internal_site = true;
@@ -1635,7 +1827,14 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
         let check = cloning::evaluate_golden_gate(&refs, &enz.name);
         asm_ok = check.ok && check.product.as_ref().map(|p| cyclic_eq(&p.seq, &mdoc.seq)).unwrap_or(false);
         asm_detail = match &check.product {
-            Some(p) if asm_ok => tf("{} bp circular product identical to the mutant plasmid ({}: {} → {})", &[&p.seq.len().to_string(), &label, &old_s, &new_s]),
+            Some(p) if asm_ok => {
+                if set.merged() {
+                    tf("{} bp circular product identical to the mutant plasmid ({}: {})", &[&p.seq.len().to_string(), &label, &codon_s])
+                } else {
+                    let (o, n) = single_codons(set);
+                    tf("{} bp circular product identical to the mutant plasmid ({}: {} → {})", &[&p.seq.len().to_string(), &label, &o, &n])
+                }
+            }
             Some(p) if internal_site => tf("assembled {} bp, which differs from the {} bp mutant plasmid", &[&p.seq.len().to_string(), &len.to_string()]),
             Some(p) => tf("assembled {} bp, which differs from the {} bp mutant plasmid", &[&p.seq.len().to_string(), &len.to_string()]),
             None if internal_site => tf("an amplicon contains an internal {} site — choose another Type IIS enzyme", &[&enz.name]),
@@ -1647,27 +1846,40 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
     }
     res.validations.push(Validation { label: tf("Golden Gate ({}) assembly of the two amplicons", &[&enz.name]), ok: asm_ok, detail: asm_detail });
     res.ok = both_ok && asm_ok;
-    res.title = tf(
-        "Golden Gate ({}) mutagenesis: {} {} ({}: {} → {}; overhangs {} / {})",
-        &[&enz.name, &feature.name, &label, &short_name(&doc.stem()), &old_s, &new_s, &oh1_s, &oh2_s],
-    );
+    res.title = if set.merged() {
+        tf(
+            "Golden Gate ({}) mutagenesis: {} {} ({}: {}; overhangs {} / {})",
+            &[&enz.name, &feature.name, &label, &short_name(&doc.stem()), &codon_s, &oh1_s, &oh2_s],
+        )
+    } else {
+        let (o, n) = single_codons(set);
+        tf(
+            "Golden Gate ({}) mutagenesis: {} {} ({}: {} → {}; overhangs {} / {})",
+            &[&enz.name, &feature.name, &label, &short_name(&doc.stem()), &o, &n, &oh1_s, &oh2_s],
+        )
+    };
     let prog_a = res.programs[0].1.clone();
     let prog_b = res.programs[1].1.clone();
     let frag_a = t("fragment A").to_string();
     let frag_b = t("fragment B").to_string();
-    let design = tf(
-        "codon {} ({}) → {} ([[{}]]) = [[{}]]; DNA change [[{}]]",
-        &[&plan.mutation.pos.to_string(), &old_s, &plan.mutation.to.to_string(), &new_s, &label, &edit_str(plan)],
-    );
+    let design = set.design_text();
+    let step5 = if set.merged() {
+        tf(
+            "Golden Gate reaction — combine fragments A and B (30–50 fmol each) with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min, then 60 °C 5 min and 80 °C 5 min; the overhang {} and the mismatched primer bases carry {}.",
+            &[&enz.name, &oh1_s, &label],
+        )
+    } else {
+        tf(
+            "Golden Gate reaction — combine fragments A and B (30–50 fmol each) with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min, then 60 °C 5 min and 80 °C 5 min; the overhang {} carries the mutation.",
+            &[&enz.name, &oh1_s],
+        )
+    };
     res.steps = vec![
         format!("{}.", tf("Design: {}", &[&strip_marks(&design)])),
         tf("PCR — fragment A ({} bp) from {} with {} and {}: {}.", &[&l1.to_string(), &doc.display_name(), &p1f.name, &p1r.name, &prog_a.text()]),
         tf("PCR — fragment B ({} bp) from {} with {} and {}: {}.", &[&(len - l1).to_string(), &doc.display_name(), &p2f.name, &p2r.name, &prog_b.text()]),
         t("Optional: digest both PCR mixes with DpnI (37 °C, 30 min) to remove the template plasmid, then purify the amplicons.").to_string(),
-        tf(
-            "Golden Gate reaction — combine fragments A and B (30–50 fmol each) with {} and T4 DNA ligase: 30–50 cycles of 37 °C 2 min / 16 °C 2 min, then 60 °C 5 min and 80 °C 5 min; the overhang {} carries the mutation.",
-            &[&enz.name, &oh1_s],
-        ),
+        step5,
         t("Transform 2–5 µL into chemically competent E. coli, recover and plate on the selection antibiotic.").to_string(),
         tf(
             "Verify clones by sequencing {} ({} bp); the product carries {} and is otherwise identical to {}.",
@@ -1690,7 +1902,7 @@ pub fn design_mutagenesis_gg(doc: &DnaDoc, feature: &Feature, plan: &MutPlan, en
                 reverse: p1r.name.clone(),
                 start_overlap: oh1_s.clone(),
                 end_overlap: oh2_s.clone(),
-                mutation: Some((label.clone(), format!("{} → {}", old_s, new_s))),
+                mutation: Some((label.clone(), codon_s.clone())),
             },
             ProcessFragment {
                 label: frag_b,
@@ -1729,17 +1941,126 @@ pub fn design_mutagenesis_with(doc: &DnaDoc, feature: &Feature, input: &str, spe
 pub fn design_mutagenesis_opts(doc: &DnaDoc, feature: &Feature, input: &str, opts: MutagenesisOptions) -> Result<Vec<DesignResult>, String> {
     let pm = parse_protein_mutation(input)?;
     let plan = plan_mutation_opts(doc, feature, &pm, opts)?;
-    let gibson = design_mutagenesis_gibson(doc, feature, &plan);
+    design_mutagenesis_set(doc, feature, &MutSet::single(plan))
+}
+
+/// One reaction of a planned mutagenesis batch (see [`design_mutagenesis_batch`]): the protein
+/// changes made together and their designs, or why a change could not be designed.
+#[derive(Clone, Debug)]
+pub struct MutReaction {
+    /// Label of the reaction: the change label(s) made in it, e.g. `K56F` or `L45F + Q48W`.
+    pub label: String,
+    /// The protein changes made in this reaction: one, or several proximal changes merged.
+    pub changes: Vec<ProteinMutation>,
+    /// The designs of the reaction (Gibson whole-plasmid, then Golden Gate), or the reason the
+    /// change could not be planned.
+    pub outcome: Result<Vec<DesignResult>, String>,
+}
+
+impl MutReaction {
+    /// True when several proximal changes were merged into this one reaction.
+    pub fn merged(&self) -> bool {
+        self.changes.len() > 1
+    }
+}
+
+/// The mutagenesis designer: turns the user's input (`L45F, Q48W, K120R`) into the fewest
+/// reactions. Proximal changes — codons within [`MERGE_WINDOW_BP`] bases on the template that
+/// one primer pair can carry ([`MAX_MUT_PRIMER`] bases at most) — are merged into one reaction:
+/// one Gibson primer pair or one Golden Gate pot installs them together. Every reaction is
+/// designed for both strategies and validated in silico. Returns an error when the input text is
+/// not a list of protein changes; a single change that cannot be planned (for example a wrong
+/// reference residue) is reported in its own reaction entry.
+pub fn design_mutagenesis_batch(doc: &DnaDoc, feature: &Feature, input: &str, opts: MutagenesisOptions) -> Result<Vec<MutReaction>, String> {
+    let changes = parse_mutation_list(input)?;
+    Ok(plan_mutagenesis(doc, feature, &changes, opts))
+}
+
+/// Like [`design_mutagenesis_batch`] for already parsed protein changes: plan every change,
+/// merge proximal changes into the fewest reactions, and design each reaction.
+pub fn plan_mutagenesis(doc: &DnaDoc, feature: &Feature, changes: &[ProteinMutation], opts: MutagenesisOptions) -> Vec<MutReaction> {
+    let mut errors: Vec<MutReaction> = Vec::new();
+    let mut plans: Vec<MutPlan> = Vec::new();
+    for pm in changes {
+        match plan_mutation_opts(doc, feature, pm, opts) {
+            Ok(p) => {
+                if let Some(q) = plans.iter().find(|q| q.mutation.pos == p.mutation.pos) {
+                    // two different changes at one residue cannot be made together; the same
+                    // change listed twice (after the Ignore WT check) is simply skipped
+                    if q.mutation.to != p.mutation.to {
+                        errors.push(MutReaction {
+                            label: p.mutation.label(),
+                            changes: vec![p.mutation.clone()],
+                            outcome: Err(tf(
+                                "Residue {} is already changed by {} — give one change per residue.",
+                                &[&p.mutation.pos.to_string(), &q.mutation.label()],
+                            )),
+                        });
+                    }
+                    continue;
+                }
+                plans.push(p);
+            }
+            Err(e) => errors.push(MutReaction { label: pm.label(), changes: vec![pm.clone()], outcome: Err(e) }),
+        }
+    }
+    // template order, then the fewest reactions: greedy left-to-right clustering that adds each
+    // change to the open reaction while the merged design stays valid (a span constraint like
+    // this is monotone, so greedy gives the minimum number of reactions)
+    plans.sort_by_key(|p| p.codon_doc_pos.iter().copied().min().unwrap_or(0));
+    let mut clusters: Vec<MutSet> = Vec::new();
+    for plan in plans {
+        if let Some(cur) = clusters.last_mut() {
+            let mut cand = cur.clone();
+            cand.plans.push(plan.clone());
+            if can_merge(doc, feature, &cand) {
+                *cur = cand;
+                continue;
+            }
+        }
+        clusters.push(MutSet::single(plan));
+    }
+    // listed in protein order (a reverse-strand gene reads against the template order)
+    clusters.sort_by_key(|s| s.plans.iter().map(|p| p.mutation.pos).min().unwrap_or(0));
+    let mut out: Vec<MutReaction> = clusters
+        .into_iter()
+        .map(|mut set| {
+            // changes of one reaction are listed in protein order (5' -> 3' of the coding gene)
+            set.plans.sort_by_key(|p| p.mutation.pos);
+            let outcome = design_mutagenesis_set(doc, feature, &set);
+            MutReaction { changes: set.plans.iter().map(|p| p.mutation.clone()).collect(), label: set.label(), outcome }
+        })
+        .collect();
+    out.extend(errors);
+    out
+}
+
+/// True when the changes of `set` can be made in one reaction: their codons stay within the
+/// merge window and the merged whole-plasmid Gibson design validates with primers no longer
+/// than [`MAX_MUT_PRIMER`] bases.
+fn can_merge(doc: &DnaDoc, feature: &Feature, set: &MutSet) -> bool {
+    let (lo, hi) = set.span();
+    if hi < lo || hi - lo + 1 > MERGE_WINDOW_BP {
+        return false;
+    }
+    let g = design_mutagenesis_gibson(doc, feature, set);
+    g.ok && g.primers.first().map(|p| p.len() <= MAX_MUT_PRIMER).unwrap_or(false)
+}
+
+/// The two strategy designs of one reaction: Gibson whole-plasmid inverse PCR, and Golden Gate
+/// with the first 4-nt-overhang Type IIS enzyme whose design validates.
+fn design_mutagenesis_set(doc: &DnaDoc, feature: &Feature, set: &MutSet) -> Result<Vec<DesignResult>, String> {
+    let gibson = design_mutagenesis_gibson(doc, feature, set);
     // Golden Gate: BsaI first; when it cannot be used (for example an internal BsaI site in the
     // plasmid, a palindromic overhang or too small a plasmid) try the other 4-nt-overhang Type IIS
     // enzymes and keep the first validated design.
     let mut gg_ok: Option<DesignResult> = None;
     let mut gg_first_fail: Option<DesignResult> = None;
     for enzyme in ["BsaI", "BsmBI", "BbsI", "PaqCI", "BtgZI"] {
-        if type_iis(enzyme).map(|t| t.oh_len == 4).unwrap_or(false) == false {
+        if !type_iis(enzyme).map(|t| t.oh_len == 4).unwrap_or(false) {
             continue;
         }
-        let r = design_mutagenesis_gg(doc, feature, &plan, enzyme);
+        let r = design_mutagenesis_gg(doc, feature, set, enzyme);
         if r.ok {
             gg_ok = Some(r);
             break;
@@ -1748,7 +2069,7 @@ pub fn design_mutagenesis_opts(doc: &DnaDoc, feature: &Feature, input: &str, opt
             gg_first_fail = Some(r);
         }
     }
-    let gg = gg_ok.or(gg_first_fail).unwrap_or_else(|| design_mutagenesis_gg(doc, feature, &plan, "BsaI"));
+    let gg = gg_ok.or(gg_first_fail).unwrap_or_else(|| design_mutagenesis_gg(doc, feature, set, "BsaI"));
     Ok(vec![gibson, gg])
 }
 
@@ -2166,6 +2487,12 @@ mod tests {
             assert!(ja[0].process.is_some() && ja[1].process.is_some());
             let err = parse_protein_mutation("nonsense").unwrap_err();
             assert!(err.contains("タンパク質変異ではありません"), "{}", err);
+            // a merged reaction is translated too
+            let merged = design_mutagenesis_batch(&d, &f, "A2V, E4K", MutagenesisOptions::default()).unwrap();
+            let md = merged[0].outcome.as_ref().unwrap();
+            let des = md[0].design.as_ref().unwrap();
+            assert!(des.contains("コドン 2（GCT）→ V（[[GTT]]）= [[A2V]]; コドン 4（GAA）→ K（[[AAA]]）= [[E4K]]; DNA 変化 [[5C>T 10G>A]]"), "{}", des);
+            assert!(md[0].title.starts_with("Gibson 変異導入") && md[0].title.contains("A2V + E4K"), "{}", md[0].title);
         });
         crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
             let zh = design_mutagenesis(&d, &f, "A3V").unwrap();
@@ -2173,10 +2500,153 @@ mod tests {
             assert!(zh[1].title.starts_with("Golden Gate (BsaI) 诱变"), "{}", zh[1].title);
             assert!(zh[0].steps.iter().any(|s| s.contains("全质粒反向 PCR")), "{:?}", zh[0].steps);
             assert_eq!(zh[0].key_parameter_lines()[0].0, "产物大小");
+            let merged = design_mutagenesis_batch(&d, &f, "A2V, E4K", MutagenesisOptions::default()).unwrap();
+            let md = merged[0].outcome.as_ref().unwrap();
+            let des = md[0].design.as_ref().unwrap();
+            assert!(des.contains("密码子 2（GCT）→ V（[[GTT]]）= [[A2V]]; 密码子 4（GAA）→ K（[[AAA]]）= [[E4K]]; DNA 改变 [[5C>T 10G>A]]"), "{}", des);
+            assert!(md[0].title.starts_with("Gibson 诱变") && md[0].title.contains("A2V + E4K"), "{}", md[0].title);
+            assert!(md[1].title.starts_with("Golden Gate (BsaI) 诱变"), "{}", md[1].title);
         });
         // English is the default and unchanged
         assert!(en[0].title.starts_with("Gibson mutagenesis"));
         assert!(en[0].protocol_text().contains("Key parameters:"));
+    }
+
+
+    #[test]
+    fn dna_change_text_uses_each_changed_base_own_position() {
+        // A2W: GCT → TGG changes all three codon bases; each base is reported at its own position
+        // (the printed protocol used to repeat the first position three times: 4G>T 4C>G 4T>G)
+        let (d, f) = plasmid_doc();
+        let res = design_mutagenesis(&d, &f, "A2W").unwrap();
+        let design = res[0].design.as_ref().expect("design text");
+        assert!(design.contains("DNA change [[4G>T 5C>G 6T>G]]"), "{}", design);
+        assert!(res[0].steps[0].contains("DNA change 4G>T 5C>G 6T>G."), "{}", res[0].steps[0]);
+        assert!(res[1].steps[0].contains("DNA change 4G>T 5C>G 6T>G."), "{}", res[1].steps[0]);
+        assert!(res[0].validations[0].detail.contains("c.4G>T 5C>G 6T>G"), "{}", res[0].validations[0].detail);
+        // every changed base sits at its own primer position and is marked
+        let fp = &res[0].primers[0];
+        assert_eq!(fp.mismatches.len(), 3, "{:?}", fp.mismatches);
+        assert!(res[0].protocol_text().contains("4G>T 5C>G 6T>G"));
+    }
+
+    #[test]
+    fn proximal_changes_merge_into_one_reaction_with_one_primer_pair() {
+        let (d, f) = plasmid_doc();
+        // A2V (codon 2, positions 3..6) and E4K (codon 4, positions 9..12) are two codons apart
+        let rs = design_mutagenesis_batch(&d, &f, "A2V, E4K", MutagenesisOptions::default()).unwrap();
+        assert_eq!(rs.len(), 1, "one reaction for two proximal changes: {:?}", rs.iter().map(|r| &r.label).collect::<Vec<_>>());
+        let r = &rs[0];
+        assert!(r.merged(), "the reaction merges two changes");
+        assert_eq!(r.label, "A2V + E4K");
+        assert_eq!(r.changes.iter().map(|c| c.label()).collect::<Vec<_>>(), vec!["A2V", "E4K"]);
+        let designs = r.outcome.as_ref().expect("designs");
+        assert_eq!(designs.len(), 2, "Gibson and Golden Gate designs for the one reaction");
+        let g = &designs[0];
+        assert!(g.ok, "merged Gibson design must validate: {:#?}", g.validations);
+        assert_eq!(g.primers.len(), 2, "one primer pair carries both changes");
+        assert!(g.primers[0].name.ends_with("_Mut_A2V_E4K_F") && g.primers[1].name.ends_with("_Mut_A2V_E4K_R"), "{} / {}", g.primers[0].name, g.primers[1].name);
+        assert_eq!(g.primers[0].mismatches.len(), 2, "both changed bases are marked in the forward primer: {:?}", g.primers[0].mismatches);
+        assert!(g.primers[1].mismatches.is_empty());
+        assert!(g.title.contains("A2V + E4K") && g.title.contains("GCT → GTT, GAA → AAA"), "{}", g.title);
+        assert!(g.primers[0].note.contains("A2V + E4K") && g.primers[0].note.contains("GCT → GTT, GAA → AAA"), "{}", g.primers[0].note);
+        let design = g.design.as_ref().expect("design text");
+        assert!(design.contains("codon 2 (GCT) → V ([[GTT]]) = [[A2V]]; codon 4 (GAA) → K ([[AAA]]) = [[E4K]]; DNA change [[5C>T 10G>A]]"), "{}", design);
+        assert!(g.steps[0].starts_with("Design: codon 2 (GCT) → V (GTT) = A2V; codon 4 (GAA) → K (AAA) = E4K; DNA change 5C>T 10G>A."), "{}", g.steps[0]);
+        let proc = g.process.as_ref().expect("process");
+        assert_eq!(proc.fragments[0].mutation, Some(("A2V + E4K".to_string(), "GCT → GTT, GAA → AAA".to_string())));
+        assert!(proc.product_name.contains("(A2V + E4K)"), "{}", proc.product_name);
+        // Golden Gate: the overhang sits on A2V and E4K travels in the 3' annealing part of fragment A's forward primer
+        let gg = &designs[1];
+        assert!(gg.ok, "merged Golden Gate design must validate: {:#?} messages {:?}", gg.validations, gg.messages);
+        assert_eq!(gg.primers.len(), 4);
+        assert!(gg.primers[0].name.ends_with("_Mut_A2V_E4K_A_F"), "{}", gg.primers[0].name);
+        assert_eq!(gg.primers[0].mismatches.len(), 2, "{:?}", gg.primers[0].mismatches);
+        assert_eq!(gg.primers[3].mismatches.len(), 1, "fragment B's reverse primer carries only the overhang change: {:?}", gg.primers[3].mismatches);
+        assert!(gg.title.contains("A2V + E4K") && gg.title.contains("GCT → GTT, GAA → AAA"), "{}", gg.title);
+        // the merged product is exactly the doubly mutated plasmid
+        let pms = parse_mutation_list("A2V, E4K").unwrap();
+        let set = MutSet { plans: pms.iter().map(|pm| plan_mutation(&d, &f, pm).unwrap()).collect() };
+        let mdoc = set.mutated_doc(&d);
+        let prot = crate::mutations::translate_feature(&f, &crate::mutations::feature_dna(&f, &mdoc.seq, mdoc.len()));
+        assert!(prot.starts_with("MVAK"), "{}", prot);
+    }
+
+    #[test]
+    fn mutagenesis_designer_minimises_the_reactions_of_a_batch() {
+        let (d, f) = plasmid_doc();
+        // A2V, E4K, F5L span 12 bp and go into one reaction; K8R is 21 bp from A2V and gets its own
+        let rs = design_mutagenesis_batch(&d, &f, "A2V, E4K, F5L, K8R", MutagenesisOptions::default()).unwrap();
+        assert_eq!(rs.len(), 2, "two reactions for four changes: {:?}", rs.iter().map(|r| (&r.label, r.merged())).collect::<Vec<_>>());
+        assert_eq!(rs[0].label, "A2V + E4K + F5L");
+        assert_eq!(rs[0].changes.len(), 3);
+        assert_eq!(rs[1].label, "K8R");
+        assert!(!rs[1].merged());
+        for r in &rs {
+            let ds = r.outcome.as_ref().expect("designs");
+            assert_eq!(ds.len(), 2);
+            for x in ds {
+                assert!(x.ok, "{} failed: {:?} {:#?}", x.title, x.messages, x.validations);
+            }
+        }
+        // distant changes stay separate reactions
+        let rs = design_mutagenesis_batch(&d, &f, "A2V, K8R", MutagenesisOptions::default()).unwrap();
+        assert_eq!(rs.len(), 2);
+        assert!(rs.iter().all(|r| !r.merged()));
+        // the input order does not matter: the designer works in template order
+        let rs2 = design_mutagenesis_batch(&d, &f, "K8R, E4K, A2V", MutagenesisOptions::default()).unwrap();
+        assert_eq!(rs2.iter().map(|r| r.label.clone()).collect::<Vec<_>>(), vec!["A2V + E4K".to_string(), "K8R".to_string()]);
+        // a single change is one reaction, with the same designs as before
+        let one = design_mutagenesis_batch(&d, &f, "A3V", MutagenesisOptions::default()).unwrap();
+        assert_eq!(one.len(), 1);
+        assert!(!one[0].merged() && one[0].label == "A3V");
+        let plain = design_mutagenesis(&d, &f, "A3V").unwrap();
+        let via_batch = one[0].outcome.as_ref().unwrap();
+        for (a, b) in plain.iter().zip(via_batch.iter()) {
+            assert_eq!(a.primers.iter().map(|p| &p.name).collect::<Vec<_>>(), b.primers.iter().map(|p| &p.name).collect::<Vec<_>>());
+            assert_eq!(a.title, b.title);
+        }
+    }
+
+    #[test]
+    fn proximal_changes_merge_on_a_reverse_strand_cds() {
+        let d = gfp();
+        let f = d.features.iter().find(|f| f.is_cds() && f.name == "araC").expect("araC CDS").clone();
+        assert_eq!(f.directionality, 2);
+        // araC: M A E A Q N D P L L P G … — L9M and P11A are one codon apart; E27K is far away
+        let rs = design_mutagenesis_batch(&d, &f, "L9M, P11A, E27K", MutagenesisOptions::default()).unwrap();
+        assert_eq!(rs.len(), 2, "{:?}", rs.iter().map(|r| &r.label).collect::<Vec<_>>());
+        assert_eq!(rs[0].label, "L9M + P11A", "{:?}", rs[0].changes);
+        assert!(rs[0].merged());
+        let ds = rs[0].outcome.as_ref().unwrap();
+        for x in ds {
+            assert!(x.ok, "{} failed: {:?} {:#?}", x.title, x.messages, x.validations);
+        }
+        let pms = parse_mutation_list("L9M, P11A").unwrap();
+        let set = MutSet { plans: pms.iter().map(|pm| plan_mutation(&d, &f, pm).unwrap()).collect() };
+        let mdoc = set.mutated_doc(&d);
+        let prot = crate::mutations::translate_feature(&f, &crate::mutations::feature_dna(&f, &mdoc.seq, mdoc.len()));
+        assert!(prot.starts_with("MAEAQNDPMLAG"), "{}", &prot[..12]);
+        let separate = rs[1].outcome.as_ref().unwrap();
+        for x in separate {
+            assert!(x.ok, "{} failed: {:?} {:#?}", x.title, x.messages, x.validations);
+        }
+    }
+
+    #[test]
+    fn mutagenesis_designer_reports_bad_changes_per_entry() {
+        let (d, f) = plasmid_doc();
+        let rs = design_mutagenesis_batch(&d, &f, "A2V, G2V, A2D, E4K", MutagenesisOptions::default()).unwrap();
+        // G2V (residue 2 is A) is an error entry; A2D conflicts with A2V; E4K merges with A2V
+        assert_eq!(rs.len(), 3, "{:?}", rs.iter().map(|r| (&r.label, r.outcome.is_ok())).collect::<Vec<_>>());
+        assert_eq!(rs[0].label, "A2V + E4K");
+        assert!(rs[0].outcome.is_ok());
+        let e1 = rs[1].outcome.as_ref().unwrap_err();
+        assert!(e1.contains("Ignore WT") && e1.contains("not G"), "{}", e1);
+        let e2 = rs[2].outcome.as_ref().unwrap_err();
+        assert!(e2.contains("one change per residue") && e2.contains("A2V"), "{}", e2);
+        // an unparsable list is a list error
+        assert!(design_mutagenesis_batch(&d, &f, "A2V, nonsense", MutagenesisOptions::default()).is_err());
     }
 
 }

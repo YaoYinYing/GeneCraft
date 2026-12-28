@@ -51,6 +51,8 @@ struct Line {
 enum Out {
     Line(Line),
     Figure { diagram: Diagram, caption: String },
+    /// New page: every design of a multi-design protocol starts at the top of its own page.
+    PageBreak,
 }
 
 fn wrap_chars(s: &str, max: usize) -> Vec<String> {
@@ -176,7 +178,7 @@ fn build_output(results: &[DesignResult]) -> Vec<Out> {
     }
     for (ri, res) in results.iter().enumerate() {
         if ri > 0 {
-            out.push(Out::Line(Line { style: Style::Normal, runs: Vec::new(), space_before: 0.0 }));
+            out.push(Out::PageBreak);
         }
         push_text(&mut out, Style::Title, &res.title, 0.0);
         let keys = res.key_parameter_lines();
@@ -409,11 +411,25 @@ fn pdf_from_output(out: &[Out], title: &str) -> Vec<u8> {
                 page.y = oy - 8.0;
                 page.used = true;
             }
+            Out::PageBreak => {
+                if pages.last().unwrap().used {
+                    pages.push(new_page());
+                }
+            }
         }
     }
     // drop trailing empty page
     while pages.len() > 1 && !pages.last().unwrap().used {
         pages.pop();
+    }
+    // page number at the foot of every page ("1 / 2")
+    let total = pages.len();
+    for (i, p) in pages.iter_mut().enumerate() {
+        let label = format!("{} / {}", i + 1, total);
+        let w = builtin_width(&label, 8.0, false, false);
+        p.content.extend_from_slice(b"0.45 0.45 0.45 rg\n");
+        flush_text(p, "F1", 8.0, (PAGE_W - w) / 2.0, 24.0, label.as_bytes());
+        p.content.extend_from_slice(b"0 0 0 rg\n");
     }
     // ---- assemble PDF objects ----
     // 1 Catalog, 2 Pages, 3 F1, 4 F2, 5 F3, 6 Info, then per page i: 7+2i page, 8+2i content
@@ -568,6 +584,7 @@ fn docx_from_output(out: &[Out]) -> Vec<u8> {
                 let safe_name = crate::xlsx::xml_escape(caption).replace('"', "&quot;");
                 body.push_str(&docx_pic_par(&rid, k as u32, &safe_name, cx, cy));
             }
+            Out::PageBreak => body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"),
         }
     }
     let doc = format!(
@@ -715,6 +732,36 @@ mod tests {
         let count_pos = bt.find("/Count ").unwrap();
         let n_pages: usize = bt[count_pos + 7..].split_whitespace().next().unwrap().parse().unwrap();
         assert!(n_pages >= 2, "long protocols paginate: {} pages", n_pages);
+    }
+
+    #[test]
+    fn every_design_of_a_protocol_starts_on_a_new_page_with_page_numbers() {
+        let a = sample();
+        let mut b = sample();
+        b.title = "Second design".into();
+        let pdf = protocol_pdf(&[a.clone(), b.clone()]);
+        let text = String::from_utf8_lossy(&pdf);
+        let count_pos = text.find("/Count ").unwrap();
+        let n_pages: usize = text[count_pos + 7..].split_whitespace().next().unwrap().parse().unwrap();
+        assert_eq!(n_pages, 2, "two designs → two pages, each design starting at the top of its page");
+        // content streams: the second design's title opens the second page, not the first
+        let streams: Vec<&str> = text.split("\nstream\n").collect();
+        assert!(streams.len() >= 3, "two page content streams");
+        assert!(streams[1].contains("Key parameters") && !streams[1].contains("Second design"), "page 1 holds only the first design");
+        assert!(streams[2].contains("Second design") && streams[2].contains("Key parameters"), "page 2 opens with the second design");
+        // a page number sits at the foot of each page
+        assert!(streams[1].contains("(1 / 2) Tj") && streams[2].contains("(2 / 2) Tj"), "page numbers 1 / 2 and 2 / 2");
+        // Word: a page break between the designs
+        let docx = protocol_docx(&[a, b]);
+        let parts = crate::xlsx::zip_unpack(&docx).unwrap();
+        let doc = String::from_utf8_lossy(&parts.iter().find(|(n, _)| n == "word/document.xml").unwrap().1).to_string();
+        assert_eq!(doc.matches("<w:br w:type=\"page\"/>").count(), 1, "one page break between the two designs");
+        // a single design has no page break
+        let one = protocol_pdf(&[sample()]);
+        let t1 = String::from_utf8_lossy(&one);
+        let cp = t1.find("/Count ").unwrap();
+        let np: usize = t1[cp + 7..].split_whitespace().next().unwrap().parse().unwrap();
+        assert_eq!(np, 1);
     }
 
     #[test]

@@ -20,16 +20,18 @@ pub enum PrefsTab {
     Panels,
     Map,
     Sequence,
+    Primers,
     Tour,
 }
 
 impl PrefsTab {
-    pub const ALL: [PrefsTab; 6] = [
+    pub const ALL: [PrefsTab; 7] = [
         PrefsTab::Appearance,
         PrefsTab::Language,
         PrefsTab::Panels,
         PrefsTab::Map,
         PrefsTab::Sequence,
+        PrefsTab::Primers,
         PrefsTab::Tour,
     ];
     /// English label of the tag (also the translation key).
@@ -40,6 +42,7 @@ impl PrefsTab {
             PrefsTab::Panels => "Panels",
             PrefsTab::Map => "Map view",
             PrefsTab::Sequence => "Sequence view",
+            PrefsTab::Primers => "Primers",
             PrefsTab::Tour => "Tour",
         }
     }
@@ -70,6 +73,7 @@ pub fn prefs_dialog(
     show_sidebar: &mut bool,
     show_desc_panel: &mut bool,
     tour_on_start: &mut bool,
+    tm_model: &mut genecraft::sequtil::TmModel,
     doc: Option<&mut DnaDoc>,
     actions: &mut Vec<Action>,
 ) -> bool {
@@ -164,6 +168,17 @@ pub fn prefs_dialog(
                             ui.add(egui::Label::new(egui::RichText::new(tr("Open a document to change its map and sequence options.")).size(11.5).color(theme::TEXT_FAINT())).wrap());
                         }
                     },
+                    PrefsTab::Primers => {
+                        ui.label(egui::RichText::new(tr("Melting-temperature model for primer Tm values")).size(12.0).color(theme::TEXT_MUTED()));
+                        ui.add_space(4.0);
+                        for m in genecraft::sequtil::TmModel::ALL {
+                            if choice(ui, tr(m.label()), *tm_model == m) {
+                                *tm_model = m;
+                            }
+                        }
+                        hint(ui, tr(tm_model.hint()));
+                        hint(ui, tr("All models use 50 mM Na⁺ and 250 nM oligo. The choice applies to every primer Tm: primer list, primer design, order sheet and exported protocols."));
+                    }
                     PrefsTab::Tour => {
                         ui.checkbox(tour_on_start, tr("Show the quick tour on startup"));
                         ui.add_space(8.0);
@@ -263,6 +278,7 @@ mod tests {
         show_sidebar: &mut bool,
         show_desc_panel: &mut bool,
         tour_on_start: &mut bool,
+        tm_model: &mut genecraft::sequtil::TmModel,
         doc: Option<&mut DnaDoc>,
         actions: &mut Vec<Action>,
         events: Vec<egui::Event>,
@@ -275,17 +291,17 @@ mod tests {
         let mut doc = doc;
         let mut open = true;
         let out = ctx.run(input, |ctx| {
-            open = prefs_dialog(ctx, tab, theme_mode, cb, show_sidebar, show_desc_panel, tour_on_start, doc.as_deref_mut(), actions);
+            open = prefs_dialog(ctx, tab, theme_mode, cb, show_sidebar, show_desc_panel, tour_on_start, tm_model, doc.as_deref_mut(), actions);
         });
         (out, open)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn click_at(ctx: &egui::Context, at: egui::Pos2, tab: &mut PrefsTab, theme_mode: &mut theme::ThemeMode, cb: &mut bool, sidebar: &mut bool, desc: &mut bool, tour: &mut bool, doc: &mut DnaDoc, actions: &mut Vec<Action>) -> (egui::FullOutput, bool) {
+    fn click_at(ctx: &egui::Context, at: egui::Pos2, tab: &mut PrefsTab, theme_mode: &mut theme::ThemeMode, cb: &mut bool, sidebar: &mut bool, desc: &mut bool, tour: &mut bool, tm: &mut genecraft::sequtil::TmModel, doc: &mut DnaDoc, actions: &mut Vec<Action>) -> (egui::FullOutput, bool) {
         let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
         let release = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
-        let _ = frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, Some(doc), actions, vec![egui::Event::PointerMoved(at), press]);
-        frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, Some(doc), actions, vec![release])
+        let _ = frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, tm, Some(doc), actions, vec![egui::Event::PointerMoved(at), press]);
+        frame(ctx, tab, theme_mode, cb, sidebar, desc, tour, tm, Some(doc), actions, vec![release])
     }
 
     #[test]
@@ -293,9 +309,10 @@ mod tests {
         let ctx = test_ctx();
         let mut doc = crate::test_fixtures::pbad30();
         let (mut tab, mut theme_mode, mut cb, mut sidebar, mut desc, mut tour) = (PrefsTab::default(), theme::ThemeMode::System, false, true, true, false);
+        let mut tm = genecraft::sequtil::TmModel::default();
         let mut actions: Vec<Action> = Vec::new();
-        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
-        let (out, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, Vec::new());
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut actions, Vec::new());
+        let (out, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut actions, Vec::new());
         assert!(open);
         let all = texts(&out.shapes);
         // every group is a tag in the left column
@@ -312,7 +329,7 @@ mod tests {
 
         // clicking a tag opens its group: Map view shows the map options of the open document
         let r = text_rect(&out.shapes, "Map view").expect("the Map view tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Map);
         let all = texts(&out.shapes);
         for label in ["Show Enzymes", "Show Features", "Show Primers", "Show Colors", "Show Feature Labels", "Show Enzyme Labels", "Show Primer Labels", "Show Translations"] {
@@ -322,7 +339,7 @@ mod tests {
 
         // the Panels tag shows its two switches and nothing from the map group
         let r = text_rect(&out.shapes, "Panels").expect("the Panels tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Panels);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Project Panel") && all.iter().any(|s| s == "Description Panel"));
@@ -330,12 +347,31 @@ mod tests {
 
         // Sequence view and Tour groups
         let r = text_rect(&out.shapes, "Sequence view").expect("the Sequence view tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Sequence);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Show Reverse Complement (Sequence View)") && all.iter().any(|s| s == "Show All Sites in Sequence View"));
+        // the Primers group lists the Tm models; clicking one selects it
+        let r = text_rect(&out.shapes, "Primers").expect("the Primers tag");
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
+        assert_eq!(tab, PrefsTab::Primers);
+        let all = texts(&out.shapes);
+        for m in genecraft::sequtil::TmModel::ALL {
+            let label = m.label();
+            assert!(all.iter().any(|s| s == label), "Tm model choice `{}` is shown: {:?}", label, all);
+        }
+        assert!(all.iter().any(|s| s.contains("unified 1998 parameters")), "the hint explains the selected model: {:?}", all);
+        assert_eq!(tm, genecraft::sequtil::TmModel::SantaLucia, "the default model is selected");
+        let r = text_rect(&out.shapes, genecraft::sequtil::TmModel::Wallace.label()).expect("the Wallace rule choice");
+        let _ = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
+        assert_eq!(tm, genecraft::sequtil::TmModel::Wallace, "clicking a model selects it");
+        assert!(!all.iter().any(|s| s == "Show the quick tour on startup"), "tour options are in their own group");
+        let (out, _) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut actions, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s.contains("2(A+T) + 4(G+C)")), "the hint follows the selected model: {:?}", all);
+
         let r = text_rect(&out.shapes, "Tour").expect("the Tour tag");
-        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut doc, &mut actions);
+        let (out, _) = click_at(&ctx, r.center(), &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, &mut doc, &mut actions);
         assert_eq!(tab, PrefsTab::Tour);
         let all = texts(&out.shapes);
         assert!(all.iter().any(|s| s == "Show the quick tour on startup") && all.iter().any(|s| s == "Start the Tour"));
@@ -344,8 +380,8 @@ mod tests {
         let r = text_rect(&out.shapes, "Close").expect("the Close button");
         let press = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
         let release = egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
-        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![egui::Event::PointerMoved(r.center()), press]);
-        let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, Some(&mut doc), &mut actions, vec![release]);
+        let _ = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut actions, vec![egui::Event::PointerMoved(r.center()), press]);
+        let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut actions, vec![release]);
         assert!(!open, "the Close button closes the preferences window");
     }
 }

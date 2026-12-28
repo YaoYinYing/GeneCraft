@@ -162,9 +162,240 @@ pub fn tm_nn(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
     tm
 }
 
-/// Default Tm (50 mM Na+, 250 nM oligo).
+/// Upper-case A/C/G/T bases of a sequence (other characters, such as ambiguous codes, are skipped).
+fn clean_bases(seq: &[u8]) -> Vec<u8> {
+    seq.iter().map(|b| b.to_ascii_uppercase()).filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T')).collect()
+}
+
+/// Wallace rule Tm = 2(A+T) + 4(G+C), °C (only meaningful for short oligomers).
+pub fn tm_wallace(seq: &[u8]) -> f64 {
+    let s = clean_bases(seq);
+    if s.is_empty() {
+        return 0.0;
+    }
+    let gc = s.iter().filter(|&&b| b == b'G' || b == b'C').count() as f64;
+    2.0 * (s.len() as f64 - gc) + 4.0 * gc
+}
+
+/// GC-content Tm estimate: 81.5 + 16.6·log10[Na⁺] + 0.41·GC% − 675/N (Marmur & Doty 1962;
+/// Schildkraut & Lifson 1965; Chester & Marshak 1993).
+pub fn tm_gc(seq: &[u8], na_mm: f64) -> f64 {
+    let s = clean_bases(seq);
+    let n = s.len();
+    if n == 0 {
+        return 0.0;
+    }
+    81.5 + 16.6 * (na_mm / 1000.0).max(1e-6).log10() + 0.41 * gc_content(&s) - 675.0 / n as f64
+}
+
+/// Nearest-neighbour Tm with the length-dependent salt correction 0.368·(N−1)·ln[Na⁺] (SantaLucia
+/// 1998 unified parameters, the default salt correction of Biopython's `Tm_NN`). A
+/// self-complementary sequence gets the symmetry entropy correction (−1.4 cal/mol/K); sequences
+/// shorter than 8 bases use the Wallace rule.
+pub fn tm_nn_salt_ln(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
+    let s = clean_bases(seq);
+    let n = s.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n < 8 {
+        return tm_wallace(&s);
+    }
+    let (dh, mut ds) = nn_terms(&s);
+    if revcomp(&s) == s {
+        ds -= 1.4;
+    }
+    ds += 0.368 * (n as f64 - 1.0) * (na_mm / 1000.0).max(1e-6).ln();
+    let r = 1.987;
+    let ct = primer_nm * 1e-9;
+    let denom = ds + r * (ct / 4.0).ln();
+    if denom == 0.0 {
+        return 0.0;
+    }
+    (dh * 1000.0) / denom - 273.15
+}
+
+/// Nearest-neighbour stack parameters (ΔH kcal/mol, ΔS cal/(mol·K)) of Breslauer et al. (1986),
+/// keyed by the top-strand dinucleotide (the `DNA_NN1` table of Biopython).
+fn breslauer_stack(a: u8, b: u8) -> (f64, f64) {
+    match (a, b) {
+        (b'A', b'A') | (b'T', b'T') => (-9.1, -24.0),
+        (b'A', b'T') => (-8.6, -23.9),
+        (b'T', b'A') => (-6.0, -16.9),
+        (b'C', b'A') | (b'T', b'G') => (-5.8, -12.9),
+        (b'G', b'T') | (b'A', b'C') => (-6.5, -17.3),
+        (b'C', b'T') | (b'A', b'G') => (-7.8, -20.8),
+        (b'G', b'A') | (b'T', b'C') => (-5.6, -13.5),
+        (b'C', b'G') => (-11.9, -27.8),
+        (b'G', b'C') => (-11.1, -26.7),
+        _ => (-11.0, -26.6), // GG / CC
+    }
+}
+
+/// Nearest-neighbour Tm with the Breslauer et al. (1986) stack parameters, the initiation entropy
+/// of duplexes with at least one G·C pair (−16.8, or −20.1 for all-A/T) and the 16.6·log10[Na⁺]
+/// salt correction. A self-complementary sequence gets the symmetry correction (−1.3 cal/mol/K);
+/// sequences shorter than 8 bases use the Wallace rule.
+pub fn tm_breslauer(seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
+    let s = clean_bases(seq);
+    let n = s.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n < 8 {
+        return tm_wallace(&s);
+    }
+    let mut dh = 0.0;
+    let mut ds = if s.iter().any(|&b| b == b'G' || b == b'C') { -16.8 } else { -20.1 };
+    for w in s.windows(2) {
+        let (h, e) = breslauer_stack(w[0], w[1]);
+        dh += h;
+        ds += e;
+    }
+    if revcomp(&s) == s {
+        ds -= 1.3;
+    }
+    let r = 1.987;
+    let ct = primer_nm * 1e-9;
+    let denom = ds + r * (ct / 4.0).ln();
+    if denom == 0.0 {
+        return 0.0;
+    }
+    (dh * 1000.0) / denom - 273.15 + 16.6 * (na_mm / 1000.0).max(1e-6).log10()
+}
+
+/// Melting-temperature model used for primer Tm values throughout GeneCraft (50 mM Na⁺,
+/// 250 nM oligo). Chosen in Preferences → Primers; `settings.tm_model` stores its code.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TmModel {
+    /// SantaLucia 1998 unified nearest-neighbour parameters with the 16.6·log10[Na⁺] salt correction (GeneCraft's default).
+    #[default]
+    SantaLucia = 0,
+    /// SantaLucia 1998 nearest-neighbour parameters with the 0.368·(N−1)·ln[Na⁺] salt correction.
+    SantaLuciaSaltLn = 1,
+    /// Breslauer et al. 1986 nearest-neighbour parameters with the 16.6·log10[Na⁺] salt correction.
+    Breslauer = 2,
+    /// GC-content formula: 81.5 + 16.6·log10[Na⁺] + 0.41·GC% − 675/N.
+    GcContent = 3,
+    /// Wallace rule: 2(A+T) + 4(G+C) — short oligomers only.
+    Wallace = 4,
+}
+
+impl TmModel {
+    pub const ALL: [TmModel; 5] = [TmModel::SantaLucia, TmModel::SantaLuciaSaltLn, TmModel::Breslauer, TmModel::GcContent, TmModel::Wallace];
+
+    /// Stable code stored in the settings.
+    pub fn code(self) -> &'static str {
+        match self {
+            TmModel::SantaLucia => "santalucia",
+            TmModel::SantaLuciaSaltLn => "santalucia_ln",
+            TmModel::Breslauer => "breslauer86",
+            TmModel::GcContent => "gc",
+            TmModel::Wallace => "wallace",
+        }
+    }
+
+    /// Accepts the stable codes and a few aliases, case-insensitively.
+    pub fn from_code(code: &str) -> Option<TmModel> {
+        let c = code.trim().to_ascii_lowercase().replace(['-', ' '], "_");
+        match c.as_str() {
+            "santalucia" | "santalucia1998" | "santalucia_1998" | "nn" => Some(TmModel::SantaLucia),
+            "santalucia_ln" | "santalucia_salt_ln" | "nn_ln" => Some(TmModel::SantaLuciaSaltLn),
+            "breslauer86" | "breslauer" | "breslauer_1986" => Some(TmModel::Breslauer),
+            "gc" | "gc_content" => Some(TmModel::GcContent),
+            "wallace" => Some(TmModel::Wallace),
+            _ => None,
+        }
+    }
+
+    /// Name shown in the interface.
+    pub fn label(self) -> &'static str {
+        match self {
+            TmModel::SantaLucia => crate::i18n::t("SantaLucia 1998 (16.6·log[Na⁺])"),
+            TmModel::SantaLuciaSaltLn => crate::i18n::t("SantaLucia 1998 (0.368·(N−1)·ln[Na⁺])"),
+            TmModel::Breslauer => crate::i18n::t("Breslauer 1986"),
+            TmModel::GcContent => crate::i18n::t("GC content formula"),
+            TmModel::Wallace => crate::i18n::t("Wallace rule"),
+        }
+    }
+
+    /// One-line explanation of the model (a hint in Preferences).
+    pub fn hint(self) -> &'static str {
+        match self {
+            TmModel::SantaLucia => crate::i18n::t("Nearest-neighbour duplex thermodynamics (unified 1998 parameters) with the classical 16.6·log10[Na⁺] salt correction — GeneCraft's default."),
+            TmModel::SantaLuciaSaltLn => crate::i18n::t("The same nearest-neighbour parameters with the length-dependent 0.368·(N−1)·ln[Na⁺] salt correction (Biopython's default)."),
+            TmModel::Breslauer => crate::i18n::t("The original 1986 nearest-neighbour enthalpy and entropy parameters with the 16.6·log10[Na⁺] salt correction."),
+            TmModel::GcContent => crate::i18n::t("Tm = 81.5 + 16.6·log10[Na⁺] + 0.41·GC% − 675/N — a quick estimate from length and GC content."),
+            TmModel::Wallace => crate::i18n::t("Tm = 2(A+T) + 4(G+C) — only meaningful for short oligomers (about 15 bases or fewer)."),
+        }
+    }
+
+    /// Tm (°C) of `seq` by this model at `na_mm` mM Na⁺ and `primer_nm` nM oligo.
+    pub fn tm(self, seq: &[u8], na_mm: f64, primer_nm: f64) -> f64 {
+        match self {
+            TmModel::SantaLucia => tm_nn(seq, na_mm, primer_nm),
+            TmModel::SantaLuciaSaltLn => tm_nn_salt_ln(seq, na_mm, primer_nm),
+            TmModel::Breslauer => tm_breslauer(seq, na_mm, primer_nm),
+            TmModel::GcContent => tm_gc(seq, na_mm),
+            TmModel::Wallace => tm_wallace(seq),
+        }
+    }
+}
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+static TM_MODEL: AtomicU8 = AtomicU8::new(0);
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only per-thread model override (`with_tm_model`), so a test can switch models
+    /// without changing what tests running in parallel see.
+    static TM_OVERRIDE: std::cell::Cell<Option<TmModel>> = const { std::cell::Cell::new(None) };
+}
+
+/// The Tm model currently selected (default [`TmModel::SantaLucia`]).
+pub fn tm_model() -> TmModel {
+    #[cfg(test)]
+    if let Some(m) = TM_OVERRIDE.with(|c| c.get()) {
+        return m;
+    }
+    match TM_MODEL.load(Ordering::Relaxed) {
+        1 => TmModel::SantaLuciaSaltLn,
+        2 => TmModel::Breslauer,
+        3 => TmModel::GcContent,
+        4 => TmModel::Wallace,
+        _ => TmModel::SantaLucia,
+    }
+}
+
+/// Select the Tm model for primer Tm values (the app saves it in the settings).
+pub fn set_tm_model(m: TmModel) {
+    #[cfg(test)]
+    if TM_OVERRIDE.with(|c| c.get().is_some()) {
+        TM_OVERRIDE.with(|c| c.set(Some(m)));
+        return;
+    }
+    TM_MODEL.store(m as u8, Ordering::Relaxed);
+}
+
+/// Run `f` with the Tm model temporarily set to `m` on this thread (tests).
+#[cfg(test)]
+pub fn with_tm_model<R>(m: TmModel, f: impl FnOnce() -> R) -> R {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TM_OVERRIDE.with(|c| c.set(None));
+        }
+    }
+    TM_OVERRIDE.with(|c| c.set(Some(m)));
+    let _reset = Reset;
+    f()
+}
+
+/// Default Tm (the selected model, 50 mM Na+, 250 nM oligo).
 pub fn tm_default(seq: &[u8]) -> f64 {
-    tm_nn(seq, 50.0, 250.0)
+    tm_model().tm(seq, 50.0, 250.0)
 }
 
 /// Translate DNA with the standard genetic code starting at `frame` (0,1,2) until a stop codon or end.
@@ -535,5 +766,83 @@ mod tests {
     fn tm_reasonable() {
         let tm = tm_default(b"GTCACTGGATCCTTACTTGTACAGCTCGTCCA");
         assert!(tm > 55.0 && tm < 75.0, "tm={tm}");
+    }
+
+    #[test]
+    fn tm_models_match_reference_values() {
+        // 50 mM Na+, 250 nM oligo (C_T/4 term), non-self-complementary sequences. Reference values
+        // computed with a separate script from the published parameter tables: SantaLucia 1998
+        // unified stacks with initiation 0.2/−5.7 and terminal A·T 2.2/6.9 (this agrees with
+        // Biopython's DNA_NN3 to within 0.06 °C; its table uses the 2004 initiation constants
+        // 2.3/4.1 and 0.1/−2.8), Breslauer 1986 stacks with initiation −16.8 (one G·C pair or
+        // more), symmetry −1.3 (identical to Biopython's DNA_NN1), and the GC-content / Wallace
+        // formulas.
+        let seqs: [&[u8]; 5] = [
+            b"CGTTCCAAAGATGTGGGCATGAGCTTAC",
+            b"CAACTCTGGCGCATCGGGCTTCCC",
+            b"GGTAGCGTTGCCAATGATGTTACA",
+            b"GGTCTCACTTCGGTAGCGTTGCCAATGATGTTACAGATGAG",
+            b"TTAACCGGTTAACCGGTTAACCGGTTAC",
+        ];
+        let santalucia = [55.967, 59.918, 51.665, 62.079, 54.846];
+        let salt_ln = [61.874, 65.903, 57.831, 67.451, 60.675];
+        let breslauer = [69.868, 74.841, 63.130, 78.074, 66.938];
+        let gc = [56.296, 59.111, 50.570, 63.439, 54.831];
+        let wallace = [84.0, 80.0, 70.0, 122.0, 82.0];
+        for (i, s) in seqs.iter().enumerate() {
+            let close = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 0.01, "{} of {:?}: got {:.3}, reference {:.3}", what, String::from_utf8_lossy(s), got, want);
+            close(TmModel::SantaLucia.tm(s, 50.0, 250.0), santalucia[i], "SantaLucia 1998");
+            close(TmModel::SantaLuciaSaltLn.tm(s, 50.0, 250.0), salt_ln[i], "SantaLucia 1998 (ln salt)");
+            close(TmModel::Breslauer.tm(s, 50.0, 250.0), breslauer[i], "Breslauer 1986");
+            close(TmModel::GcContent.tm(s, 50.0, 250.0), gc[i], "GC formula");
+            close(TmModel::Wallace.tm(s, 50.0, 250.0), wallace[i], "Wallace rule");
+            // the default model is SantaLucia 1998 with the 16.6·log10[Na⁺] salt correction
+            assert_eq!(tm_default(s), tm_nn(s, 50.0, 250.0));
+        }
+        // the properties dialog's nearest-neighbour Tm is the same calculation for ordinary oligos
+        for s in &seqs[..4] {
+            let p = crate::props::dna_props(s);
+            assert!((p.tm_nn.unwrap() - TmModel::SantaLuciaSaltLn.tm(s, 50.0, 250.0)).abs() < 1e-9);
+            assert!((p.tm_gc - TmModel::GcContent.tm(s, 50.0, 250.0)).abs() < 1e-9);
+            assert!((p.tm_wallace - TmModel::Wallace.tm(s, 50.0, 250.0)).abs() < 1e-9);
+        }
+        // short oligomers: the nearest-neighbour models fall back to the Wallace rule
+        assert_eq!(tm_nn(b"ATCGATC", 50.0, 250.0), tm_wallace(b"ATCGATC"));
+        assert_eq!(tm_breslauer(b"ATCGATC", 50.0, 250.0), tm_wallace(b"ATCGATC"));
+        assert_eq!(tm_nn_salt_ln(b"ATCGATC", 50.0, 250.0), tm_wallace(b"ATCGATC"));
+        assert_eq!(tm_wallace(b"ATCGATC"), 20.0, "2(A+T) + 4(G+C) = 2·4 + 4·3");
+        // empty sequences and ambiguous bases do not panic
+        for m in TmModel::ALL {
+            assert_eq!(m.tm(b"", 50.0, 250.0), 0.0);
+            assert!(m.tm(b"ACGTNNNNACGTACGTACGT", 50.0, 250.0).is_finite());
+        }
+        // self-complementary sequences get the symmetry correction (slightly higher Tm)
+        let pal = b"GCGCGCGCGCGCGCGCGCGCGCGCGCGCGC";
+        assert!(tm_nn_salt_ln(pal, 50.0, 250.0) > 85.0, "symmetry-corrected: {}", tm_nn_salt_ln(pal, 50.0, 250.0));
+        assert!((tm_nn_salt_ln(pal, 50.0, 250.0) - crate::props::dna_props(pal).tm_nn.unwrap()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tm_model_codes_and_the_thread_override() {
+        for m in TmModel::ALL {
+            assert_eq!(TmModel::from_code(m.code()), Some(m));
+        }
+        assert_eq!(TmModel::from_code(" SantaLucia-LN "), Some(TmModel::SantaLuciaSaltLn));
+        assert_eq!(TmModel::from_code("Breslauer"), Some(TmModel::Breslauer));
+        assert_eq!(TmModel::from_code("klingon"), None);
+        assert_eq!(tm_model(), TmModel::SantaLucia, "the default model");
+        let s = b"CAACTCTGGCGCATCGGGCTTCCC";
+        let by_default = tm_default(s);
+        with_tm_model(TmModel::Wallace, || {
+            assert_eq!(tm_model(), TmModel::Wallace);
+            assert_eq!(tm_default(s), 80.0);
+            assert_eq!(tm_default(s), TmModel::Wallace.tm(s, 50.0, 250.0));
+            // switching inside the scope stays local to this thread
+            set_tm_model(TmModel::Breslauer);
+            assert_eq!(tm_model(), TmModel::Breslauer);
+            assert_eq!(tm_default(s), TmModel::Breslauer.tm(s, 50.0, 250.0));
+        });
+        assert_eq!(tm_model(), TmModel::SantaLucia);
+        assert_eq!(tm_default(s), by_default);
     }
 }

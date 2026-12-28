@@ -136,6 +136,8 @@ pub struct Settings {
     pub mutagenesis_recent_species: Vec<String>,
     /// Mutagenesis primer design: skip the wild-type residue check.
     pub mutagenesis_ignore_wt: bool,
+    /// Melting-temperature model for primer Tm values: `santalucia`, `santalucia_ln`, `breslauer86`, `gc` or `wallace`.
+    pub tm_model: String,
     /// Recently opened experiment project folders, most recent first (at most eight).
     pub recent_projects: Vec<String>,
     /// Colour-blind-friendly palette (Okabe–Ito hue families) for status and feature colours.
@@ -157,6 +159,7 @@ impl Default for Settings {
             mutagenesis_species: "ecoli".to_string(),
             mutagenesis_recent_species: Vec::new(),
             mutagenesis_ignore_wt: false,
+            tm_model: "santalucia".to_string(),
             recent_projects: Vec::new(),
             color_blind: false,
         }
@@ -252,6 +255,9 @@ impl Settings {
                         s.color_blind = b;
                     }
                 }
+                "tm_model" => {
+                    s.tm_model = crate::sequtil::TmModel::from_code(v).unwrap_or_default().code().to_string();
+                }
                 "recent_projects" => {
                     let mut list: Vec<String> = Vec::new();
                     for tok in v.split('|') {
@@ -284,6 +290,7 @@ impl Settings {
             ("mutagenesis_species", self.mutagenesis_species.clone()),
             ("mutagenesis_recent_species", self.mutagenesis_recent_species.join(",")),
             ("mutagenesis_ignore_wt", self.mutagenesis_ignore_wt.to_string()),
+            ("tm_model", self.tm_model.clone()),
             ("recent_projects", self.recent_projects.join("|")),
             ("color_blind", self.color_blind.to_string()),
         ]
@@ -305,8 +312,8 @@ impl Settings {
     /// one-time import and by tests).
     pub fn to_text(&self) -> String {
         format!(
-            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\nrecent_projects={}\ncolor_blind={}\n",
-            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.recent_projects.join("|"), self.color_blind
+            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\ntm_model={}\nrecent_projects={}\ncolor_blind={}\n",
+            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.tm_model, self.recent_projects.join("|"), self.color_blind
         )
     }
 
@@ -466,6 +473,7 @@ mod tests {
             mutagenesis_species: "human".to_string(),
             mutagenesis_recent_species: vec!["human".to_string(), "ecoli".to_string()],
             mutagenesis_ignore_wt: true,
+            tm_model: "wallace".to_string(),
             recent_projects: vec!["/home/tester/proj-a".to_string(), "/home/tester/proj b".to_string()],
             color_blind: true,
         };
@@ -496,6 +504,7 @@ mod tests {
         assert_eq!(get("mutagenesis_species"), "human");
         assert_eq!(get("mutagenesis_recent_species"), "human,ecoli");
         assert_eq!(get("mutagenesis_ignore_wt"), "true");
+        assert_eq!(get("tm_model"), "wallace");
         assert_eq!(get("color_blind"), "true");
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
         assert_eq!(count, s.rows().len() as i64, "one row per preference");
@@ -515,9 +524,12 @@ mod tests {
         assert_eq!(m.mutagenesis_species, "minimal");
         assert_eq!(m.mutagenesis_recent_species, vec!["worm", "fly", "rat", "mouse", "human"]);
         assert!(m.mutagenesis_ignore_wt);
-        let bad = Settings::parse("mutagenesis_species=klingon\nmutagenesis_ignore_wt=maybe\n");
+        let bad = Settings::parse("mutagenesis_species=klingon\nmutagenesis_ignore_wt=maybe\ntm_model=klingon\n");
         assert_eq!(bad.mutagenesis_species, "ecoli");
         assert!(!bad.mutagenesis_ignore_wt);
+        assert_eq!(bad.tm_model, "santalucia", "an unknown Tm model falls back to the default");
+        assert_eq!(Settings::parse("tm_model=Breslauer86\n").tm_model, "breslauer86");
+        assert_eq!(Settings::parse("tm_model=santalucia_ln\n").tm_model, "santalucia_ln");
         assert_eq!(Settings::parse("map_watermark=off\nmap_watermark_text=\n").map_watermark, false);
         assert_eq!(Settings::parse("map_watermark_text=\n").map_watermark_text, "");
         assert_eq!(Settings::parse("last_dir=\n").last_dir, None);
