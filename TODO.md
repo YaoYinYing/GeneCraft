@@ -2,6 +2,14 @@
 
 > Temporary campaign checklist for this draft PR. Track progress here while implementing. Move durable contracts and instructions into the owning docs and remove this file before final review.
 
+## Execution mandate — continue until mergeable
+
+The maintainer authorizes the implementing agent to research public manufacturer sources, choose representative products, design the schema and UI, implement, test, push incremental commits to this PR branch and resolve review feedback without intermediate sign-off. Progress comments are asynchronous updates. Continue immediately after posting them. Do not pause at a plan, prototype, first provider, data-only commit, green seed CI or review checkpoint.
+
+- [ ] Keep working in this PR through the complete acceptance checklist. Decide routine engineering tradeoffs independently and document important decisions. Preserve concurrent changes. Refresh main and resolve conflicts without force-pushing.
+- [ ] If an individual page is inaccessible, try the manufacturer's regional sites, official product manuals, technical data sheets or other documented products. Continue with other records and implementation in parallel with unresolved research. Record persistent gaps honestly. Escalate only when all remaining work genuinely requires external access or a mandatory independent decision.
+- [ ] Finish at **READY_TO_MERGE**. Remove the temporary checklist, review the final diff, mark the PR ready, check the latest head against current main, fix failures and actionable review findings, and verify required checks and repository merge requirements. Report the head SHA, evidence and merge status. If an external requirement remains, state it explicitly and do not claim readiness. Do not merge, force-push, bypass protections, tag or publish.
+
 ## 1. Product goal
 
 A researcher can browse enzymes, buffers, master mixes and kits by manufacturer, keep a personal list of products actually used in the lab, and reopen a project with the same reagent information even after a catalog changes. All routine browsing, search and editing work offline.
@@ -33,10 +41,17 @@ These are coverage groups for planning. They do not define legal domicile or res
 | Asia-Pacific | `yeasen` | [Yeasen Biotechnology](https://yeasen.com/) | Off |
 | Asia-Pacific | `bioneer` | [Bioneer](https://bioneer.com/) | Off |
 
-- [ ] Ship all 18 independently selectable catalogs, including the 15 disabled by default. Each must contain at least one identifiable, verified product with a catalog number and a product-specific source. Empty manifests, homepage links alone and synthetic products do not count as coverage.
+- [ ] Ship all 18 independently selectable catalogs, including the 15 disabled by default. Curate multiple distinct, verified products per manufacturer with catalog numbers and product-specific sources. Prioritize breadth across relevant product families, especially for the three defaults. Package sizes, aliases and regional listings of the same product count once. Empty manifests, homepage links alone and synthetic products do not count as coverage.
 - [ ] Cover enzymes, buffers, master mixes and multi-component kits across the initial collection. Prioritize useful depth for the three defaults. Include at least one documented product–buffer association and one kit with individually addressable components. Show the actual scope of coverage without implying a complete vendor catalog.
 - [ ] Normalize manufacturer names, regional storefronts, aliases and sub-brands. Search for NEB, ThermoFisher, Thermo Scientific, Invitrogen and Takara Bio should resolve to the appropriate enabled providers. Keep a product's brand visible. Do not duplicate a product or create extra default switches for a regional alias.
 - [ ] If a source cannot be verified, record the gap, seek another official record from the same vendor and do not invent values or silently drop the vendor.
+
+### Live source collection
+
+- [ ] Open and read actual public manufacturer product pages and official technical documents for all 18 providers during this campaign. Use the vendor links above for discovery. Do not rely on search snippets, model memory, reseller listings or fabricated URLs as evidence. Respect access controls and redistribution terms.
+- [ ] For each product verify identity, catalog number, product family and every populated technical field against the underlying source. Capture the canonical URL, document title, retrieval date, revision when available and a field-level locator such as section, table or PDF page. Distinguish kit components from separately orderable items. Where sources disagree, preserve the conflict and omit unsupported values.
+- [ ] Provide a repeatable local validation command and a coverage report by provider and category. Count distinct verified products, source documents, missing fields and unresolved discrepancies. Check identifiers, source references, units and duplicates offline. Record live source checks separately so routine CI does not depend on vendor websites.
+- [ ] Before handoff, reopen a representative product source for each manufacturer and cross-check the shipped data against it. Include the results in the PR. Resolve discrepancies across related records and repeat affected checks.
 
 ## 3. Data plugins
 
@@ -72,4 +87,4 @@ These are coverage groups for planning. They do not define legal domicile or res
 - [ ] Test all 18 packages and the exact three-provider default set. Test migration, explicit empty selection, reset, restart, alias search, cross-vendor SKU collisions, invalid packages and a newly installed provider.
 - [ ] Exercise an offline end-to-end flow. Enable a European provider, copy a product into My Reagents, edit it, reference it in a project, disable the provider, restart and reopen. Confirm the source is absent from new searches, the personal copy remains editable and the historical snapshot is unchanged. Repeat with a catalog upgrade and a failed personal-library write.
 - [ ] Run `cargo test --locked`, source/manifest validation and the existing calculation regressions. Provide PR evidence for preferences, product details, personal editing and a reopened snapshot. Keep screenshots and build outputs out of Git.
-- [ ] Report actual per-provider coverage and source gaps, tested commit, commands and results. Update durable documentation and remove temporary campaign files before final review. Do not tag or publish a release.
+- [ ] Report actual per-provider coverage and source gaps, tested commit, commands and results. Update durable documentation and remove temporary campaign files before final review. Continue through the READY_TO_MERGE checks above.
