@@ -63,6 +63,8 @@ pub struct App {
     pub mutagenesis_species: String,
     pub mutagenesis_recent_species: Vec<String>,
     pub mutagenesis_ignore_wt: bool,
+    /// Tm model for primer Tm values (remembered in the settings).
+    pub tm_model: genecraft::sequtil::TmModel,
     pub enzyme_cache: Option<EnzymeCache>,
     pub clipboard_bases: String,
     pub find_buf: String,
@@ -135,6 +137,7 @@ impl App {
         };
         theme::apply(&cc.egui_ctx, initial_dark);
         theme::set_color_blind(stored_settings.color_blind);
+        genecraft::sequtil::set_tm_model(genecraft::sequtil::TmModel::from_code(&stored_settings.tm_model).unwrap_or_default());
         let no_files = open_files.is_empty();
         let no_dialog = startup_dialog.is_none();
         let no_view = startup_view.is_none();
@@ -183,6 +186,7 @@ impl App {
             mutagenesis_species: stored_settings.mutagenesis_species.clone(),
             mutagenesis_recent_species: stored_settings.mutagenesis_recent_species.clone(),
             mutagenesis_ignore_wt: stored_settings.mutagenesis_ignore_wt,
+            tm_model: genecraft::sequtil::TmModel::from_code(&stored_settings.tm_model).unwrap_or_default(),
             enzyme_cache: None,
             clipboard_bases: String::new(),
             find_buf: String::new(),
@@ -537,6 +541,7 @@ impl App {
             mutagenesis_species: "ecoli".to_string(),
             mutagenesis_recent_species: Vec::new(),
             mutagenesis_ignore_wt: false,
+            tm_model: genecraft::sequtil::TmModel::default(),
             primer_db: Vec::new(),
             primer_db_path: None,
             workspace: super::workspace_ui::WorkspaceUi::new(),
@@ -564,6 +569,7 @@ impl App {
             mutagenesis_species: self.mutagenesis_species.clone(),
             mutagenesis_recent_species: self.mutagenesis_recent_species.clone(),
             mutagenesis_ignore_wt: self.mutagenesis_ignore_wt,
+            tm_model: self.tm_model.code().to_string(),
             recent_projects: self.workspace.recent.clone(),
         }
     }
@@ -2171,6 +2177,7 @@ impl App {
                 &mut self.show_sidebar,
                 &mut self.show_desc_panel,
                 &mut self.tour_on_start,
+                &mut self.tm_model,
                 self.docs.get_mut(ai),
                 &mut dacts,
             ),
@@ -2213,13 +2220,14 @@ impl App {
     }
 
     /// Copy preferences owned by dialogs (mutagenesis codon-usage species, the recent species
-    /// list, Ignore WT) into the app settings so they are remembered and saved.
+    /// list, Ignore WT, the Tm model) into the app settings so they are remembered and saved.
     pub fn sync_dialog_preferences(&mut self) {
         if let Dialog::PrimerDesign(st) = &mut self.dialog {
             if st.take_settings_dirty() {
                 self.mutagenesis_species = st.species.map(|s| s.code().to_string()).unwrap_or_else(|| "minimal".to_string());
                 self.mutagenesis_recent_species = st.recent_species.clone();
                 self.mutagenesis_ignore_wt = st.ignore_wt;
+                self.tm_model = st.tm_model;
             }
         }
     }
@@ -2254,6 +2262,9 @@ impl eframe::App for App {
         }
         if self.color_blind != theme::is_color_blind() {
             theme::set_color_blind(self.color_blind);
+        }
+        if self.tm_model != genecraft::sequtil::tm_model() {
+            genecraft::sequtil::set_tm_model(self.tm_model);
         }
         if self.screenshot.is_some() {
             self.handle_screenshot(ctx);

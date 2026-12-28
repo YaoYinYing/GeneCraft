@@ -12,12 +12,22 @@ use genecraft::homology::{self, HomologyOptions};
 use genecraft::i18n::{t, tf};
 use genecraft::model::DnaDoc;
 use genecraft::primer_design::{self, CodonSpecies, DesignedPrimer, DesignResult, MutagenesisOptions};
+use genecraft::sequtil::TmModel;
 
-/// One entry of a batch mutagenesis run: the requested change and its designs (or the reason it
-/// could not be designed).
+/// One reaction of a mutagenesis run: the change(s) it makes — one, or several proximal changes
+/// merged into one reaction — and their designs (or the reason a change could not be designed).
 pub struct MutEntry {
     pub input: String,
     pub outcome: Result<Vec<DesignResult>, String>,
+    /// Labels of the changes made in this reaction (more than one when changes were merged).
+    pub changes: Vec<String>,
+}
+
+impl MutEntry {
+    /// True when several proximal changes were merged into this one reaction.
+    pub fn merged(&self) -> bool {
+        self.changes.len() > 1
+    }
 }
 
 pub struct PrimerDesignState {
@@ -44,6 +54,8 @@ pub struct PrimerDesignState {
     pub recent_species: Vec<String>,
     /// Skip the wild-type residue check.
     pub ignore_wt: bool,
+    /// Melting-temperature model used for every primer Tm (saved in the settings).
+    pub tm_model: TmModel,
     /// Set when species / Ignore WT / recent list changed, so the app can save the settings.
     pub settings_dirty: bool,
     pub mut_res: Option<Result<Vec<MutEntry>, String>>,
@@ -98,8 +110,22 @@ impl PrimerDesignState {
             species: Some(CodonSpecies::Ecoli),
             recent_species: Vec::new(),
             ignore_wt: false,
+            tm_model: genecraft::sequtil::tm_model(),
             settings_dirty: false,
             mut_res: None,
+        }
+    }
+
+    /// Switch the Tm model: it applies immediately to every Tm in the app, is remembered in the
+    /// settings, and the designs are recomputed with it.
+    pub fn set_tm_model(&mut self, m: TmModel) {
+        if m != self.tm_model {
+            self.tm_model = m;
+            genecraft::sequtil::set_tm_model(m);
+            self.settings_dirty = true;
+            self.mut_res = None;
+            self.dirty = true;
+            self.asm = None;
         }
     }
 
@@ -156,8 +182,8 @@ impl PrimerDesignState {
         }
     }
 
-    /// Design mutagenesis primers for every change in the input (one or a batch) on the chosen
-    /// feature of the active doc.
+    /// Design mutagenesis primers for the input (one change or a batch) on the chosen feature
+    /// of the active doc. The designer merges proximal changes into the fewest reactions.
     pub fn run_mutagenesis(&mut self, docs: &[DnaDoc], active: usize) {
         let Some(doc) = docs.get(active) else {
             self.mut_res = Some(Err(t("Open a DNA document first.").to_string()));
@@ -171,20 +197,17 @@ impl PrimerDesignState {
             self.mut_res = Some(Err(t("The selected feature no longer exists.").to_string()));
             return;
         };
-        let changes = match primer_design::parse_mutation_list(&self.mutation) {
+        let reactions = match primer_design::design_mutagenesis_batch(doc, f, &self.mutation, self.options()) {
             Ok(v) => v,
             Err(e) => {
                 self.mut_res = Some(Err(e));
                 return;
             }
         };
-        let opts = self.options();
-        let mut entries: Vec<MutEntry> = Vec::new();
-        for pm in &changes {
-            let label = pm.label();
-            let outcome = primer_design::design_mutagenesis_opts(doc, f, &label, opts);
-            entries.push(MutEntry { input: label, outcome });
-        }
+        let entries: Vec<MutEntry> = reactions
+            .into_iter()
+            .map(|r| MutEntry { input: r.label, changes: r.changes.iter().map(|c| c.label()).collect(), outcome: r.outcome })
+            .collect();
         if let Some(sp) = self.species {
             let code = sp.code().to_string();
             self.recent_species.retain(|c| *c != code);
@@ -510,6 +533,11 @@ fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, target: Option<&DnaDoc>
                     });
             }
             ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                field_label(ui, t("Tm model"));
+                tm_model_combo(ui, st);
+            });
+            ui.add_space(8.0);
             let info = match &st.asm {
                 Some(Ok(res)) if res.ok => (
                     true,
@@ -529,6 +557,25 @@ fn assembly_tab(ui: &mut Ui, st: &mut PrimerDesignState, target: Option<&DnaDoc>
             });
         });
     });
+}
+
+/// Tm model picker: every model with its hint; returns `true` when the selection changed.
+fn tm_model_combo(ui: &mut Ui, st: &mut PrimerDesignState) -> bool {
+    let mut sel = st.tm_model;
+    egui::ComboBox::from_id_salt("primer_design_tm_model_combo")
+        .width(215.0)
+        .selected_text(egui::RichText::new(st.tm_model.label()).size(11.5))
+        .show_ui(ui, |ui| {
+            for m in TmModel::ALL {
+                ui.selectable_value(&mut sel, m, egui::RichText::new(m.label()).size(11.5)).on_hover_text(m.hint());
+            }
+        });
+    if sel != st.tm_model {
+        st.set_tm_model(sel);
+        true
+    } else {
+        false
+    }
 }
 
 fn species_label(sp: Option<CodonSpecies>) -> String {
@@ -573,10 +620,11 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                                     Ok(results) => {
                                         let n_ok = results.iter().filter(|r| r.ok).count();
                                         let total = results.len();
+                                        let merged_note = if e.merged() { format!("  ·  {}", tf("{} changes in 1 reaction", &[&e.changes.len().to_string()])) } else { String::new() };
                                         let head = if n_ok == total && total > 0 {
-                                            format!("{}  ·  {} ({}/{})", e.input, t("Validated"), n_ok, total)
+                                            format!("{}  ·  {}{} ({}/{})", e.input, t("Validated"), merged_note, n_ok, total)
                                         } else {
-                                            format!("{}  ·  {} ({}/{})", e.input, t("Incomplete"), n_ok, total)
+                                            format!("{}  ·  {}{} ({}/{})", e.input, t("Incomplete"), merged_note, n_ok, total)
                                         };
                                         let col = if n_ok == total && total > 0 { theme::GREEN() } else { theme::RED() };
                                         egui::CollapsingHeader::new(egui::RichText::new(head).font(theme::bold(12.5)).color(col))
@@ -615,7 +663,7 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(t(
-                        "Enter one change (L72M, R100*, *10Q) or a batch separated by commas or spaces (L72M, E8K, R100*). With a species selected the new residue gets that organism's most frequent codon; Minimal change picks the codon closest to the original. Every design is checked by in-silico PCR and assembly and must rebuild the mutated plasmid exactly.",
+                        "Enter one change (L72M, R100*, *10Q) or a batch separated by commas or spaces (L72M, E8K, R100*). Proximal changes (within 18 bp) are merged into one reaction: one primer pair installs them together and the batch needs fewer reactions. With a species selected the new residue gets that organism's most frequent codon; Minimal change picks the codon closest to the original. Every design is checked by in-silico PCR and assembly and must rebuild the mutated plasmid exactly.",
                     ))
                     .size(11.5)
                     .color(theme::TEXT_MUTED()),
@@ -706,6 +754,11 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
                 st.mut_res = None;
             }
             ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                field_label(ui, t("Tm model"));
+                tm_model_combo(ui, st);
+            });
+            ui.add_space(6.0);
             let can_run = !st.features.is_empty();
             let clicked = ui
                 .add_enabled(
@@ -724,24 +777,45 @@ fn mutagenesis_tab(ui: &mut Ui, st: &mut PrimerDesignState, docs: &[DnaDoc], act
             }
             if let Some(Ok(entries)) = &st.mut_res {
                 let total = entries.len();
+                let n_changes: usize = entries.iter().map(|e| e.changes.len().max(1)).sum();
                 let all_ok = entries.iter().all(|e| matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok)));
                 let ok_count = entries.iter().filter(|e| matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok))).count();
                 ui.add_space(8.0);
                 let (title, lines): (String, Vec<String>) = if total == 1 {
                     let e = &entries[0];
+                    let mut lines: Vec<String> = if e.merged() { vec![tf("{} changes in 1 reaction", &[&e.changes.len().to_string()])] } else { Vec::new() };
                     match &e.outcome {
-                        Ok(results) if all_ok => (t("Validated designs").to_string(), results.iter().map(|r| r.title.clone()).collect()),
-                        Ok(results) => (
-                            t("Design incomplete").to_string(),
-                            results.iter().filter(|r| !r.ok).flat_map(|r| if r.messages.is_empty() { vec![r.title.clone()] } else { r.messages.clone() }).collect(),
-                        ),
-                        Err(err) => (t("Design incomplete").to_string(), vec![err.clone()]),
+                        Ok(results) if all_ok => {
+                            lines.extend(results.iter().map(|r| r.title.clone()));
+                            (t("Validated designs").to_string(), lines)
+                        }
+                        Ok(results) => {
+                            lines.extend(results.iter().filter(|r| !r.ok).flat_map(|r| if r.messages.is_empty() { vec![r.title.clone()] } else { r.messages.clone() }));
+                            (t("Design incomplete").to_string(), lines)
+                        }
+                        Err(err) => {
+                            lines.push(err.clone());
+                            (t("Design incomplete").to_string(), lines)
+                        }
                     }
                 } else if all_ok {
-                    (t("Batch validated").to_string(), vec![tf("{} of {} changes validated", &[&ok_count.to_string(), &total.to_string()])])
+                    (
+                        t("Batch validated").to_string(),
+                        vec![
+                            tf("{} of {} reactions validated", &[&ok_count.to_string(), &total.to_string()]),
+                            tf("{} changes in {} reactions", &[&n_changes.to_string(), &total.to_string()]),
+                        ],
+                    )
                 } else {
                     let bad: Vec<String> = entries.iter().filter(|e| !matches!(&e.outcome, Ok(v) if !v.is_empty() && v.iter().all(|r| r.ok))).map(|e| e.input.clone()).collect();
-                    (t("Batch incomplete").to_string(), vec![tf("{} of {} changes validated", &[&ok_count.to_string(), &total.to_string()]), bad.join(", ")])
+                    (
+                        t("Batch incomplete").to_string(),
+                        vec![
+                            tf("{} of {} reactions validated", &[&ok_count.to_string(), &total.to_string()]),
+                            tf("{} changes in {} reactions", &[&n_changes.to_string(), &total.to_string()]),
+                            bad.join(", "),
+                        ],
+                    )
                 };
                 egui::Frame::NONE.fill(if all_ok { theme::GREEN_SOFT() } else { theme::AMBER_SOFT() }).stroke(Stroke::new(1.0, if all_ok { theme::GREEN_BORDER() } else { theme::AMBER_BORDER() })).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_width(300.0);
@@ -1135,4 +1209,78 @@ mod tests {
         let _ = frame(&ctx, &mut st, &docs, &mut actions, vec![pointer(btn.center(), false)]);
         assert!(actions.iter().any(|a| matches!(a, Action::ExportProtocolSvg)), "clicking Export SVG asks for the SVG export");
     }
+
+    #[test]
+    fn proximal_changes_are_shown_as_one_merged_reaction_in_the_dialog() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let doc = genecraft::test_fixtures::mutagenesis_plasmid();
+        let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+        st.tab = 1;
+        st.feature_sel = 0;
+        // araC: L9M and P11A are one codon apart; E27K is far away
+        st.mutation = "L9M, P11A, E27K".into();
+        st.run_mutagenesis(&[doc.clone()], 0);
+        let entries = st.mut_res.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!(entries.len(), 2, "two reactions: L9M + P11A merged, E27K alone");
+        assert_eq!(entries[0].input, "L9M + P11A");
+        assert!(entries[0].merged());
+        assert_eq!(entries[0].changes, vec!["L9M".to_string(), "P11A".to_string()]);
+        assert!(!entries[1].merged());
+        let designs = entries[0].outcome.as_ref().unwrap();
+        assert_eq!(designs.len(), 2);
+        assert!(designs.iter().all(|r| r.ok), "{:?}", designs.iter().map(|r| (&r.title, &r.messages)).collect::<Vec<_>>());
+        assert!(designs[0].primers.len() == 2 && designs[0].primers[0].name.contains("L9M_P11A"), "{}", designs[0].primers[0].name);
+        // the collapsible header and the summary count reactions and changes
+        let docs = vec![doc.clone()];
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let out = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s.contains("L9M + P11A") && s.contains("2 changes in 1 reaction")), "{:?}", all.iter().filter(|s| s.contains("L9M")).collect::<Vec<_>>());
+        assert!(all.iter().any(|s| s == "Batch validated"), "{:?}", all);
+        assert!(all.iter().any(|s| s == "2 of 2 reactions validated"), "{:?}", all);
+        assert!(all.iter().any(|s| s == "3 changes in 2 reactions"), "{:?}", all);
+    }
+
+    #[test]
+    fn the_tm_model_picker_switches_the_model_for_primer_design() {
+        use genecraft::sequtil::{self, TmModel};
+        let doc = genecraft::test_fixtures::mutagenesis_plasmid();
+        sequtil::with_tm_model(TmModel::SantaLucia, || {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(theme::fonts());
+            theme::apply(&ctx, false);
+            let mut st = PrimerDesignState::new(&[doc.clone()], 0);
+            assert_eq!(st.tm_model, TmModel::SantaLucia);
+            st.tab = 1;
+            st.mutation = "L9M".into();
+            st.run_mutagenesis(&[doc.clone()], 0);
+            let tm_default = st.mut_res.as_ref().unwrap().as_ref().unwrap()[0].outcome.as_ref().unwrap()[0].primers[0].tm;
+            // the dialog shows the picker with the selected model
+            let docs = vec![doc.clone()];
+            let mut actions: Vec<Action> = Vec::new();
+            let _ = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+            let out = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+            let all = texts(&out.shapes);
+            assert!(all.iter().any(|s| s == "Tm model"), "{:?}", all);
+            assert!(all.iter().any(|s| s == TmModel::SantaLucia.label()), "the picker shows the selected model: {:?}", all);
+            // switching the model recomputes the designs with the new Tm
+            st.set_tm_model(TmModel::Wallace);
+            assert!(st.take_settings_dirty(), "the choice is saved in the settings");
+            assert_eq!(sequtil::tm_model(), TmModel::Wallace);
+            assert!(st.mut_res.is_none(), "designs are cleared when the model changes");
+            st.run_mutagenesis(&[doc.clone()], 0);
+            let primer = &st.mut_res.as_ref().unwrap().as_ref().unwrap()[0].outcome.as_ref().unwrap()[0].primers[0];
+            let tm_wallace = primer.tm;
+            assert_ne!(tm_default, tm_wallace, "the Tm follows the selected model: {} vs {}", tm_default, tm_wallace);
+            assert_eq!(tm_wallace, TmModel::Wallace.tm(primer.anneal().as_bytes(), 50.0, 250.0), "the reported Tm is the Wallace rule of the annealing part");
+            let out = frame(&ctx, &mut st, &docs, &mut actions, Vec::new());
+            let all = texts(&out.shapes);
+            assert!(all.iter().any(|s| s == TmModel::Wallace.label()), "the picker now shows the new model: {:?}", all);
+            assert!(!all.iter().any(|s| s == TmModel::SantaLucia.label()));
+        });
+    }
+
 }
