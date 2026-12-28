@@ -32,7 +32,14 @@ fn main() {
                 let sha = p.get("sha256").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let abs = dir.join(&file);
                 println!("cargo:rerun-if-changed={}", abs.display());
-                writeln!(out, "    ({:?}, {:?}, {:?}, include_str!({:?})),", id, file, sha, abs.display().to_string()).unwrap();
+                // Normalise CRLF line endings before embedding: a Windows checkout with
+                // core.autocrlf=true turns LF into CRLF, which would change the SHA-256 and
+                // break the startup checksum check against index.json (computed over LF bytes).
+                let text = std::fs::read_to_string(&abs).unwrap_or_else(|e| panic!("assets/reagents/{}: {}", file, e));
+                let text = text.replace("\r\n", "\n");
+                let norm = out_dir.join(format!("reagent_package_{}.json", id));
+                std::fs::write(&norm, text.as_bytes()).expect("write normalised reagent package");
+                writeln!(out, "    ({:?}, {:?}, {:?}, include_str!({:?})),", id, file, sha, norm.display().to_string()).unwrap();
             }
         }
     }
