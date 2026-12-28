@@ -837,6 +837,9 @@ pub struct PersonalLibrary {
     pub items: Vec<PersonalReagent>,
     /// Last load/save error, shown to the user (with retry).
     pub error: Option<String>,
+    /// True when an existing library file could not be read or parsed at load. Edits, imports and
+    /// saves are refused until a later load succeeds, so the unreadable file is never overwritten.
+    pub load_failed: bool,
 }
 
 fn personal_json(items: &[PersonalReagent]) -> String {
@@ -884,8 +887,12 @@ fn parse_personal(text: &str) -> Result<Vec<PersonalReagent>, String> {
     if v.get("schema").and_then(|s| s.as_u64()) != Some(1) {
         return Err("unsupported My Reagents schema".to_string());
     }
+    let list = v.get("reagents").and_then(|a| a.as_arr()).ok_or_else(|| "the My Reagents file has no reagents array".to_string())?;
     let mut out: Vec<PersonalReagent> = Vec::new();
-    for (i, r) in v.get("reagents").and_then(|a| a.as_arr()).unwrap_or(&[]).iter().enumerate() {
+    for (i, r) in list.iter().enumerate() {
+        if !matches!(r, Json::Obj(_)) {
+            return Err(format!("reagent #{} is not an object", i + 1));
+        }
         let id = jstr(r, "id").unwrap_or_default();
         let name = jstr(r, "name").unwrap_or_default();
         if name.trim().is_empty() {
@@ -930,16 +937,20 @@ impl PersonalLibrary {
     pub fn load(path: PathBuf) -> PersonalLibrary {
         match std::fs::read_to_string(&path) {
             Ok(text) => match parse_personal(&text) {
-                Ok(items) => PersonalLibrary { path, items, error: None },
-                Err(e) => PersonalLibrary { path, items: Vec::new(), error: Some(e) },
+                Ok(items) => PersonalLibrary { path, items, error: None, load_failed: false },
+                Err(e) => PersonalLibrary { path, items: Vec::new(), error: Some(e), load_failed: true },
             },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => PersonalLibrary { path, items: Vec::new(), error: None },
-            Err(e) => PersonalLibrary { path, items: Vec::new(), error: Some(e.to_string()) },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => PersonalLibrary { path, items: Vec::new(), error: None, load_failed: false },
+            Err(e) => PersonalLibrary { path, items: Vec::new(), error: Some(e.to_string()), load_failed: true },
         }
     }
     /// Save atomically (temporary file + rename). On failure the error is kept in `error` and
     /// `false` is returned; the in-memory items stay so the user can retry.
     pub fn save(&mut self) -> bool {
+        if self.load_failed {
+            // The existing file could not be read: never overwrite it with a partial library.
+            return false;
+        }
         let body = personal_json(&self.items);
         let res = (|| -> std::io::Result<()> {
             if let Some(dir) = self.path.parent() {
@@ -978,6 +989,9 @@ impl PersonalLibrary {
     }
     /// Add a new empty personal reagent (custom manufacturer / product) and save.
     pub fn add_custom(&mut self, name: &str, brand: &str, category: Category) -> String {
+        if self.load_failed {
+            return String::new();
+        }
         let id = self.new_id(name);
         self.items.push(PersonalReagent {
             id: id.clone(),
@@ -997,6 +1011,9 @@ impl PersonalLibrary {
     }
     /// Copy a vendor product into an editable personal entry, keeping its source lineage.
     pub fn duplicate_product(&mut self, pkg: &Package, product: &Product, today: &str) -> String {
+        if self.load_failed {
+            return String::new();
+        }
         let id = self.new_id(&format!("{}-{}", pkg.provider.id, product.name));
         let url = pkg.source(&product.source).map(|s| s.url.clone()).unwrap_or_default();
         self.items.push(PersonalReagent {
@@ -1022,6 +1039,9 @@ impl PersonalLibrary {
         id
     }
     pub fn remove(&mut self, id: &str) -> bool {
+        if self.load_failed {
+            return false;
+        }
         let before = self.items.len();
         self.items.retain(|r| r.id != id);
         if self.items.len() != before {
@@ -1038,6 +1058,9 @@ impl PersonalLibrary {
     /// Import entries from an exported document: new ids are assigned where an id is taken; the
     /// result is the number of entries imported.
     pub fn import_json(&mut self, text: &str) -> Result<usize, String> {
+        if self.load_failed {
+            return Err(self.error.clone().unwrap_or_default());
+        }
         let incoming = parse_personal(text)?;
         let mut n = 0;
         for mut r in incoming {
@@ -1079,6 +1102,10 @@ pub struct SnapshotStore {
     pub path: PathBuf,
     pub snapshots: Vec<Snapshot>,
     pub error: Option<String>,
+    /// True when an existing snapshot file could not be read or parsed at load. Recording,
+    /// editing, refreshing, removing and saving are refused until a later load succeeds, so the
+    /// unreadable file is never overwritten.
+    pub load_failed: bool,
 }
 
 fn snapshot_json(snaps: &[Snapshot]) -> String {
@@ -1216,7 +1243,24 @@ fn parse_snapshots(text: &str) -> Result<Vec<Snapshot>, String> {
     if v.get("schema").and_then(|s| s.as_u64()) != Some(1) {
         return Err("unsupported snapshot file schema".to_string());
     }
-    Ok(v.get("snapshots").and_then(|a| a.as_arr()).unwrap_or(&[]).iter().filter_map(parse_snapshot).collect())
+    let list = v.get("snapshots").and_then(|a| a.as_arr()).ok_or_else(|| "the snapshot file has no snapshots array".to_string())?;
+    let mut out: Vec<Snapshot> = Vec::new();
+    for (i, item) in list.iter().enumerate() {
+        // every entry must be complete: dropping an invalid entry would silently lose records on
+        // the next save, so the whole file is reported as unreadable instead
+        let sn = parse_snapshot(item).ok_or_else(|| format!("snapshot #{} is incomplete or malformed", i + 1))?;
+        if sn.snapshot_id.trim().is_empty() {
+            return Err(format!("snapshot #{} has no snapshot_id", i + 1));
+        }
+        if sn.provider.id.trim().is_empty() || sn.product.id.trim().is_empty() || sn.product.name.trim().is_empty() {
+            return Err(format!("snapshot #{} has no provider or product identity", i + 1));
+        }
+        if out.iter().any(|x| x.snapshot_id == sn.snapshot_id) {
+            return Err(format!("duplicate snapshot id {:?}", sn.snapshot_id));
+        }
+        out.push(sn);
+    }
+    Ok(out)
 }
 
 impl SnapshotStore {
@@ -1228,14 +1272,18 @@ impl SnapshotStore {
     pub fn load(path: PathBuf) -> SnapshotStore {
         match std::fs::read_to_string(&path) {
             Ok(text) => match parse_snapshots(&text) {
-                Ok(snapshots) => SnapshotStore { path, snapshots, error: None },
-                Err(e) => SnapshotStore { path, snapshots: Vec::new(), error: Some(e) },
+                Ok(snapshots) => SnapshotStore { path, snapshots, error: None, load_failed: false },
+                Err(e) => SnapshotStore { path, snapshots: Vec::new(), error: Some(e), load_failed: true },
             },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SnapshotStore { path, snapshots: Vec::new(), error: None },
-            Err(e) => SnapshotStore { path, snapshots: Vec::new(), error: Some(e.to_string()) },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SnapshotStore { path, snapshots: Vec::new(), error: None, load_failed: false },
+            Err(e) => SnapshotStore { path, snapshots: Vec::new(), error: Some(e.to_string()), load_failed: true },
         }
     }
     pub fn save(&mut self) -> bool {
+        if self.load_failed {
+            // The existing file could not be read: never overwrite it with a partial store.
+            return false;
+        }
         let body = snapshot_json(&self.snapshots);
         let res = (|| -> std::io::Result<()> {
             if let Some(dir) = self.path.parent() {
@@ -1260,27 +1308,18 @@ impl SnapshotStore {
         self.snapshots.iter().find(|s| s.snapshot_id == snapshot_id)
     }
     /// Record a product of an installed package (or a personal reagent's lineage product) in the
-    /// project. Recording the same product id again refreshes the recorded copy and bumps the
-    /// revision, keeping the user's overrides and note.
+    /// project. A product that is already recorded is not overwritten: its existing snapshot is
+    /// returned and keeps its contents, version, timestamp, note and overrides unchanged. Moving
+    /// a snapshot to the installed catalog is an explicit action (`refresh_preview` followed by
+    /// `apply_refresh`).
     pub fn record(&mut self, pkg: &Package, product: &Product, today: &str) -> String {
-        let source = pkg.source(&product.source).cloned();
-        let existing = self.snapshots.iter().position(|s| s.product.id == product.id && s.product.id != "");
-        if let Some(i) = existing {
-            let old = self.snapshots[i].clone();
-            self.snapshots[i] = Snapshot {
-                snapshot_id: old.snapshot_id,
-                product: product.clone(),
-                provider: pkg.provider.clone(),
-                source,
-                recorded_version: pkg.provider.version.clone(),
-                recorded_at: today.to_string(),
-                overrides: old.overrides,
-                note: old.note,
-            };
-            let id = self.snapshots[i].snapshot_id.clone();
-            self.save();
-            return id;
+        if self.load_failed {
+            return String::new();
         }
+        if let Some(existing) = self.snapshots.iter().find(|s| s.product.id == product.id && s.product.id != "") {
+            return existing.snapshot_id.clone();
+        }
+        let source = pkg.source(&product.source).cloned();
         let base = format!("snap:{}", product.id.replace(':', "-").replace(' ', "-").to_lowercase());
         let mut id = base.clone();
         let mut k = 2;
@@ -1302,9 +1341,27 @@ impl SnapshotStore {
         id
     }
     pub fn remove(&mut self, snapshot_id: &str) -> bool {
+        if self.load_failed {
+            return false;
+        }
         let n = self.snapshots.len();
         self.snapshots.retain(|s| s.snapshot_id != snapshot_id);
         if self.snapshots.len() != n {
+            self.save();
+            true
+        } else {
+            false
+        }
+    }
+    /// Replace the note and overrides of one snapshot and save. Returns false when the snapshot
+    /// does not exist or the store is blocked by an earlier failed load.
+    pub fn set_note(&mut self, snapshot_id: &str, note: &str, overrides: &[(String, String)]) -> bool {
+        if self.load_failed {
+            return false;
+        }
+        if let Some(sn) = self.snapshots.iter_mut().find(|s| s.snapshot_id == snapshot_id) {
+            sn.note = note.to_string();
+            sn.overrides = overrides.to_vec();
             self.save();
             true
         } else {
@@ -1354,6 +1411,9 @@ impl SnapshotStore {
     /// Apply the refresh for one snapshot (only on explicit request): replace the recorded copy
     /// by the installed product; the user's overrides and note are kept.
     pub fn apply_refresh(&mut self, snapshot_id: &str, reg: &Registry) -> bool {
+        if self.load_failed {
+            return false;
+        }
         let Some((pkg, cur)) = self.get(snapshot_id).and_then(|s| reg.product(&s.product.id)).map(|(p, c)| (p.clone(), c.clone())) else {
             return false;
         };
@@ -1549,7 +1609,7 @@ mod tests {
         // a failing write is reported and keeps the items for a retry
         let blocked = dir.join("file-as-dir");
         std::fs::write(&blocked, b"x").unwrap();
-        let mut broken = PersonalLibrary { path: blocked.join("my_reagents.json"), items: lib2.items.clone(), error: None };
+        let mut broken = PersonalLibrary { path: blocked.join("my_reagents.json"), items: lib2.items.clone(), error: None, load_failed: false };
         assert!(!broken.save());
         assert!(broken.error.is_some() && broken.items.len() == lib2.items.len());
         // search matches name, alias and SKU; categories filter
@@ -1597,6 +1657,156 @@ mod tests {
         assert_eq!(reloaded.snapshots[0].overrides, vec![("working concentration".to_string(), "1 unit/µL".to_string())], "user overrides survive a refresh");
         assert_eq!(reloaded.snapshots[0].note, "used for the 5 kb amplicon");
         assert!(reloaded.refresh_preview(&id, &reg2).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_personal_load_blocks_writes_until_the_file_is_reloaded() {
+        let dir = std::env::temp_dir().join(format!("genecraft_myreagents_blocked_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("my_reagents.json");
+        let bad = b"{\"schema\":2,\"existing\":\"keep\"}".to_vec();
+        std::fs::write(&path, &bad).unwrap();
+        let mut lib = PersonalLibrary::load(path.clone());
+        assert!(lib.load_failed && lib.error.is_some(), "a newer schema is a failed load");
+        assert!(lib.items.is_empty());
+        // every attempted mutation and save is refused and the original bytes survive
+        assert_eq!(lib.add_custom("New reagent", "Lab", Category::Reagent), "");
+        assert!(lib.items.is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+        let pkg = parse_package(SYNTH).unwrap();
+        let pol = pkg.product("acme:pol-1").unwrap();
+        assert_eq!(lib.duplicate_product(&pkg, pol, "2026-12-28"), "");
+        assert!(lib.items.is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+        assert!(!lib.save());
+        assert!(!lib.remove("my:anything"));
+        let exported = {
+            let mut other = PersonalLibrary::load(dir.join("other.json"));
+            other.add_custom("Export me", "", Category::Reagent);
+            other.export_json()
+        };
+        assert!(lib.import_json(&exported).is_err());
+        assert!(lib.items.is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), bad, "original bytes survive every refused write");
+        assert!(lib.load_failed);
+        // malformed arrays and entries are load failures too (never an empty library)
+        std::fs::write(&path, b"{\"schema\":1,\"reagents\":\"not-an-array\"}").unwrap();
+        let lib_array = PersonalLibrary::load(path.clone());
+        assert!(lib_array.load_failed && lib_array.error.as_deref().unwrap().contains("no reagents array"), "{:?}", lib_array.error);
+        std::fs::write(&path, b"{\"schema\":1,\"reagents\":[{\"id\":\"my:ok\",\"name\":\"Kept\"}, {\"id\":\"my:broken\"}]}").unwrap();
+        let lib_entry = PersonalLibrary::load(path.clone());
+        assert!(lib_entry.load_failed && lib_entry.error.as_deref().unwrap().contains("#2"), "{:?}", lib_entry.error);
+        // a successful reload lifts the block and normal writes resume
+        std::fs::write(&path, b"{\"schema\":1,\"reagents\":[]}").unwrap();
+        let mut lib2 = PersonalLibrary::load(path.clone());
+        assert!(!lib2.load_failed && lib2.error.is_none());
+        let id = lib2.add_custom("Resumed reagent", "Lab", Category::Reagent);
+        assert_eq!(id, "my:resumed-reagent");
+        assert!(lib2.error.is_none());
+        assert!(std::fs::read_to_string(&path).unwrap().contains("Resumed reagent"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_snapshot_load_blocks_writes_and_rejects_malformed_entries() {
+        let dir = std::env::temp_dir().join(format!("genecraft_snapshots_blocked_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = SnapshotStore::path_in(&dir);
+        let pkg = parse_package(SYNTH).unwrap();
+        let pol = pkg.product("acme:pol-1").unwrap().clone();
+        // a valid snapshot document to derive malformed variants from
+        let mut good = SnapshotStore::load(path.clone());
+        let sid = good.record(&pkg, &pol, "2026-12-28");
+        assert!(good.save());
+        let valid_text = std::fs::read_to_string(&path).unwrap();
+        let bad = b"{\"schema\":2,\"existing\":\"keep\"}".to_vec();
+        std::fs::write(&path, &bad).unwrap();
+        let mut store = SnapshotStore::load(path.clone());
+        assert!(store.load_failed && store.error.is_some());
+        assert!(store.snapshots.is_empty());
+        // recording, notes, refreshes, removals and saves are refused; the original bytes survive
+        assert_eq!(store.record(&pkg, &pol, "2026-12-28"), "");
+        assert!(store.snapshots.is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+        assert!(!store.remove(&sid));
+        assert!(!store.set_note(&sid, "note", &[]));
+        let reg = Registry { packages: vec![pkg.clone()], diagnostics: vec![] };
+        assert!(!store.apply_refresh(&sid, &reg));
+        assert!(!store.save());
+        assert_eq!(std::fs::read(&path).unwrap(), bad, "original bytes survive every refused write");
+        // a missing or wrongly typed snapshots array is a failed load, not an empty store
+        std::fs::write(&path, b"{\"schema\":1,\"snapshots\":{}}").unwrap();
+        let s_array = SnapshotStore::load(path.clone());
+        assert!(s_array.load_failed && s_array.error.as_deref().unwrap().contains("no snapshots array"), "{:?}", s_array.error);
+        // an invalid entry is rejected instead of being silently dropped
+        let broken_entry = valid_text.replacen("\n  ]\n}", ",\n    {\"snapshot_id\": \"snap:broken\"}\n  ]\n}", 1);
+        assert_ne!(broken_entry, valid_text, "the valid document has the expected shape");
+        std::fs::write(&path, &broken_entry).unwrap();
+        let s_entry = SnapshotStore::load(path.clone());
+        assert!(s_entry.load_failed && s_entry.error.as_deref().unwrap().contains("#2"), "{:?}", s_entry.error);
+        assert!(s_entry.snapshots.is_empty(), "no partial store is exposed");
+        let no_id = valid_text.replace("\"snapshot_id\": \"snap:acme-pol-1\", ", "");
+        assert_ne!(no_id, valid_text, "the recorded snapshot has an id");
+        std::fs::write(&path, &no_id).unwrap();
+        let s_no_id = SnapshotStore::load(path.clone());
+        assert!(s_no_id.load_failed && s_no_id.error.as_deref().unwrap().contains("snapshot_id"), "{:?}", s_no_id.error);
+        // a successful reload lifts the block and normal writes resume
+        std::fs::write(&path, b"{\"schema\":1,\"snapshots\":[]}").unwrap();
+        let mut store2 = SnapshotStore::load(path.clone());
+        assert!(!store2.load_failed && store2.error.is_none());
+        assert_eq!(store2.record(&pkg, &pol, "2026-12-28"), sid);
+        assert!(store2.error.is_none());
+        let disk = SnapshotStore::load(path.clone());
+        assert!(!disk.load_failed && disk.snapshots.len() == 1 && disk.snapshots[0].product.id == "acme:pol-1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recording_an_existing_product_keeps_the_snapshot_until_an_explicit_refresh() {
+        let dir = std::env::temp_dir().join(format!("genecraft_snapshots_record_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = SnapshotStore::path_in(&dir);
+        let pkg = parse_package(SYNTH).unwrap();
+        let pol = pkg.product("acme:pol-1").unwrap().clone();
+        let mut store = SnapshotStore::load(path.clone());
+        let id = store.record(&pkg, &pol, "2026-12-28");
+        store.snapshots[0].note = "lab note".into();
+        store.snapshots[0].overrides.push(("working concentration".into(), "1 unit/µL".into()));
+        assert!(store.save());
+        let before = std::fs::read(&path).unwrap();
+        // a newer catalog is installed
+        let mut changed = SYNTH.replace("\"version\": \"2026-01-01\"", "\"version\": \"2027-06-01\"");
+        changed = changed.replace("\"name\": \"Acme Polymerase\"", "\"name\": \"Acme Polymerase II\"");
+        let pkg2 = parse_package(&changed).unwrap();
+        let pol2 = pkg2.product("acme:pol-1").unwrap().clone();
+        // recording the same product again returns the existing snapshot and changes nothing
+        let again = store.record(&pkg2, &pol2, "2027-06-01");
+        assert_eq!(again, id);
+        assert_eq!(store.snapshots.len(), 1);
+        let sn = &store.snapshots[0];
+        assert_eq!(sn.product.name, "Acme Polymerase", "contents unchanged");
+        assert_eq!(sn.recorded_version, "2026-01-01", "recorded version unchanged");
+        assert_eq!(sn.recorded_at, "2026-12-28", "timestamp unchanged");
+        assert_eq!(sn.note, "lab note");
+        assert_eq!(sn.overrides, vec![("working concentration".to_string(), "1 unit/µL".to_string())]);
+        assert_eq!(std::fs::read(&path).unwrap(), before, "a repeat record does not write the file");
+        // only the explicit refresh (after a preview) moves it to the installed catalog
+        let reg2 = Registry { packages: vec![pkg2.clone()], diagnostics: vec![] };
+        let preview = store.refresh_preview(&id, &reg2);
+        assert!(preview.iter().any(|l| l.contains("Acme Polymerase II")), "{:?}", preview);
+        assert_eq!(store.snapshots[0].product.name, "Acme Polymerase", "the preview alone changes nothing");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(store.apply_refresh(&id, &reg2));
+        let sn = &store.snapshots[0];
+        assert_eq!(sn.product.name, "Acme Polymerase II");
+        assert_eq!(sn.recorded_version, "2027-06-01");
+        assert_eq!(sn.recorded_at, "2026-12-28", "a refresh keeps the recorded date");
+        assert_eq!(sn.note, "lab note", "the note is kept");
+        assert_eq!(sn.overrides, vec![("working concentration".to_string(), "1 unit/µL".to_string())], "overrides are kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

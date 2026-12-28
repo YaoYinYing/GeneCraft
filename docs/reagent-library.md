@@ -273,6 +273,11 @@ confirm no application code changes are needed.
   **Retry** action and the entries stay in memory.
 - **Export** produces the same document as text; **Import** accepts such a document, renumbers
   colliding ids (`my:name-2`, …) and rejects documents with a wrong schema or malformed entries.
+- An existing library file that cannot be read or parsed — invalid JSON or UTF-8, an unsupported
+  schema, a missing `reagents` array, an entry that is not an object or has no name, a duplicate
+  id — is reported with **Retry** and never overwritten: creating, copying, editing, importing
+  and removing entries is refused until a reload succeeds. A missing file is an empty library and
+  an empty `reagents` array is valid.
 
 ## Project snapshots (`reagents.snap`)
 
@@ -303,10 +308,15 @@ A snapshot records a reagent referenced by a project at the moment it is added:
   category, source link, catalog version — or *the product is no longer in the installed
   catalogs*); the recorded copy is replaced only when the user confirms, and `note` and
   `overrides` are always preserved.
-- Recording the same product id again updates the recorded copy and bumps `recorded_version`
-  and `recorded_at`, again keeping the user's note and overrides.
+- Recording the same product id again selects the existing snapshot and leaves its contents,
+  catalog version, timestamp, note and overrides unchanged. Moving it to the installed catalog is
+  the explicit **Check for updates** → **Apply refresh** flow described above.
 - The file is written atomically (`reagents.snap.tmp` + rename). A project folder without the
-  file simply has no snapshots.
+  file simply has no snapshots; an empty `snapshots` array is valid.
+- An existing snapshot file that cannot be read or parsed — invalid JSON or UTF-8, an unsupported
+  schema, a missing `snapshots` array, an incomplete or malformed entry, a missing `snapshot_id`
+  or duplicate ids — is reported with **Retry**. Recording, editing notes, refreshing, removing
+  and saving are refused and the file is left byte-for-byte untouched until a reload succeeds.
 
 ## Command line validation
 

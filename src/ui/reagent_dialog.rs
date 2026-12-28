@@ -132,19 +132,19 @@ impl ReagentState {
 
     /// State that does not read or write the user's folders at start (headless apps, tests).
     pub fn detached() -> Self {
-        let personal = PersonalLibrary { path: PathBuf::new(), items: Vec::new(), error: None };
+        let personal = PersonalLibrary { path: PathBuf::new(), items: Vec::new(), error: None, load_failed: false };
         Self::with_parts(Registry::installed(None), None, None, personal)
     }
 
     pub fn with_parts(registry: Registry, local_dir: Option<PathBuf>, saved_providers: Option<Vec<String>>, personal: PersonalLibrary) -> Self {
-        let personal_load_failed = personal.error.is_some();
+        let personal_load_failed = personal.load_failed;
         ReagentState {
             registry,
             local_dir,
             saved_providers,
             personal,
             personal_load_failed,
-            snapshots: SnapshotStore { path: PathBuf::new(), snapshots: Vec::new(), error: None },
+            snapshots: SnapshotStore { path: PathBuf::new(), snapshots: Vec::new(), error: None, load_failed: false },
             snap_load_failed: false,
             project_dir: None,
             tab: ReagentTab::Catalog,
@@ -224,10 +224,10 @@ impl ReagentState {
         match dir {
             Some(d) => {
                 self.snapshots = SnapshotStore::load(SnapshotStore::path_in(&d));
-                self.snap_load_failed = self.snapshots.error.is_some();
+                self.snap_load_failed = self.snapshots.load_failed;
             }
             None => {
-                self.snapshots = SnapshotStore { path: PathBuf::new(), snapshots: Vec::new(), error: None };
+                self.snapshots = SnapshotStore { path: PathBuf::new(), snapshots: Vec::new(), error: None, load_failed: false };
                 self.snap_load_failed = false;
             }
         }
@@ -244,7 +244,7 @@ impl ReagentState {
     pub fn reload_personal(&mut self) {
         let path = self.personal.path.clone();
         self.personal = PersonalLibrary::load(path);
-        self.personal_load_failed = self.personal.error.is_some();
+        self.personal_load_failed = self.personal.load_failed;
         self.editing = None;
         if let Some(err) = self.personal.error.clone() {
             self.set_message(tf("My Reagents could not be read: {}", &[&err]), true);
@@ -330,6 +330,11 @@ impl ReagentState {
 
     /// Write the edit buffers back into the personal reagent and save.
     pub fn save_edit(&mut self) -> bool {
+        if self.personal.load_failed {
+            let e = self.personal.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save My Reagents: {}", &[&e]), true);
+            return false;
+        }
         let Some(edit) = self.editing.clone() else { return false };
         if edit.name.trim().is_empty() {
             self.set_message(tr("A reagent needs a name."), true);
@@ -371,6 +376,11 @@ impl ReagentState {
     }
 
     pub fn toggle_favorite(&mut self, id: &str) -> bool {
+        if self.personal.load_failed {
+            let e = self.personal.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save My Reagents: {}", &[&e]), true);
+            return false;
+        }
         if let Some(r) = self.personal.items.iter_mut().find(|r| r.id == id) {
             r.favorite = !r.favorite;
         }
@@ -389,6 +399,11 @@ impl ReagentState {
     }
 
     pub fn remove_personal(&mut self, id: &str) -> bool {
+        if self.personal.load_failed {
+            let e = self.personal.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save My Reagents: {}", &[&e]), true);
+            return false;
+        }
         let name = self.personal.items.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_default();
         if !self.personal.remove(id) {
             return false;
@@ -443,7 +458,7 @@ impl ReagentState {
             return;
         }
         self.snapshots = SnapshotStore::load(path);
-        self.snap_load_failed = self.snapshots.error.is_some();
+        self.snap_load_failed = self.snapshots.load_failed;
         self.snap_sel = None;
         self.snap_editing = None;
         self.refresh_preview = None;
@@ -470,14 +485,24 @@ impl ReagentState {
             self.set_message(tr("Open a project to record reagent snapshots."), true);
             return false;
         }
+        if self.snapshots.load_failed {
+            let e = self.snapshots.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save the project snapshots: {}", &[&e]), true);
+            return false;
+        }
         let Some((pkg, product)) = self.registry.product(product_id).filter(|(p, _)| p.provider.id == provider_id).map(|(p, pr)| (p.clone(), pr.clone())) else {
             self.set_message(tr("The product is no longer in the installed catalogs."), true);
             return false;
         };
+        let already = self.snapshots.snapshots.iter().any(|s| s.product.id == product.id);
         let id = self.snapshots.record(&pkg, &product, &reagents::today_utc());
         let ok = self.snapshots.error.is_none();
         if ok {
-            self.set_message(tf("Recorded {} in the project", &[&product.name]), false);
+            if already {
+                self.set_message(tf("{} is already recorded in the project", &[&product.name]), false);
+            } else {
+                self.set_message(tf("Recorded {} in the project", &[&product.name]), false);
+            }
             self.tab = ReagentTab::Snapshots;
             self.select_snapshot(&id);
         } else {
@@ -507,6 +532,11 @@ impl ReagentState {
 
     /// Save the note and overrides typed for a snapshot.
     pub fn save_snap_note(&mut self, id: &str) -> bool {
+        if self.snapshots.load_failed {
+            let e = self.snapshots.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save the project snapshots: {}", &[&e]), true);
+            return false;
+        }
         let attrs = match parse_pairs(&self.snap_overrides) {
             Ok(a) => a,
             Err(e) => {
@@ -515,13 +545,10 @@ impl ReagentState {
             }
         };
         let note = self.snap_note.clone();
-        if let Some(sn) = self.snapshots.snapshots.iter_mut().find(|s| s.snapshot_id == id) {
-            sn.note = note;
-            sn.overrides = attrs;
-        } else {
+        if !self.snapshots.set_note(id, &note, &attrs) {
             return false;
         }
-        let ok = self.snapshots.save();
+        let ok = self.snapshots.error.is_none();
         if ok {
             self.set_message(tr("Note saved."), false);
         } else {
@@ -551,6 +578,12 @@ impl ReagentState {
 
     /// Apply the refresh the user confirmed in the preview.
     pub fn apply_refresh(&mut self, id: &str) -> bool {
+        if self.snapshots.load_failed {
+            let e = self.snapshots.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save the project snapshots: {}", &[&e]), true);
+            self.refresh_preview = None;
+            return false;
+        }
         let ok = self.snapshots.apply_refresh(id, &self.registry);
         self.refresh_preview = None;
         if ok {
@@ -568,6 +601,11 @@ impl ReagentState {
     }
 
     pub fn remove_snapshot(&mut self, id: &str) -> bool {
+        if self.snapshots.load_failed {
+            let e = self.snapshots.error.clone().unwrap_or_default();
+            self.set_message(tf("Could not save the project snapshots: {}", &[&e]), true);
+            return false;
+        }
         if !self.snapshots.remove(id) {
             return false;
         }
@@ -2086,6 +2124,189 @@ mod tests {
         assert_eq!(sn.overrides, vec![("storage".to_string(), "room temperature".to_string())]);
         let on_disk = SnapshotStore::load(SnapshotStore::path_in(&proj));
         assert_eq!(on_disk.snapshots[0].product.name, "FIREPol Master Mix (new formulation)");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_store_loads_block_copy_and_record_until_the_files_are_reloaded() {
+        let dir = temp_dir("blocked");
+        let proj = dir.join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        let personal_path = dir.join("my_reagents.json");
+        let snap_path = SnapshotStore::path_in(&proj);
+        let bad_personal = b"{\"schema\":2,\"existing\":\"keep\"}".to_vec();
+        let bad_snap = b"{\"schema\":2,\"existing\":\"keep\"}".to_vec();
+        std::fs::write(&personal_path, &bad_personal).unwrap();
+        std::fs::write(&snap_path, &bad_snap).unwrap();
+        let mut st = state_with_personal(&dir);
+        st.set_provider("solis", true);
+        st.set_project(Some(proj.clone()));
+        assert!(st.personal_load_failed && st.snap_load_failed, "both load-failure flags are set");
+        let pid = "solis:firepol-master-mix";
+        st.selected = Some(Hit::Product { provider: "solis".to_string(), product_id: pid.to_string() });
+        let ctx = test_ctx();
+        let size = Vec2::new(1100.0, 900.0);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        // Copy to My Reagents from the Catalog detail: refused, original bytes and library untouched
+        let r = text_rect(&out.shapes, "Copy to My Reagents").expect("the Copy to My Reagents button");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        assert_eq!(st.tab, ReagentTab::Catalog, "the refused copy does not switch tabs");
+        assert!(st.message.contains("Could not save My Reagents"), "{}", st.message);
+        assert!(st.message_err);
+        assert!(st.personal.items.is_empty());
+        assert_eq!(std::fs::read(&personal_path).unwrap(), bad_personal, "the unreadable library file is untouched");
+        assert!(st.personal_load_failed);
+        // Record in Project from the same detail: refused, snapshot file untouched
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let r = text_rect(&out.shapes, "Record in Project").expect("the Record in Project button");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        assert_eq!(st.tab, ReagentTab::Catalog, "the refused record does not switch tabs");
+        assert!(st.message.contains("Could not save the project snapshots"), "{}", st.message);
+        assert!(st.message_err);
+        assert!(st.snapshots.snapshots.is_empty());
+        assert_eq!(std::fs::read(&snap_path).unwrap(), bad_snap, "the unreadable snapshot file is untouched");
+        assert!(st.snap_load_failed);
+        // New reagent and Import are refused too
+        st.new_name = "Blocked reagent".to_string();
+        assert!(!st.add_custom());
+        assert!(st.message.contains("Could not save My Reagents"), "{}", st.message);
+        st.import_text = "{\"schema\":1,\"reagents\":[]}".to_string();
+        assert!(!st.do_import());
+        assert!(st.message.contains("Could not import"), "{}", st.message);
+        assert!(st.personal.items.is_empty());
+        assert_eq!(std::fs::read(&personal_path).unwrap(), bad_personal);
+        // the dialogs show the read errors with Retry
+        st.tab = ReagentTab::MyReagents;
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s.contains("My Reagents could not be read")), "{:?}", all);
+        assert!(all.iter().any(|s| s == "Retry"));
+        st.tab = ReagentTab::Snapshots;
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s.contains("snapshot store could not be read")), "{:?}", all);
+        assert!(all.iter().any(|s| s == "Retry"));
+        // fix both files, then Retry/reload lifts the block and normal writes resume
+        std::fs::write(&personal_path, b"{\"schema\":1,\"reagents\":[]}").unwrap();
+        std::fs::write(&snap_path, b"{\"schema\":1,\"snapshots\":[]}").unwrap();
+        st.reload_personal();
+        st.reload_snapshots();
+        assert!(!st.personal_load_failed && st.personal.error.is_none());
+        assert!(!st.snap_load_failed && st.snapshots.error.is_none());
+        assert!(st.copy_to_personal("solis", pid));
+        assert_eq!(st.personal.items.len(), 1);
+        assert!(std::fs::read_to_string(&personal_path).unwrap().contains("FIREPol Master Mix"));
+        assert!(st.record_snapshot("solis", pid));
+        assert_eq!(st.snapshots.snapshots.len(), 1);
+        assert!(std::fs::read_to_string(&snap_path).unwrap().contains("FIREPol Master Mix"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn repeat_record_selects_the_existing_snapshot_and_refresh_waits_for_confirmation() {
+        let dir = temp_dir("repeat");
+        let proj = dir.join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        let mut st = state_with_personal(&dir);
+        st.set_provider("solis", true);
+        st.set_project(Some(proj.clone()));
+        let pid = "solis:firepol-master-mix";
+        assert!(st.record_snapshot("solis", pid));
+        let sid = st.snap_sel.clone().unwrap();
+        st.snap_note = "lab stock -20".to_string();
+        st.snap_overrides = "storage=room temperature".to_string();
+        assert!(st.save_snap_note(&sid));
+        let recorded = st.snapshots.get(&sid).unwrap().clone();
+        let snap_path = SnapshotStore::path_in(&proj);
+        let bytes_before = std::fs::read(&snap_path).unwrap();
+        // a newer catalog is installed (vNext)
+        let mut upgraded = st.registry.package("solis").cloned().unwrap();
+        upgraded.provider.version = "vNext".to_string();
+        upgraded.products.iter_mut().find(|p| p.id == pid).unwrap().name = "FIREPol Master Mix (vNext)".to_string();
+        st.registry = Registry { packages: vec![upgraded], diagnostics: Vec::new() };
+        // record the same product again: selects the existing snapshot, nothing changes
+        st.tab = ReagentTab::Catalog;
+        st.snap_sel = None;
+        st.snap_editing = None;
+        assert!(st.record_snapshot("solis", pid));
+        assert_eq!(st.tab, ReagentTab::Snapshots);
+        assert_eq!(st.snap_sel.as_deref(), Some(sid.as_str()));
+        assert!(st.message.contains("already recorded"), "{}", st.message);
+        assert_eq!(st.snapshots.snapshots.len(), 1);
+        assert_eq!(st.snapshots.get(&sid).unwrap(), &recorded, "contents, version, timestamp, note and overrides unchanged");
+        assert_eq!(std::fs::read(&snap_path).unwrap(), bytes_before, "the snapshot file is untouched by a repeat record");
+        // the dialog shows the update badge and the unchanged recorded copy
+        let ctx = test_ctx();
+        let size = Vec2::new(1100.0, 900.0);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s == "Update available"), "{:?}", all);
+        assert!(!all.iter().any(|s| s == "FIREPol Master Mix (vNext)"), "the recorded name is shown, not the installed one: {:?}", all);
+        // preview + Keep recorded copy leaves it untouched
+        let r = text_rect(&out.shapes, "Check for updates").unwrap();
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        assert!(texts(&out.shapes).iter().any(|s| s == "Apply refresh"));
+        let r = text_rect(&out.shapes, "Keep recorded copy").unwrap();
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        assert_eq!(st.snapshots.get(&sid).unwrap(), &recorded);
+        assert_eq!(std::fs::read(&snap_path).unwrap(), bytes_before);
+        // preview + Apply refresh updates the copy and keeps note and overrides
+        st.check_refresh(&sid);
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let r = text_rect(&out.shapes, "Apply refresh").unwrap();
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        let sn = st.snapshots.get(&sid).unwrap();
+        assert_eq!(sn.product.name, "FIREPol Master Mix (vNext)");
+        assert_eq!(sn.recorded_version, "vNext");
+        assert_eq!(sn.recorded_at, recorded.recorded_at, "the recorded date is kept");
+        assert_eq!(sn.note, "lab stock -20");
+        assert_eq!(sn.overrides, vec![("storage".to_string(), "room temperature".to_string())]);
+        // a further repeat record after the refresh still changes nothing
+        let after = std::fs::read(&snap_path).unwrap();
+        assert!(st.record_snapshot("solis", pid));
+        assert_eq!(std::fs::read(&snap_path).unwrap(), after);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_snapshot_save_is_shown_and_can_be_retried() {
+        let dir = temp_dir("snapretry");
+        let proj = dir.join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        let mut st = state_with_personal(&dir);
+        st.set_provider("solis", true);
+        st.set_project(Some(proj.clone()));
+        let pid = "solis:firepol-master-mix";
+        let snap_path = SnapshotStore::path_in(&proj);
+        // make the temporary file path a directory so the atomic write fails
+        std::fs::create_dir_all(snap_path.with_extension("snap.tmp")).unwrap();
+        assert!(!st.record_snapshot("solis", pid));
+        assert!(st.message.contains("Could not save the project snapshots"), "{}", st.message);
+        assert_eq!(st.snapshots.snapshots.len(), 1, "the snapshot stays in memory for the retry");
+        assert!(st.snap_sel.is_some());
+        assert!(!snap_path.exists());
+        st.tab = ReagentTab::Snapshots;
+        let ctx = test_ctx();
+        let size = Vec2::new(1100.0, 900.0);
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let (out, _) = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s.contains("Could not save the project snapshots")), "{:?}", all);
+        assert!(all.iter().any(|s| s == "Retry"));
+        // fix the folder and click Retry: the file is written and the error clears
+        std::fs::remove_dir_all(snap_path.with_extension("snap.tmp")).unwrap();
+        let r = text_rect(&out.shapes, "Retry").expect("the Retry button");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        assert!(st.snapshots.error.is_none(), "{:?}", st.snapshots.error);
+        let disk = SnapshotStore::load(snap_path.clone());
+        assert!(!disk.load_failed && disk.snapshots.len() == 1);
+        assert_eq!(disk.snapshots[0].product.id, pid);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

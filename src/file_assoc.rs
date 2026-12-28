@@ -360,11 +360,28 @@ fn linux_status(loc: &Locations) -> Status {
     st
 }
 
+/// Read `mimeapps.list`: `Ok(None)` only when it does not exist yet. Every other read error
+/// (permissions, invalid UTF-8, …) is returned so callers never treat an unreadable file as an
+/// empty configuration.
+#[cfg(target_os = "linux")]
+fn read_mimeapps(loc: &Locations) -> Result<Option<String>, String> {
+    let path = loc.mimeapps();
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {}", path.display(), e)),
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn linux_register(loc: &Locations, exe: &Path, formats: &[&Format]) -> Result<String, String> {
     if formats.is_empty() {
         return Err("no file format selected".to_string());
     }
+    // Read the existing associations before writing anything: only a missing file means "no
+    // configuration yet"; an unreadable file is reported and left untouched together with the
+    // user's other associations.
+    let current = read_mimeapps(loc)?.unwrap_or_default();
     let write = |path: &Path, data: &[u8]| -> Result<(), String> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
@@ -378,7 +395,6 @@ fn linux_register(loc: &Locations, exe: &Path, formats: &[&Format]) -> Result<St
     let _ = write(&loc.icon_file(), ICON);
     // mimeapps.list: GeneCraft becomes the default for the selected formats and is removed from
     // the others (so deselecting a format in Preferences takes effect on the next registration)
-    let current = std::fs::read_to_string(loc.mimeapps()).unwrap_or_default();
     let set: Vec<&str> = formats.iter().map(|f| f.mime).collect();
     let clear: Vec<&str> = all_mimes().into_iter().filter(|m| !set.contains(m)).collect();
     let updated = mimeapps_update(&current, DESKTOP_ID, &set, &clear);
@@ -393,6 +409,8 @@ fn linux_register(loc: &Locations, exe: &Path, formats: &[&Format]) -> Result<St
 
 #[cfg(target_os = "linux")]
 fn linux_unregister(loc: &Locations) -> Result<String, String> {
+    // Read the associations first: an unreadable file is reported before anything is removed.
+    let current = read_mimeapps(loc)?;
     let mut removed_any = false;
     for p in [loc.desktop_file(), loc.mime_package(), loc.icon_file()] {
         match std::fs::remove_file(&p) {
@@ -402,17 +420,13 @@ fn linux_unregister(loc: &Locations) -> Result<String, String> {
         }
     }
     let mimeapps = loc.mimeapps();
-    match std::fs::read_to_string(&mimeapps) {
-        Ok(current) => {
-            let clear = all_mimes();
-            let updated = mimeapps_update(&current, DESKTOP_ID, &[], &clear);
-            if updated != current {
-                removed_any = true;
-                std::fs::write(&mimeapps, updated.as_bytes()).map_err(|e| format!("{}: {}", mimeapps.display(), e))?;
-            }
+    if let Some(current) = current {
+        let clear = all_mimes();
+        let updated = mimeapps_update(&current, DESKTOP_ID, &[], &clear);
+        if updated != current {
+            removed_any = true;
+            std::fs::write(&mimeapps, updated.as_bytes()).map_err(|e| format!("{}: {}", mimeapps.display(), e))?;
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("{}: {}", mimeapps.display(), e)),
     }
     let mime_dir = loc.data_home.join("mime");
     let _ = run_tool("update-mime-database", &[&mime_dir.to_string_lossy()]);
@@ -837,6 +851,51 @@ mod tests {
         // an empty selection is refused
         let err = register_for(Some(&loc), exe, &[]).unwrap_err();
         assert!(err.contains("no file format"), "{}", err);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_registration_reads_mimeapps_first_and_preserves_it_on_read_errors() {
+        let root = std::env::temp_dir().join(format!("genecraft_file_assoc_read_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let exe = Path::new("/opt/GeneCraft/genecraft");
+        let sel = [format("dna").unwrap()];
+        // a missing mimeapps.list is the only case that starts from an empty configuration
+        let fresh = Locations::under(&root.join("fresh"));
+        register_for(Some(&fresh), exe, &sel).unwrap();
+        let apps = std::fs::read_to_string(fresh.mimeapps()).unwrap();
+        assert!(apps.contains("application/x-genecraft-dna=genecraft.desktop;"), "{}", apps);
+        // an unreadable mimeapps.list (invalid UTF-8 byte in a comment) is reported and left
+        // untouched, together with the other associations and the registration files
+        let loc = Locations::under(&root.join("unreadable"));
+        std::fs::create_dir_all(loc.mimeapps().parent().unwrap()).unwrap();
+        let original: Vec<u8> = b"# keep \xff\xfe this comment\ntext/plain=editor.desktop;\n".to_vec();
+        std::fs::write(loc.mimeapps(), &original).unwrap();
+        let err = register_for(Some(&loc), exe, &sel).unwrap_err();
+        assert!(err.contains("mimeapps.list"), "{}", err);
+        assert_eq!(std::fs::read(loc.mimeapps()).unwrap(), original, "the existing associations are preserved byte for byte");
+        assert!(!loc.desktop_file().exists(), "nothing is written before the existing configuration is read");
+        assert!(!loc.mime_package().exists());
+        assert!(!loc.icon_file().exists());
+        // status reports the read error instead of pretending nothing is registered
+        let st = status_for(Some(&loc));
+        assert!(st.error.is_some(), "{:?}", st);
+        assert!(st.registered.is_empty());
+        // unregistering refuses as well and keeps everything as it was
+        let err = unregister_for(Some(&loc)).unwrap_err();
+        assert!(err.contains("mimeapps.list"), "{}", err);
+        assert_eq!(std::fs::read(loc.mimeapps()).unwrap(), original);
+        // once the file is readable again the editor association survives the round trip
+        std::fs::write(loc.mimeapps(), "[Default Applications]\ntext/plain=editor.desktop;\n").unwrap();
+        register_for(Some(&loc), exe, &sel).unwrap();
+        let apps = std::fs::read_to_string(loc.mimeapps()).unwrap();
+        assert!(apps.contains("text/plain=editor.desktop;"), "unrelated associations kept: {}", apps);
+        assert!(apps.contains("application/x-genecraft-dna=genecraft.desktop;"));
+        unregister_for(Some(&loc)).unwrap();
+        let apps = std::fs::read_to_string(loc.mimeapps()).unwrap();
+        assert!(apps.contains("text/plain=editor.desktop;"), "unrelated associations kept after unregister: {}", apps);
+        assert!(!apps.contains("genecraft.desktop"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
