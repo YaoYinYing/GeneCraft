@@ -12,6 +12,7 @@ pub mod codon;
 pub mod codon_opt;
 pub mod enzymes;
 pub mod features_db;
+pub mod file_assoc;
 pub mod gateway;
 pub mod homology;
 pub mod i18n;

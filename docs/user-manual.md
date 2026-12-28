@@ -126,6 +126,38 @@ genecraft --check-update
 | `Ctrl+A` | Select all bases |
 | `Ctrl++` / `Ctrl+-` | Zoom in / out |
 
+## File associations
+
+**Edit → Preferences → File associations** registers GeneCraft with the operating system as the
+default application for the sequence files it opens. Each format is one checkbox: ticking it
+registers GeneCraft for that format straight away, unticking it removes the registration for that
+format again (unticking the last registered format removes the registration files). No other
+program's settings are changed and no administrator rights are needed.
+
+| Format group | Extensions |
+| --- | --- |
+| GeneCraft DNA | `.dna` |
+| GenBank | `.gb`, `.gbk`, `.gbff`, `.genbank` |
+| FASTA | `.fa`, `.fasta`, `.fna`, `.faa`, `.ffn`, `.fas`, `.fst`, `.fsa` |
+| EMBL | `.embl`, `.imgt` |
+| PIR | `.pir` |
+| FASTQ | `.fastq`, `.fq` |
+| Sequencing traces | `.ab1`, `.scf` |
+
+`.txt` files are never claimed (GeneCraft can read plain sequence text, but claiming every text
+file would be wrong). What "registered" means on each system:
+
+| OS | What is written |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/mime/packages/genecraft.xml` (MIME types and globs), `$XDG_DATA_HOME/applications/genecraft.desktop` and the default entries in `$XDG_CONFIG_HOME/mimeapps.list`; previous handlers stay listed as fallbacks |
+| macOS | `CFBundleDocumentTypes` in the running `GeneCraft.app`'s `Info.plist`, followed by a LaunchServices re-registration |
+| Windows | per-user `HKCU\Software\Classes\GeneCraft.*` program ids, `HKCU\Software\GeneCraft\Capabilities` and the `RegisteredApplications` list |
+
+The checkboxes show the state read back from the operating system. The line under the list says
+how many formats are registered and which file holds the registration. If the system refuses the
+change (for example a read-only location or an application bundle that cannot be edited), the
+error is shown under the list and the checkbox returns to the real state.
+
 ## Where settings are kept
 
 Preferences, the window layout choices and the recent-project list are stored per user (see

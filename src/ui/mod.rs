@@ -31,6 +31,7 @@ pub mod order_dialog;
 pub mod protein_tools_dialog;
 pub mod online_dialog;
 pub mod homology_dialog;
+pub mod file_assoc_ui;
 pub mod prefs_dialog;
 pub mod reagent_dialog;
 pub mod tour;

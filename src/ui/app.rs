@@ -111,6 +111,8 @@ pub struct App {
     pub workspace: super::workspace_ui::WorkspaceUi,
     /// Reagent Library state: installed catalogs, provider selection, My Reagents, project snapshots.
     pub reagents: super::reagent_dialog::ReagentState,
+    /// File associations page: chosen formats and the registration state read from the system.
+    pub file_assoc: super::file_assoc_ui::AssocState,
 }
 
 impl App {
@@ -219,6 +221,7 @@ impl App {
                 st.saved_providers = stored_settings.reagent_providers.clone();
                 st
             },
+            file_assoc: super::file_assoc_ui::AssocState::new(),
             saved_settings: stored_settings,
             persist_settings,
             tour_auto: false,
@@ -557,6 +560,7 @@ impl App {
             primer_db_path: None,
             workspace: super::workspace_ui::WorkspaceUi::new(),
             reagents: super::reagent_dialog::ReagentState::detached(),
+            file_assoc: super::file_assoc_ui::AssocState::detached(),
         };
         app.next_doc_id = app.docs.iter().map(|d| d.doc_id).max().unwrap_or(0) + 1;
         for d in &mut app.docs {
@@ -2197,6 +2201,7 @@ impl App {
                 &mut self.tm_model,
                 self.docs.get_mut(ai),
                 &mut self.reagents,
+                &mut self.file_assoc,
                 &mut dacts,
             ),
             Dialog::ReagentLibrary => {
