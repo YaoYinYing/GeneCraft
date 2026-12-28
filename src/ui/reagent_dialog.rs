@@ -815,8 +815,9 @@ fn product_header(ui: &mut Ui, p: &Product, pkg: &Package) {
 // =====================================================================
 
 /// Content of the Reagents page of Preferences: the installed providers with their independent
-/// switches (saved by stable provider id), the default reset and reload of local packages.
-pub fn reagents_prefs_ui(ui: &mut Ui, st: &mut ReagentState) {
+/// switches (saved by stable provider id), each name a link to the provider's homepage, the
+/// default reset and reload of local packages.
+pub fn reagents_prefs_ui(ui: &mut Ui, st: &mut ReagentState, actions: &mut Vec<Action>) {
     faint(ui, tr("Choose which manufacturer catalogs are available in the Reagent Library and in search."));
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -845,6 +846,7 @@ pub fn reagents_prefs_ui(ui: &mut Ui, st: &mut ReagentState) {
         sources: usize,
         is_default: bool,
         diag: Option<String>,
+        homepage: String,
     }
     let rows: Vec<Row> = st
         .registry
@@ -860,6 +862,7 @@ pub fn reagents_prefs_ui(ui: &mut Ui, st: &mut ReagentState) {
             sources: p.sources.len(),
             is_default: reagents::DEFAULT_PROVIDERS.contains(&p.provider.id.as_str()),
             diag: st.registry.diagnostics.iter().find(|d| d.package == p.provider.id).map(|d| d.message.clone()),
+            homepage: p.provider.homepage.clone(),
         })
         .collect();
     let orphan_diags: Vec<(String, String)> = st
@@ -878,15 +881,23 @@ pub fn reagents_prefs_ui(ui: &mut Ui, st: &mut ReagentState) {
         }
         for r in &rows {
             let mut on = enabled.contains(&r.id);
+            let mut open_url: Option<String> = None;
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut on, "").changed() {
                     toggles.push((r.id.clone(), on));
                 }
-                ui.add(egui::Label::new(RichText::new(&r.name).font(theme::bold(12.5)).color(theme::TEXT())).truncate());
+                // the provider name opens its official site (a source link for the catalog)
+                let name = ui.link(RichText::new(&r.name).font(theme::bold(12.5)));
+                if !r.homepage.is_empty() && name.on_hover_text(&r.homepage).clicked() {
+                    open_url = Some(r.homepage.clone());
+                }
                 if r.is_default {
                     theme::badge(ui, tr("Default"), theme::ACCENT_SOFT(), theme::ACCENT_DARK());
                 }
             });
+            if let Some(url) = open_url {
+                actions.push(Action::OpenUrl(url));
+            }
             let meta = format!("{} · {} · {}", r.region, r.version, tf("{} products · {} sources", &[&r.count.to_string(), &r.sources.to_string()]));
             ui.horizontal(|ui| {
                 ui.add_space(22.0);
@@ -1860,7 +1871,8 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.allocate_ui_with_layout(Vec2::new(446.0, 260.0), Layout::top_down(Align::Min), |ui| {
                     ui.set_width(446.0);
-                    reagents_prefs_ui(ui, st);
+                    let mut acts: Vec<Action> = Vec::new();
+                    reagents_prefs_ui(ui, st, &mut acts);
                 });
             });
         })

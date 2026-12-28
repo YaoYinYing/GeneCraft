@@ -192,7 +192,7 @@ pub fn prefs_dialog(
                         hint(ui, tr("All models use 50 mM Na⁺ and 250 nM oligo. The choice applies to every primer Tm: primer list, primer design, order sheet and exported protocols."));
                     }
                     PrefsTab::Reagents => {
-                        super::reagent_dialog::reagents_prefs_ui(ui, reagents);
+                        super::reagent_dialog::reagents_prefs_ui(ui, reagents, actions);
                     }
                     PrefsTab::FileAssociations => {
                         super::file_assoc_ui::file_assoc_prefs_ui(ui, assoc);
