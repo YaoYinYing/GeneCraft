@@ -40,7 +40,7 @@ OPTIONS:
                               codon, revtrans, recipe, props, props_protein, crispr, primerdb, online,
                               mapexport, primerdesign, order, proteintools, proteingel (sds, native),
                               blastp, blastn, swissmodel, download, fold, mol, assemble, portal,
-                              upgrade, newdoc, about, prefs; adding _run to
+                              upgrade, newdoc, about, prefs, reagents; adding _run to
                               orf, fold, mol, assemble, align, gateway or upgrade performs that
                               dialog's action immediately)
     --rc                      Show the reverse complement (bottom strand) in the Sequence view
@@ -60,6 +60,12 @@ OPTIONS:
     --port <N>                Port for --portal (default 8787)
     --check-update            Check GitHub Releases for a newer GeneCraft, print the
                               result and exit (self-upgrade; exit code 1 if offline)
+    --validate-reagents [DIR] Validate the bundled reagent catalog packages (and local
+                              packages in DIR, or in <config>/reagents/packages when DIR is
+                              omitted), print the per-provider coverage report and exit
+                              (exit code 1 when a package has diagnostics)
+    --reagent-sources         Print the reagent source table (docs/reagent-sources.md) generated
+                              from the bundled registry and exit
     -h, --help                Show this help
     -V, --version             Show the version
 ```
@@ -119,6 +125,38 @@ genecraft --check-update
 | `Ctrl+1` … `Ctrl+6` | Switch view: Map, Sequence, Enzymes, Features, Primers, History |
 | `Ctrl+A` | Select all bases |
 | `Ctrl++` / `Ctrl+-` | Zoom in / out |
+
+## File associations
+
+**Edit → Preferences → File associations** registers GeneCraft with the operating system as the
+default application for the sequence files it opens. Each format is one checkbox: ticking it
+registers GeneCraft for that format straight away, unticking it removes the registration for that
+format again (unticking the last registered format removes the registration files). No other
+program's settings are changed and no administrator rights are needed.
+
+| Format group | Extensions |
+| --- | --- |
+| GeneCraft DNA | `.dna` |
+| GenBank | `.gb`, `.gbk`, `.gbff`, `.genbank` |
+| FASTA | `.fa`, `.fasta`, `.fna`, `.faa`, `.ffn`, `.fas`, `.fst`, `.fsa` |
+| EMBL | `.embl`, `.imgt` |
+| PIR | `.pir` |
+| FASTQ | `.fastq`, `.fq` |
+| Sequencing traces | `.ab1`, `.scf` |
+
+`.txt` files are never claimed (GeneCraft can read plain sequence text, but claiming every text
+file would be wrong). What "registered" means on each system:
+
+| OS | What is written |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/mime/packages/genecraft.xml` (MIME types and globs), `$XDG_DATA_HOME/applications/genecraft.desktop` and the default entries in `$XDG_CONFIG_HOME/mimeapps.list`; previous handlers stay listed as fallbacks |
+| macOS | `CFBundleDocumentTypes` in the running `GeneCraft.app`'s `Info.plist`, followed by a LaunchServices re-registration |
+| Windows | per-user `HKCU\Software\Classes\GeneCraft.*` program ids, `HKCU\Software\GeneCraft\Capabilities` and the `RegisteredApplications` list |
+
+The checkboxes show the state read back from the operating system. The line under the list says
+how many formats are registered and which file holds the registration. If the system refuses the
+change (for example a read-only location or an application bundle that cannot be edited), the
+error is shown under the list and the checkbox returns to the real state.
 
 ## Where settings are kept
 

@@ -1,0 +1,926 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "takara",
+  "name": "Takara Bio",
+  "brand": "Takara",
+  "aliases": [
+   "TaKaRa",
+   "Takara Bio",
+   "宝生物",
+   "タカラバイオ",
+   "Takara Bio Inc."
+  ],
+  "region": "Asia-Pacific",
+  "homepage": "https://www.takarabio.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the official Japanese catalog (catalog.takara-bio.co.jp). Product names and Takara Codes are given as printed there; English names use the catalog spelling. Local yen prices, campaign prices and stock are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "k1",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003182",
+   "title": "TaKaRa Ex Taq",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k2",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003181",
+   "title": "TaKaRa Taq",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k3",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100004616",
+   "title": "PrimeSTAR HS DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k4",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100005117",
+   "title": "PrimeSTAR Max DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k5",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100005215",
+   "title": "PrimeSTAR GXL DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k6",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100005118",
+   "title": "PrimeSTAR HS (Premix)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k7",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100006658",
+   "title": "TB Green Premix Ex Taq II (Tli RNaseH Plus)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k8",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100006536",
+   "title": "PrimeScript RT reagent Kit with gDNA Eraser (Perfect Real Time)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k9",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100004426",
+   "title": "DNA Ligation Kit <Mighty Mix>",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k10",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003414",
+   "title": "DNA Ligation Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k11",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003069",
+   "title": "EcoR I",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k12",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003084",
+   "title": "Hind III",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k13",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100006303",
+   "title": "DNA Ladder Markers Dye Plus",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k14",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100005964",
+   "title": "RNAiso Plus",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  },
+  {
+   "id": "k15",
+   "url": "https://catalog.takara-bio.co.jp/product/basic_info.php?unitid=U100003224",
+   "title": "PCR Premix reagent series (2×Premix PCR Solution)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product code table (製品コード/容量), contents section (内容) and storage conditions"
+  }
+ ],
+ "products": [
+  {
+   "id": "takara:ex-taq",
+   "sku": "RR001A",
+   "name": "TaKaRa Ex Taq",
+   "brand": "Takara",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Thermostable DNA polymerase with 3′→5′ exonuclease (proofreading) activity; supplied with 10X Ex Taq Buffer (20 mM Mg2+ plus) and dNTP Mixture (2.5 mM each).",
+   "source": "k1",
+   "aliases": [
+    "Ex Taq"
+   ],
+   "variants": [
+    {
+     "sku": "RR001A",
+     "size": "250 U"
+    },
+    {
+     "sku": "RR001B",
+     "size": "1,000 U (250 U×4)"
+    },
+    {
+     "sku": "RR001C(B×3)",
+     "size": "3,000 U"
+    },
+    {
+     "sku": "RR01AM",
+     "size": "250 U, Mg2+-free buffer"
+    },
+    {
+     "sku": "RR01BM(AM×4)",
+     "size": "1,000 U, Mg2+-free buffer"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μl"
+    },
+    {
+     "name": "buffer included",
+     "value": "10×Ex Taq Buffer (20 mM Mg2+ plus)"
+    },
+    {
+     "name": "nucleotides included",
+     "value": "dNTP Mixture (2.5 mM each)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:taq",
+   "sku": "R001A",
+   "name": "TaKaRa Taq",
+   "brand": "Takara",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Standard Taq DNA polymerase supplied with 10X PCR Buffer (Mg2+ plus) and dNTP Mixture (2.5 mM each).",
+   "source": "k2",
+   "aliases": [
+    "TaKaRa Taq"
+   ],
+   "variants": [
+    {
+     "sku": "R001A",
+     "size": "250 U"
+    },
+    {
+     "sku": "R001B",
+     "size": "1,000 U (250 U×4)"
+    },
+    {
+     "sku": "R001C(B×3)",
+     "size": "3,000 U"
+    },
+    {
+     "sku": "R001AM",
+     "size": "250 U, Mg2+-free buffer"
+    },
+    {
+     "sku": "R001BM(AM×4)",
+     "size": "1,000 U, Mg2+-free buffer"
+    },
+    {
+     "sku": "R001CM(AM×12)",
+     "size": "3,000 U, Mg2+-free buffer"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μl"
+    },
+    {
+     "name": "buffer included",
+     "value": "10×PCR Buffer (Mg2+ plus)"
+    },
+    {
+     "name": "nucleotides included",
+     "value": "dNTP Mixture (2.5 mM each)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:primestar-hs-dna-polymerase",
+   "sku": "R010A",
+   "name": "PrimeSTAR HS DNA Polymerase",
+   "brand": "Takara",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start high-fidelity DNA polymerase with strong proofreading activity; supplied with 5X PrimeSTAR Buffer (Mg2+ plus) and dNTP Mixture.",
+   "source": "k3",
+   "aliases": [
+    "PrimeSTAR HS"
+   ],
+   "variants": [
+    {
+     "sku": "R010A",
+     "size": "250 U"
+    },
+    {
+     "sku": "R010B",
+     "size": "1,000 U (A×4)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2.5 U/μl"
+    },
+    {
+     "name": "buffer included",
+     "value": "5×PrimeSTAR Buffer (Mg2+ plus)"
+    },
+    {
+     "name": "nucleotides included",
+     "value": "dNTP Mixture (2.5 mM each)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:primestar-max-dna-polymerase",
+   "sku": "R045A",
+   "name": "PrimeSTAR Max DNA Polymerase",
+   "brand": "Takara",
+   "family": "High-fidelity DNA polymerases",
+   "category": "master-mix",
+   "description": "2X high-fidelity PCR premix containing PrimeSTAR Max DNA Polymerase, dNTPs (0.4 mM each at 2X), Mg2+ (2 mM at 2X) and buffer; reactions can be set up at room temperature.",
+   "source": "k4",
+   "aliases": [
+    "PrimeSTAR Max"
+   ],
+   "variants": [
+    {
+     "sku": "R045A",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "R045B",
+     "size": "400 reactions (A×4)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X premix"
+    },
+    {
+     "name": "nucleotides included",
+     "value": "dNTP Mixture 0.4 mM each at 2X"
+    },
+    {
+     "name": "Mg2+",
+     "value": "2 mM at 2X"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:primestar-gxl-dna-polymerase",
+   "sku": "R050A",
+   "name": "PrimeSTAR GXL DNA Polymerase",
+   "brand": "Takara",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "High-fidelity DNA polymerase for long and GC-rich templates; supplied with 5X PrimeSTAR GXL Buffer (Mg2+ plus; 5 mM Mg2+ at 5X) and dNTP Mixture.",
+   "source": "k5",
+   "aliases": [
+    "PrimeSTAR GXL"
+   ],
+   "variants": [
+    {
+     "sku": "R050A",
+     "size": "250 U"
+    },
+    {
+     "sku": "R050B",
+     "size": "1,000 U (A×4)"
+    },
+    {
+     "sku": "R050Q",
+     "size": "50 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "1.25 U/μl"
+    },
+    {
+     "name": "buffer included",
+     "value": "5×PrimeSTAR GXL Buffer (Mg2+ plus)"
+    },
+    {
+     "name": "nucleotides included",
+     "value": "dNTP Mixture (2.5 mM each)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:primestar-hs-premix",
+   "sku": "R040A",
+   "name": "PrimeSTAR HS (Premix)",
+   "brand": "Takara",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2X hot-start high-fidelity premix with PrimeSTAR HS DNA Polymerase (1.25 U per 25 µl), dNTPs (0.4 mM each at 2X), Mg2+ (2 mM at 2X) and buffer.",
+   "source": "k6",
+   "aliases": [
+    "PrimeSTAR HS Premix"
+   ],
+   "variants": [
+    {
+     "sku": "R040A",
+     "size": "100 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C (stable at 4 °C for 3 months)"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:tb-green-premix-ex-taq-ii",
+   "sku": "RR820A",
+   "name": "TB Green Premix Ex Taq II (Tli RNaseH Plus)",
+   "brand": "Takara",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "2X qPCR premix with Taq polymerase, dNTPs, buffer and TB Green dye for intercalating-dye real-time PCR; ROX Reference Dye and ROX Reference Dye II are included separately.",
+   "source": "k7",
+   "aliases": [
+    "TB Green Premix Ex Taq II"
+   ],
+   "variants": [
+    {
+     "sku": "RR820S",
+     "size": "40 reactions (50 µl)"
+    },
+    {
+     "sku": "RR820A",
+     "size": "200 reactions (50 µl)"
+    },
+    {
+     "sku": "RR820B",
+     "size": "400 reactions (50 µl)"
+    },
+    {
+     "sku": "RR820D(A×8)",
+     "size": "1,600 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "TB Green Premix Ex Taq II (Tli RNaseH Plus) 2X, ROX Reference Dye (50X), ROX Reference Dye II (50X)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "dye concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:primescript-rt-reagent-kit-with-gdna-eraser",
+   "sku": "RR047A",
+   "name": "PrimeScript RT reagent Kit with gDNA Eraser (Perfect Real Time)",
+   "brand": "Takara",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "Two-step RT-qPCR kit: gDNA Eraser removes genomic DNA, then PrimeScript RT Enzyme Mix I synthesises first-strand cDNA with a primer mix.",
+   "source": "k8",
+   "aliases": [
+    "PrimeScript RT reagent Kit with gDNA Eraser"
+   ],
+   "variants": [
+    {
+     "sku": "RR047A",
+     "size": "100 reactions (20 µl)"
+    },
+    {
+     "sku": "RR047B",
+     "size": "400 reactions (20 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "gDNA Eraser; 5×gDNA Eraser Buffer; PrimeScript RT Enzyme Mix I; 5×PrimeScript Buffer 2 (for Real Time); RT Primer Mix; RNase Free dH2O; EASY Dilution (for Real Time PCR)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "takara:dna-ligation-kit-mighty-mix",
+   "sku": "6023",
+   "name": "DNA Ligation Kit <Mighty Mix>",
+   "brand": "Takara",
+   "family": "Ligation kits",
+   "category": "kit",
+   "description": "Single-solution ligation mix for inserting DNA fragments into plasmid and T vectors; 7.5 µl of Ligation Mix per reaction.",
+   "source": "k9",
+   "aliases": [
+    "Mighty Mix"
+   ],
+   "variants": [
+    {
+     "sku": "6023",
+     "size": "1 Kit (Ligation Mix 150 µl×5)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Ligation Mix (150 µl×5)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "reaction volume",
+     "value": "7.5 µl Ligation Mix per reaction"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "takara:dna-ligation-kit-ver2-1",
+   "sku": "6022",
+   "name": "DNA Ligation Kit Ver.2.1",
+   "brand": "Takara",
+   "family": "Ligation kits",
+   "category": "kit",
+   "description": "Ligation kit with Enzyme Solution (I), Concatenation Buffer (II) and Transformation Enhancer (III).",
+   "source": "k10",
+   "aliases": [
+    "DNA Ligation Kit Ver.2.1",
+    "Ligation Kit Ver. 2"
+   ],
+   "variants": [
+    {
+     "sku": "6022",
+     "size": "1 Kit (Ver.2.1)"
+    },
+    {
+     "sku": "6021",
+     "size": "1 Kit (Ver.1)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Ver.2.1: I Enzyme Solution (250 µl×3); II Concatenation Buffer (750 µl); III Transformation Enhancer (200 µl)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "takara:ecor-i",
+   "sku": "1040A",
+   "name": "EcoR I",
+   "brand": "Takara",
+   "family": "Restriction endonucleases",
+   "category": "enzyme",
+   "description": "Restriction endonuclease supplied with the Takara reaction buffer system.",
+   "source": "k11",
+   "aliases": [
+    "EcoRI"
+   ],
+   "variants": [
+    {
+     "sku": "1040A",
+     "size": "10,000 U"
+    },
+    {
+     "sku": "1040B",
+     "size": "50,000 U (A×5)"
+    },
+    {
+     "sku": "1040AH",
+     "size": "10,000 U, high concentration"
+    },
+    {
+     "sku": "1040BH",
+     "size": "50,000 U, high concentration"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "recognition sequence",
+    "concentration",
+    "supplied buffer"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:hind-iii",
+   "sku": "1060A",
+   "name": "Hind III",
+   "brand": "Takara",
+   "family": "Restriction endonucleases",
+   "category": "enzyme",
+   "description": "Restriction endonuclease supplied with the Takara reaction buffer system.",
+   "source": "k12",
+   "aliases": [
+    "HindIII"
+   ],
+   "variants": [
+    {
+     "sku": "1060A",
+     "size": "10,000 U"
+    },
+    {
+     "sku": "1060B",
+     "size": "50,000 U (A×5)"
+    },
+    {
+     "sku": "1060AH",
+     "size": "10,000 U, high concentration"
+    },
+    {
+     "sku": "1060BH",
+     "size": "50,000 U, high concentration"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "recognition sequence",
+    "concentration",
+    "supplied buffer"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:dna-ladder-markers-dye-plus-100bp",
+   "sku": "3422A",
+   "name": "100 bp DNA Ladder (Dye Plus)",
+   "brand": "Takara",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "DNA ladder premixed with loading dye for agarose gel electrophoresis; part of the DNA Ladder Markers Dye Plus series.",
+   "source": "k13",
+   "aliases": [
+    "100 bp DNA Ladder Dye Plus"
+   ],
+   "variants": [
+    {
+     "sku": "3422A",
+     "size": "500 µl (100 reactions)"
+    },
+    {
+     "sku": "3422B(A×2)",
+     "size": "500 µl×2 (200 reactions)"
+    },
+    {
+     "sku": "3422D",
+     "size": "700 µl×3 (420 reactions)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "Dye Plus (loading dye premixed)"
+    }
+   ],
+   "missing": [
+    "fragment sizes",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:rnaiso-plus",
+   "sku": "9108",
+   "name": "RNAiso Plus",
+   "brand": "Takara",
+   "family": "RNA extraction reagents",
+   "category": "reagent",
+   "description": "Acidic guanidinium-phenol-chloroform reagent for total RNA isolation from cells and tissues.",
+   "source": "k14",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "9108",
+     "size": "100 ml"
+    },
+    {
+     "sku": "9109",
+     "size": "200 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "storage",
+     "value": "4 °C, protected from light"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "takara:premix-taq-takara-taq-version-2",
+   "sku": "R004A",
+   "name": "Premix Taq (TaKaRa Taq Version 2.0)",
+   "brand": "Takara",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "2× premix with TaKaRa Taq (1.25 U per 25 µl), dNTP Mixture (0.4 mM each at 2×) and PCR Buffer (20 mM Tris-HCl pH 8.9, 100 mM KCl, 3 mM MgCl2 at 2×); after thawing it can be aliquoted and stored at −20 °C ready for use; most PCR products carry a 3′-A overhang.",
+   "source": "k15",
+   "aliases": [
+    "Premix Taq Version 2.0",
+    "Premix Taq"
+   ],
+   "variants": [
+    {
+     "sku": "R004A",
+     "size": "500 µl×6, 120 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2× premix"
+    },
+    {
+     "name": "composition",
+     "value": "TaKaRa Taq 1.25 U/25 µl; dNTP Mixture 2× (0.4 mM each); PCR Buffer 2× (20 mM Tris-HCl pH 8.9, 100 mM KCl, 3 mM MgCl2)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C (3 months at 4 °C)"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:premix-taq-ex-taq-version-2",
+   "sku": "RR003A",
+   "name": "Premix Taq (Ex Taq Version 2.0)",
+   "brand": "Takara",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× premix with TaKaRa Ex Taq (1.25 U per 25 µl), dNTP Mixture (0.4 mM each at 2×) and Ex Taq Buffer (4 mM Mg2+ at 2×); ready for use after thawing, aliquoting and storing at −20 °C.",
+   "source": "k15",
+   "aliases": [
+    "Premix Taq Ex Taq Version 2.0"
+   ],
+   "variants": [
+    {
+     "sku": "RR003A",
+     "size": "500 µl×6, 120 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2× premix"
+    },
+    {
+     "name": "composition",
+     "value": "TaKaRa Ex Taq 1.25 U/25 µl; dNTP Mixture 2× (0.4 mM each); Ex Taq Buffer 2× with 4 mM Mg2+"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C (3 months at 4 °C)"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "takara:one-shot-la-pcr-mix-ver-2",
+   "sku": "RR004",
+   "name": "One Shot LA PCR Mix Ver. 2.0",
+   "brand": "Takara",
+   "family": "Long-range PCR master mixes",
+   "category": "master-mix",
+   "description": "2× premix of TaKaRa LA Taq (2.5 U per 25 µl), dNTP Mixture (0.8 mM each at 2×) and LA PCR Buffer II (5 mM Mg2+ at 2×), pre-dispensed as 25 µl portions in 0.2 ml PCR tubes; only template and primers need to be added.",
+   "source": "k15",
+   "aliases": [
+    "One Shot LA PCR Mix"
+   ],
+   "variants": [
+    {
+     "sku": "RR004",
+     "size": "25 µl×24 tubes"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2× premix"
+    },
+    {
+     "name": "composition",
+     "value": "TaKaRa LA Taq 2.5 U/25 µl; dNTP Mixture 2× (0.8 mM each); LA PCR Buffer II 2× with 5 mM Mg2+"
+    },
+    {
+     "name": "format",
+     "value": "pre-dispensed 25 µl portions in 0.2 ml PCR tubes"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C (3 months at 4 °C)"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  }
+ ]
+}

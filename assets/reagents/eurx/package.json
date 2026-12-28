@@ -1,0 +1,597 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "eurx",
+  "name": "EURx",
+  "brand": "EURx",
+  "aliases": [
+   "EURx",
+   "EURx Sp. z o.o.",
+   "EURx Ltd.",
+   "eurx.com.pl"
+  ],
+  "region": "Europe",
+  "homepage": "https://eurx.com.pl/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers, sizes and descriptions come from the English product pages of eurx.com.pl; the PRICES table supplies the catalog-number suffix (-01, -02, ...) for each size. EUR prices are not included. EURx also sells the same enzymes in kits (EK... catalog numbers) and 'Color' variants; those are not listed here.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "e1",
+   "url": "https://eurx.com.pl/product/e2500/",
+   "title": "Taq DNA Polymerase (E2500)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e2",
+   "url": "https://eurx.com.pl/product/e2600/",
+   "title": "OptiTaq DNA Polymerase (E2600)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e3",
+   "url": "https://eurx.com.pl/product/e1114/",
+   "title": "Pfu DNA Polymerase (E1114)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e4",
+   "url": "https://eurx.com.pl/product/e2915/",
+   "title": "Color OptiTaq PCR Master Mix (2x) (E2915)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e5",
+   "url": "https://eurx.com.pl/product/e2714/",
+   "title": "onTaq PCR Master Mix (2x) (E2714)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e6",
+   "url": "https://eurx.com.pl/product/e1055/",
+   "title": "SpeedyLink DNA Ligation Kit (E1055)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e7",
+   "url": "https://eurx.com.pl/product/e1060/",
+   "title": "T4 DNA Ligase (E1060)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e8",
+   "url": "https://eurx.com.pl/product/e3130/",
+   "title": "Perfect 1 kb DNA Ladder (E3130)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e9",
+   "url": "https://eurx.com.pl/product/e0940/",
+   "title": "Direct Tissue PCR Kit (E0940)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  },
+  {
+   "id": "e10",
+   "url": "https://eurx.com.pl/product/e0220/",
+   "title": "50 x TAE (Molecular Biology Grade) (E0220)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product description and PRICES table (catalog number, size)"
+  }
+ ],
+ "products": [
+  {
+   "id": "eurx:taq-dna-polymerase",
+   "sku": "E2500",
+   "name": "Taq DNA Polymerase",
+   "brand": "EURx",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Thermostable Taq DNA polymerase (half-life 40 min at 95 °C) with 5′→3′ exonuclease activity, no 3′→5′ exonuclease, adding a 3′-A overhang; for PCR products up to 10 kb.",
+   "source": "e1",
+   "aliases": [
+    "Taq E2500"
+   ],
+   "variants": [
+    {
+     "sku": "E2500-01",
+     "size": "200 U"
+    },
+    {
+     "sku": "E2500-04",
+     "size": "500 U"
+    },
+    {
+     "sku": "E2500-02",
+     "size": "1,000 U"
+    },
+    {
+     "sku": "E2500-03",
+     "size": "5,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "half-life",
+     "value": "40 min at 95 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 10 kb"
+    }
+   ],
+   "missing": [
+    "concentration (units/µl)",
+    "error rate per base",
+    "supplied buffer and storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:optitaq-dna-polymerase",
+   "sku": "E2600",
+   "name": "OptiTaq DNA Polymerase",
+   "brand": "EURx",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Blend of Thermus aquaticus DNA polymerase, Pyrococcus furiosus DNA polymerase and enhancing factors with 3′→5′ proofreading activity; produces 3′-A overhangs and amplicons over 20 kb.",
+   "source": "e2",
+   "aliases": [
+    "OptiTaq"
+   ],
+   "variants": [
+    {
+     "sku": "E2600-01",
+     "size": "200 U"
+    },
+    {
+     "sku": "E2600-04",
+     "size": "500 U"
+    },
+    {
+     "sku": "E2600-02",
+     "size": "1,000 U"
+    },
+    {
+     "sku": "E2600-03",
+     "size": "5,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "amplicon length",
+     "value": "over 20 kb"
+    },
+    {
+     "name": "proofreading",
+     "value": "3′→5′ exonuclease"
+    },
+    {
+     "name": "multiplex PCR",
+     "value": "suitable (wide tolerance for Mg2+, salt concentration and pH)"
+    }
+   ],
+   "missing": [
+    "concentration (units/µl)",
+    "error rate per base",
+    "supplied buffer and storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:pfu-dna-polymerase",
+   "sku": "E1114",
+   "name": "Pfu DNA Polymerase",
+   "brand": "EURx",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant unmodified Pfu DNA polymerase with 3′→5′ proofreading activity (over 10-fold higher fidelity than Taq), more than 95% activity after 1 hour at 95 °C; yields blunt ends.",
+   "source": "e3",
+   "aliases": [
+    "Pfu E1114"
+   ],
+   "variants": [
+    {
+     "sku": "E1114-01",
+     "size": "100 U"
+    },
+    {
+     "sku": "E1114-02",
+     "size": "500 U"
+    },
+    {
+     "sku": "E1114-03",
+     "size": "2,500 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "proofreading",
+     "value": "3′→5′ exonuclease"
+    },
+    {
+     "name": "fidelity",
+     "value": "over 10-fold higher than Taq"
+    },
+    {
+     "name": "thermostability",
+     "value": "over 95% activity after 1 h at 95 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    }
+   ],
+   "missing": [
+    "concentration (units/µl)",
+    "error rate per base",
+    "supplied buffer and storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:color-optitaq-pcr-master-mix-2x",
+   "sku": "E2915",
+   "name": "Color OptiTaq PCR Master Mix (2x)",
+   "brand": "EURx",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2x master mix with OptiTaq DNA polymerase, optimized reaction buffer, MgCl2, dNTPs and two gel tracking dyes; amplicons up to 20 kb.",
+   "source": "e4",
+   "aliases": [
+    "Color OptiTaq Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "E2915-01",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "E2915-02",
+     "size": "200 reactions"
+    },
+    {
+     "sku": "E2915-03",
+     "size": "500 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2x"
+    },
+    {
+     "name": "dyes",
+     "value": "two gel tracking dyes"
+    },
+    {
+     "name": "proofreading",
+     "value": "3′→5′ exonuclease (OptiTaq blend)"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 20 kb"
+    }
+   ],
+   "missing": [
+    "MgCl2 concentration",
+    "error rate per base",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:ontaq-pcr-master-mix-2x",
+   "sku": "E2714",
+   "name": "onTaq PCR Master Mix (2x)",
+   "brand": "EURx",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2x master mix containing onTaq DNA polymerase, optimized reaction buffer, MgCl2 and dNTPs.",
+   "source": "e5",
+   "aliases": [
+    "onTaq Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "E2714-01",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "E2714-02",
+     "size": "200 reactions"
+    },
+    {
+     "sku": "E2714-03",
+     "size": "500 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2x"
+    },
+    {
+     "name": "components",
+     "value": "onTaq DNA polymerase, optimized reaction buffer, MgCl2, dNTPs"
+    }
+   ],
+   "missing": [
+    "MgCl2 concentration",
+    "error rate per base",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:speedy-link-dna-ligation-kit",
+   "sku": "E1055",
+   "name": "SpeedyLink DNA Ligation Kit",
+   "brand": "EURx",
+   "family": "Ligation kits",
+   "category": "kit",
+   "description": "Ligation kit for sticky-end or blunt-end ligation in 5 minutes at room temperature (25 °C), combining T4 DNA Ligase with a specially formulated 2x Ligation Buffer (PEG 6000, ATP).",
+   "source": "e6",
+   "aliases": [
+    "SpeedyLink"
+   ],
+   "variants": [
+    {
+     "sku": "E1055-01",
+     "size": "30 reactions"
+    },
+    {
+     "sku": "E1055-02",
+     "size": "150 reactions"
+    }
+   ],
+   "components": [
+    "eurx:t4-dna-ligase"
+   ],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "ligation time",
+     "value": "5 minutes at room temperature (25 °C)"
+    },
+    {
+     "name": "2x Ligation Buffer composition",
+     "value": "60 mM Tris-HCl (pH 7.5 at 25 °C), 20 mM MgCl2, 20 mM DTT, 14% PEG 6000, 2 mM ATP"
+    },
+    {
+     "name": "applications",
+     "value": "cloning into vectors, library construction, TA cloning, linker ligation, recircularization of linear DNA"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "T4 DNA Ligase concentration in the kit"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:t4-dna-ligase",
+   "sku": "E1060",
+   "name": "T4 DNA Ligase",
+   "brand": "EURx",
+   "family": "DNA ligases",
+   "category": "enzyme",
+   "description": "T4 DNA ligase that joins blunt-ended duplex DNA, cohesive-ended fragments, nicks in duplex DNA/RNA hybrids, and ligates linkers or adapters; also supplied as a component of the SpeedyLink DNA Ligation Kit.",
+   "source": "e7",
+   "aliases": [
+    "T4 Ligase E1060"
+   ],
+   "variants": [
+    {
+     "sku": "E1060-01",
+     "size": "20,000 U"
+    },
+    {
+     "sku": "E1060-02",
+     "size": "100,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": "eurx:speedy-link-dna-ligation-kit",
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "substrates",
+     "value": "blunt ends, cohesive ends, nicks in duplex DNA, RNA or DNA/RNA hybrids"
+    }
+   ],
+   "missing": [
+    "concentration (units/µl)",
+    "unit definition",
+    "supplied buffer",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:perfect-1kb-dna-ladder",
+   "sku": "E3130",
+   "name": "Perfect 1 kb DNA Ladder",
+   "brand": "EURx",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "Ready-to-load DNA ladder with 11 bands from 0.5 to 10.0 kb (band at 1.0 kb three times brighter as reference) for sizing linear double-stranded DNA.",
+   "source": "e8",
+   "aliases": [
+    "Perfect 1 kb Ladder"
+   ],
+   "variants": [
+    {
+     "sku": "E3130-01",
+     "size": "100 µg"
+    },
+    {
+     "sku": "E3130-02",
+     "size": "500 µg"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragments",
+     "value": "11: 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 kb"
+    },
+    {
+     "name": "reference band",
+     "value": "1.0 kb (three times brighter)"
+    },
+    {
+     "name": "loading",
+     "value": "ready-to-load buffer"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "loading volume per lane"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:direct-tissue-pcr-kit",
+   "sku": "E0940",
+   "name": "Direct Tissue PCR Kit",
+   "brand": "EURx",
+   "family": "Direct PCR kits",
+   "category": "kit",
+   "description": "Kit for PCR directly from tissue samples without DNA purification (animal tissues, mouse ear and tail, zebrafish fin, Drosophila, human hair, saliva); hot-start engineered polymerase with 3′→5′ proofreading and high tolerance to blood inhibitors.",
+   "source": "e9",
+   "aliases": [
+    "Direct Tissue PCR"
+   ],
+   "variants": [
+    {
+     "sku": "E0940-01",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "E0940-02",
+     "size": "500 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "sample types",
+     "value": "animal tissues, mouse ear and tail, zebrafish fin, Drosophila, human hair, saliva and other liquid samples; fresh or stored at −20 °C"
+    },
+    {
+     "name": "polymerase",
+     "value": "hot start, 3′→5′ proofreading, over 10-fold higher fidelity than Taq, blunt ends"
+    },
+    {
+     "name": "activation",
+     "value": "7 min initial denaturation"
+    },
+    {
+     "name": "contents",
+     "value": "reagents for two alternative protocols"
+    }
+   ],
+   "missing": [
+    "complete component list",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "eurx:50x-tae-buffer",
+   "sku": "E0220",
+   "name": "50 x TAE (Molecular Biology Grade)",
+   "brand": "EURx",
+   "family": "Electrophoresis buffers",
+   "category": "buffer",
+   "description": "Sterile-filtered 50x TAE buffer (2 M Tris-acetate, 50 mM EDTA) for agarose DNA electrophoresis.",
+   "source": "e10",
+   "aliases": [
+    "TAE 50x",
+    "E0220-01"
+   ],
+   "variants": [
+    {
+     "sku": "E0220-01",
+     "size": "500 ml"
+    },
+    {
+     "sku": "E0220-02",
+     "size": "1 l"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "50x"
+    },
+    {
+     "name": "composition as stated on the page",
+     "value": "2 M Tris-acetate and 50 mM EDTA"
+    },
+    {
+     "name": "sterility",
+     "value": "sterile-filtered"
+    }
+   ],
+   "missing": [
+    "pH value (not stated)"
+   ],
+   "retired": false
+  }
+ ]
+}

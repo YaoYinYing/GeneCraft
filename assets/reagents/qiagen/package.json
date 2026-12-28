@@ -1,0 +1,423 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "qiagen",
+  "name": "QIAGEN",
+  "brand": "QIAGEN",
+  "aliases": [
+   "Qiagen",
+   "QIAGEN GmbH",
+   "QIAquick",
+   "QIAprep",
+   "RNeasy",
+   "qiagen.com"
+  ],
+  "region": "Europe",
+  "homepage": "https://www.qiagen.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers, pack contents and sizes come from the product title / Cat. no. block of each cited US product page. Local prices and promotions are not included. The QIAGEN pages were read through a browser session (the site returns HTTP 403 to simple downloads).",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "q1",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/qiaquick-pcr-purification-kit",
+   "title": "QIAquick PCR Purification Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q2",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/qiaquick-gel-extraction-kit",
+   "title": "QIAquick Gel Extraction Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q3",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/plasmid-dna/qiaprep-spin-miniprep-kit",
+   "title": "QIAprep Spin Miniprep Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q4",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/rna-purification/rna-purification/rneasy-mini-kit/",
+   "title": "RNeasy Mini Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q5",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-pcr-purification-kit",
+   "title": "MinElute PCR Purification Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q6",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/minelute-reaction-cleanup-kit",
+   "title": "MinElute Reaction Cleanup Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q7",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/dna-rna-purification/dna-purification/dna-clean-up/qiaex-ii-system",
+   "title": "QIAEX II Gel Extraction Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q8",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/pcr-qpcr-dpcr/pcr-enzymes-and-kits/end-point-pcr/taq-pcr-core-kit",
+   "title": "Taq DNA Polymerase (Taq PCR Core Kit)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  },
+  {
+   "id": "q9",
+   "url": "https://www.qiagen.com/us/products/discovery-and-translational-research/pcr-qpcr-dpcr/pcr-enzymes-and-kits/end-point-pcr/hotstartaq-dna-polymerase",
+   "title": "HotStarTaq DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product title with Cat no. / ID and pack contents, Product Details text"
+  }
+ ],
+ "products": [
+  {
+   "id": "qiagen:qiaquick-pcr-purification-kit",
+   "sku": "28104",
+   "name": "QIAquick PCR Purification Kit (50)",
+   "brand": "QIAGEN",
+   "family": "PCR cleanup kits",
+   "category": "kit",
+   "description": "Spin-column kit with buffers and collection tubes for silica-membrane purification of PCR products >100 bp and DNA up to 10 kb; elution volume 30–50 µl.",
+   "source": "q1",
+   "aliases": [
+    "QIAquick PCR Purification"
+   ],
+   "variants": [
+    {
+     "sku": "28104",
+     "size": "50 preps: 50 QIAquick Spin Columns, Buffers, Collection Tubes (2 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragment range",
+     "value": ">100 bp to 10 kb"
+    },
+    {
+     "name": "elution volume",
+     "value": "30–50 µl"
+    },
+    {
+     "name": "format",
+     "value": "silica-membrane spin column"
+    }
+   ],
+   "missing": [
+    "buffer composition",
+    "protocol time"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:qiaquick-gel-extraction-kit",
+   "sku": "28704",
+   "name": "QIAquick Gel Extraction Kit (50)",
+   "brand": "QIAGEN",
+   "family": "Gel extraction kits",
+   "category": "kit",
+   "description": "Spin-column kit for gel extraction or cleanup of 50 reactions with 50 QIAquick Spin Columns, buffers and 2 ml collection tubes.",
+   "source": "q2",
+   "aliases": [
+    "QIAquick Gel Extraction"
+   ],
+   "variants": [
+    {
+     "sku": "28704",
+     "size": "50 preps: 50 QIAquick Spin Columns, Buffers, Collection Tubes (2 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "silica-membrane spin column"
+    }
+   ],
+   "missing": [
+    "fragment range",
+    "elution volume",
+    "buffer composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:qiaprep-spin-miniprep-kit",
+   "sku": "27104",
+   "name": "QIAprep Spin Miniprep Kit (50)",
+   "brand": "QIAGEN",
+   "family": "Plasmid purification kits",
+   "category": "kit",
+   "description": "Kit for 50 high-purity plasmid minipreps with 50 QIAprep 2.0 Spin Columns, reagents, buffers and 2 ml collection tubes.",
+   "source": "q3",
+   "aliases": [
+    "QIAprep Spin Miniprep"
+   ],
+   "variants": [
+    {
+     "sku": "27104",
+     "size": "50 preps: 50 QIAprep 2.0 Spin Columns, Reagents, Buffers, Collection Tubes (2 ml)"
+    },
+    {
+     "sku": "27106",
+     "size": "250 preps: 250 QIAprep 2.0 Spin Columns, Reagents, Buffers, Collection Tubes (2 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "QIAprep 2.0 spin column"
+    }
+   ],
+   "missing": [
+    "yield",
+    "elution volume",
+    "protocol time"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:rneasy-mini-kit",
+   "sku": "74104",
+   "name": "RNeasy Mini Kit (50)",
+   "brand": "QIAGEN",
+   "family": "RNA purification kits",
+   "category": "kit",
+   "description": "RNA purification kit for 50 mini preps with 50 RNeasy Mini Spin Columns, collection tubes (1.5 ml and 2 ml), RNase-free reagents and buffers.",
+   "source": "q4",
+   "aliases": [
+    "RNeasy Mini"
+   ],
+   "variants": [
+    {
+     "sku": "74104",
+     "size": "50 preps: 50 RNeasy Mini Spin Columns, Collection Tubes (1.5 ml and 2 ml), RNase-free Reagents and Buffers"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "silica-membrane spin column"
+    }
+   ],
+   "missing": [
+    "sample input range",
+    "elution volume",
+    "buffer composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:minelute-pcr-purification-kit",
+   "sku": "28004",
+   "name": "MinElute PCR Purification Kit (50)",
+   "brand": "QIAGEN",
+   "family": "PCR cleanup kits",
+   "category": "kit",
+   "description": "MinElute spin-column kit for concentrating and purifying PCR products in small elution volumes; 50 MinElute Spin Columns, buffers and 2 ml collection tubes.",
+   "source": "q5",
+   "aliases": [
+    "MinElute PCR Purification"
+   ],
+   "variants": [
+    {
+     "sku": "28004",
+     "size": "50 preps: 50 MinElute Spin Columns, Buffers, Collection Tubes (2 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "silica-membrane spin column"
+    }
+   ],
+   "missing": [
+    "fragment range",
+    "elution volume",
+    "buffer composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:minelute-reaction-cleanup-kit",
+   "sku": "28204",
+   "name": "MinElute Reaction Cleanup Kit (50)",
+   "brand": "QIAGEN",
+   "family": "Reaction cleanup kits",
+   "category": "kit",
+   "description": "MinElute spin-column kit for cleaning up enzymatic reactions in small elution volumes; 50 MinElute Spin Columns, buffers and 2 ml collection tubes.",
+   "source": "q6",
+   "aliases": [
+    "MinElute Reaction Cleanup"
+   ],
+   "variants": [
+    {
+     "sku": "28204",
+     "size": "50 preps: 50 MinElute Spin Columns, Buffers, Collection Tubes (2 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "silica-membrane spin column"
+    }
+   ],
+   "missing": [
+    "fragment range",
+    "elution volume",
+    "buffer composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:qiaex-ii-gel-extraction-kit",
+   "sku": "20021",
+   "name": "QIAEX II Gel Extraction Kit (150)",
+   "brand": "QIAGEN",
+   "family": "Gel extraction kits",
+   "category": "kit",
+   "description": "Gel extraction kit for 150 extractions based on QIAEX II silica particles in suspension; includes buffers.",
+   "source": "q7",
+   "aliases": [
+    "QIAEX II"
+   ],
+   "variants": [
+    {
+     "sku": "20021",
+     "size": "150 extractions: 3 x 0.5 ml QIAEX II Suspension, Buffers"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "silica particle suspension"
+    }
+   ],
+   "missing": [
+    "fragment range",
+    "buffer composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:taq-dna-polymerase",
+   "sku": "201203",
+   "name": "Taq DNA Polymerase (250 U)",
+   "brand": "QIAGEN",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant Taq DNA polymerase supplied with 10X PCR Buffer, 10X CoralLoad PCR Buffer (gel-tracking dyes), 5X Q-Solution and 25 mM MgCl2 for standard and GC-rich templates.",
+   "source": "q8",
+   "aliases": [
+    "QIAGEN Taq DNA Polymerase",
+    "Taq PCR Core Kit"
+   ],
+   "variants": [
+    {
+     "sku": "201203",
+     "size": "250 units: Taq DNA Polymerase, 10x PCR Buffer, 10x CoralLoad PCR Buffer, 5x Q-Solution, 25 mM MgCl2"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Taq DNA Polymerase; 10x PCR Buffer; 10x CoralLoad PCR Buffer; 5x Q-Solution; 25 mM MgCl2"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "qiagen:hotstartaq-dna-polymerase",
+   "sku": "203203",
+   "name": "HotStarTaq DNA Polymerase (250 U)",
+   "brand": "QIAGEN",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start Taq DNA polymerase requiring activation at 95 °C; supplied with 10X PCR Buffer, 5X Q-Solution and 25 mM MgCl2.",
+   "source": "q9",
+   "aliases": [
+    "HotStarTaq"
+   ],
+   "variants": [
+    {
+     "sku": "203203",
+     "size": "250 units: HotStarTaq DNA Polymerase, 10x PCR Buffer, 5x Q-Solution, 25 mM MgCl2"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "HotStarTaq DNA Polymerase; 10x PCR Buffer; 5x Q-Solution; 25 mM MgCl2"
+    },
+    {
+     "name": "other listed sizes",
+     "value": "1000 U, 5000 U, 25,000 U"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "activation time",
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the larger sizes"
+   ],
+   "retired": false
+  }
+ ]
+}

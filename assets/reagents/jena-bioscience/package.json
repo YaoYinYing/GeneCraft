@@ -1,0 +1,401 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "jena-bioscience",
+  "name": "Jena Bioscience",
+  "brand": "Jena Bioscience",
+  "aliases": [
+   "Jena Bioscience",
+   "Jena",
+   "jenabioscience.com",
+   "PCR-211",
+   "PCR Classics"
+  ],
+  "region": "Europe",
+  "homepage": "https://www.jenabioscience.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "The PCR Classics products are shown on the English product pages of jenabioscience.com. Catalog codes carry a size suffix (PCR-166S/L/XL, PCR-211S/L/XL, M-217S). Prices in EUR are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "j1",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/polymerases-core-kits/pcr-211-taq-polymerase-kit",
+   "title": "Taq Polymerase Kit (PCR-211)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  },
+  {
+   "id": "j2",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/polymerases-core-kits/pcr-201-taq-polymerase-labeling-buffer",
+   "title": "Taq Polymerase / Labeling Buffer (PCR-201)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  },
+  {
+   "id": "j3",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/polymerases-core-kits/pcr-204-high-fidelity-polymerase",
+   "title": "High Fidelity Polymerase (PCR-204)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  },
+  {
+   "id": "j4",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/polymerases-core-kits/pcr-207-pfu-x-polymerase",
+   "title": "Pfu-X Polymerase (PCR-207)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  },
+  {
+   "id": "j5",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/master-mixes/pcr-166-crystal-taq-master-2x",
+   "title": "Crystal Taq Master (2x) (PCR-166)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  },
+  {
+   "id": "j6",
+   "url": "https://www.jenabioscience.com/molecular-biology/pcr-classics/dna-ladders/log-scale-dna-ladders/m-217-1-kb-dna-ladder",
+   "title": "1 kb DNA Ladder (M-217)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: product information (Amount, Concentration, Content) and Description"
+  }
+ ],
+ "products": [
+  {
+   "id": "jena-bioscience:taq-polymerase-kit",
+   "sku": "PCR-211S",
+   "name": "Taq Polymerase Kit",
+   "brand": "Jena Bioscience",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant Taq DNA polymerase (5 units/µl) with two complete 10X buffers: Ruby Buffer (with red tracking dye and density reagent for direct gel loading) and Crystal Buffer; for routine PCR up to 4 kb.",
+   "source": "j1",
+   "aliases": [
+    "PCR-211",
+    "Taq Polymerase PCR-211"
+   ],
+   "variants": [
+    {
+     "sku": "PCR-211S",
+     "size": "200 units polymerase, 1.2 ml Ruby Buffer, 1.2 ml Crystal Buffer"
+    },
+    {
+     "sku": "PCR-211L",
+     "size": "5 x 200 units, 5 x 1.2 ml Ruby Buffer, 5 x 1.2 ml Crystal Buffer"
+    },
+    {
+     "sku": "PCR-211XL",
+     "size": "10,000 units, 50 ml Ruby Buffer, 50 ml Crystal Buffer"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 units/µl"
+    },
+    {
+     "name": "storage buffer composition",
+     "value": "20 mM Tris-HCl, 100 mM KCl, 0.1 mM EDTA, 1 mM DTT, 0.5% Tween-20, 0.5% Nonidet P-40, 50% (v/v) glycerol, pH 8.0 (25 °C)"
+    },
+    {
+     "name": "Ruby Buffer (10X)",
+     "value": "200 mM Tris-HCl, KCl, (NH4)2SO4, 20 mM MgCl2, red tracking dye and density reagent"
+    },
+    {
+     "name": "Crystal Buffer (10X)",
+     "value": "100 mM Tris-HCl, KCl, (NH4)2SO4, 15 mM MgCl2"
+    },
+    {
+     "name": "unit definition",
+     "value": "amount incorporating 10 nmol dNTP in 30 min at 70 °C"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C, 12 months"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "jena-bioscience:taq-polymerase-labeling-buffer",
+   "sku": "PCR-201S",
+   "name": "Taq Polymerase / Labeling Buffer",
+   "brand": "Jena Bioscience",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant Taq DNA polymerase (5 units/µl) with a 10X Labeling Buffer optimized for incorporation of labelled or modified nucleotides and a 25 mM MgCl2 stock.",
+   "source": "j2",
+   "aliases": [
+    "PCR-201"
+   ],
+   "variants": [
+    {
+     "sku": "PCR-201S",
+     "size": "200 units Taq Polymerase, 1.2 ml Labeling Buffer, MgCl2 stock"
+    },
+    {
+     "sku": "PCR-201L",
+     "size": "5 x 200 units, 5 x 1.2 ml Labeling Buffer, MgCl2 stock"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 units/µl"
+    },
+    {
+     "name": "Labeling Buffer (10X)",
+     "value": "600 mM Tris-HCl, 150 mM (NH4)2SO4, 20 mM MgCl2, 0.05% Tween-20, 0.05% Nonidet P-40, pH 8.8 (25 °C)"
+    },
+    {
+     "name": "MgCl2 stock",
+     "value": "25 mM"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C, 12 months"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "exact MgCl2 stock volume"
+   ],
+   "retired": false
+  },
+  {
+   "id": "jena-bioscience:high-fidelity-polymerase",
+   "sku": "PCR-204S",
+   "name": "High Fidelity Polymerase",
+   "brand": "Jena Bioscience",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Blend of Taq DNA polymerase and a proofreading enzyme (2.5 units/µl, 10X High Fidelity Buffer) for long, GC-rich or difficult templates up to 30 kb; 4-fold higher fidelity than Taq (error rate 3.4 x 10^-6).",
+   "source": "j3",
+   "aliases": [
+    "PCR-204",
+    "High Fidelity Pol"
+   ],
+   "variants": [
+    {
+     "sku": "PCR-204S",
+     "size": "200 units High Fidelity Pol, High Fidelity Buffer 10X"
+    },
+    {
+     "sku": "PCR-204L",
+     "size": "5 x 200 units, High Fidelity Buffer 10X"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2.5 units/µl"
+    },
+    {
+     "name": "fidelity",
+     "value": "4-fold higher than Taq"
+    },
+    {
+     "name": "error rate",
+     "value": "3.4 x 10^-6"
+    },
+    {
+     "name": "max amplicon",
+     "value": "up to 30 kb"
+    },
+    {
+     "name": "unit definition",
+     "value": "amount incorporating 10 nmol dNTP in 30 min at 74 °C"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C, 12 months"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "jena-bioscience:pfu-x-polymerase",
+   "sku": "PCR-207S",
+   "name": "Pfu-X Polymerase",
+   "brand": "Jena Bioscience",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Genetically engineered proofreading Pfu DNA polymerase (2.5 units/µl, 10X Pfu-X Buffer) with 50-fold higher fidelity than Taq and 2-fold higher fidelity than standard Pfu; produces blunt-ended products.",
+   "source": "j4",
+   "aliases": [
+    "PCR-207",
+    "Pfu-X"
+   ],
+   "variants": [
+    {
+     "sku": "PCR-207S",
+     "size": "200 units Pfu-X Pol, Pfu-X Buffer 10X"
+    },
+    {
+     "sku": "PCR-207L",
+     "size": "5 x 200 units, Pfu-X Buffer 10X"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2.5 units/µl"
+    },
+    {
+     "name": "fidelity",
+     "value": "50-fold higher than Taq; 2-fold higher than standard Pfu"
+    },
+    {
+     "name": "error rate",
+     "value": "0.25 x 10^-6"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "storage buffer",
+     "value": "50 mM Tris-HCl (pH 8.0), 0.1 mM EDTA, 1 mM DTT, stabilizers, 50% glycerol"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C, 12 months"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "jena-bioscience:crystal-taq-master-2x",
+   "sku": "PCR-166S",
+   "name": "Crystal Taq Master (2x)",
+   "brand": "Jena Bioscience",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X PCR master mix containing Taq polymerase, dATP/dCTP/dGTP/dTTP, KCl, (NH4)2SO4, MgCl2, a density reagent and enhancing/stabilizing additives, supplied with PCR-grade water.",
+   "source": "j5",
+   "aliases": [
+    "PCR-166",
+    "Crystal PCR Master"
+   ],
+   "variants": [
+    {
+     "sku": "PCR-166S",
+     "size": "4 x 1.25 ml (2X) + 6 ml PCR-grade water; 200 assays of 50 µl"
+    },
+    {
+     "sku": "PCR-166L",
+     "size": "20 x 1.25 ml (2X) + 2 x 12 ml water; 1,000 assays of 50 µl"
+    },
+    {
+     "sku": "PCR-166XL",
+     "size": "100 ml (2X) + 100 ml water; 4,000 assays of 50 µl"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "component list",
+     "value": "Taq polymerase, dATP, dCTP, dGTP, dTTP, KCl, (NH4)2SO4, MgCl2, density reagent, enhancing and stabilizing additives"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C (short term up to 3 months at 4 °C), 12 months"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 4 kb"
+    }
+   ],
+   "missing": [
+    "polymerase concentration",
+    "exact MgCl2 concentration",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "jena-bioscience:1kb-dna-ladder",
+   "sku": "M-217S",
+   "name": "1 kb DNA Ladder",
+   "brand": "Jena Bioscience",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "Ready-to-use DNA size marker with 10 fragments from 1 to 10 kb and blue tracking dyes for agarose gels; 5 µl per lane.",
+   "source": "j6",
+   "aliases": [
+    "M-217",
+    "1 kb DNA Ladder log scale"
+   ],
+   "variants": [
+    {
+     "sku": "M-217S",
+     "size": "500 µl (105 ng/µl)"
+    },
+    {
+     "sku": "M-217L",
+     "size": "5 x 500 µl (105 ng/µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragments",
+     "value": "10 (1, 2, 3, 4, 5, 6, 7, 8, 9, 10 kb)"
+    },
+    {
+     "name": "concentration",
+     "value": "105 ng/µl"
+    },
+    {
+     "name": "loading",
+     "value": "ready-to-use with bromophenol blue and xylene cyanol FF; 5 µl per lane"
+    },
+    {
+     "name": "buffer",
+     "value": "10 mM Tris-HCl pH 7.5, 10 mM EDTA, 10% (w/v) glycerol"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C, 12 months"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  }
+ ]
+}

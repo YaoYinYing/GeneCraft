@@ -1,0 +1,490 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "yeasen",
+  "name": "Yeasen Biotechnology",
+  "brand": "Yeasen",
+  "aliases": [
+   "Yeasen",
+   "Yeasen Biotechnology",
+   "翌圣",
+   "翌圣生物",
+   "yeasen.com"
+  ],
+  "region": "Asia-Pacific",
+  "homepage": "https://www.yeasen.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the official Chinese product pages of yeasen.com; product titles are the English names printed on those pages. Catalog numbers (产品货号) and package sizes come from the ordering table. CNY prices, promotions and stock are not included. Two non-PCR laboratory reagents (basement membrane matrix and fetal bovine serum) are listed because they are part of the same catalog.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "n1",
+   "url": "https://www.yeasen.com/products/detail/13274",
+   "title": "Hieff UNICON ColorGPS qPCR SYBR Green Master Mix (No Rox)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n2",
+   "url": "https://www.yeasen.com/products/detail/1706",
+   "title": "Hieff UNICON Universal Blue qPCR SYBR Green Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n3",
+   "url": "https://www.yeasen.com/products/detail/5766",
+   "title": "Hifair AdvanceFast One-step RT-gDNA Digestion SuperMix for qPCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n4",
+   "url": "https://www.yeasen.com/products/detail/12803",
+   "title": "2× Hieff Ultra-Rapid II HotStart PCR Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n5",
+   "url": "https://www.yeasen.com/products/detail/10088",
+   "title": "Hieff NGS EvoMax RNA Library Prep Kit (dNTP)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n6",
+   "url": "https://www.yeasen.com/products/detail/12776",
+   "title": "Hieff NGS In-Situ DNA Binding Profiling Library Prep Kit for Illumina V2",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n7",
+   "url": "https://www.yeasen.com/products/detail/1968",
+   "title": "Ceturegel Matrix LDEV-Free",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  },
+  {
+   "id": "n8",
+   "url": "https://www.yeasen.com/products/detail/13379",
+   "title": "Fetal Bovine Serum Gold Pro",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog-number table (产品货号 / 规格) and product introduction (产品介绍)"
+  }
+ ],
+ "products": [
+  {
+   "id": "yeasen:hieff-unicon-colorgps-qpcr-sybr-green-master-mix-no-rox",
+   "sku": "11188ES03",
+   "name": "Hieff UNICON ColorGPS qPCR SYBR Green Master Mix (No Rox)",
+   "brand": "Yeasen",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "2× SYBR Green qPCR master mix with antibody hot-start Hieff UNICON Taq DNA polymerase and a color GPS tracer; No Rox formulation for instruments that do not use ROX.",
+   "source": "n1",
+   "aliases": [
+    "ColorGPS SYBR",
+    "Hieff UNICON ColorGPS"
+   ],
+   "variants": [
+    {
+     "sku": "11188ES03",
+     "size": "1 mL"
+    },
+    {
+     "sku": "11188ES08",
+     "size": "5× 1 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "antibody-mediated Hieff UNICON Taq DNA polymerase"
+    },
+    {
+     "name": "reference dye",
+     "value": "No Rox"
+    },
+    {
+     "name": "format",
+     "value": "ColorGPS (colored loading tracer)"
+    }
+   ],
+   "missing": [
+    "dye concentration",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:hieff-unicon-universal-blue-qpcr-sybr-green-master-mix",
+   "sku": "11184ES03",
+   "name": "Hieff UNICON Universal Blue qPCR SYBR Green Master Mix",
+   "brand": "Yeasen",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "2× SYBR Green qPCR master mix with Hieff UNICON Taq DNA polymerase and a blue loading tracer for tracking pipetting.",
+   "source": "n2",
+   "aliases": [
+    "Hieff UNICON Universal Blue"
+   ],
+   "variants": [
+    {
+     "sku": "11184ES03",
+     "size": "1 mL"
+    },
+    {
+     "sku": "11184ES08",
+     "size": "5× 1 mL"
+    },
+    {
+     "sku": "11184ES50",
+     "size": "50× 1 mL"
+    },
+    {
+     "sku": "11184ES60",
+     "size": "100× 1 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "antibody-mediated Hieff UNICON Taq DNA polymerase"
+    },
+    {
+     "name": "format",
+     "value": "blue loading tracer"
+    }
+   ],
+   "missing": [
+    "dye concentration",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:hifair-advancefast-one-step-rt-gdna-digestion-supermix",
+   "sku": "11151ES10",
+   "name": "Hifair AdvanceFast One-step RT-gDNA Digestion SuperMix for qPCR",
+   "brand": "Yeasen",
+   "family": "RT-qPCR supermixes",
+   "category": "master-mix",
+   "description": "One-tube SuperMix combining genomic DNA digestion and reverse transcription in a single 15-minute step for qPCR.",
+   "source": "n3",
+   "aliases": [
+    "Hifair AdvanceFast One-step RT"
+   ],
+   "variants": [
+    {
+     "sku": "11151ES10",
+     "size": "10 T"
+    },
+    {
+     "sku": "11151ES60",
+     "size": "100 T"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "workflow",
+     "value": "genomic DNA removal and reverse transcription in one tube"
+    },
+    {
+     "name": "reaction time",
+     "value": "15 minutes"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:hieff-ultra-rapid-ii-hotstart-pcr-master-mix",
+   "sku": "10167ES03",
+   "name": "2× Hieff Ultra-Rapid II HotStart PCR Master Mix",
+   "brand": "Yeasen",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "2× hot-start PCR master mix containing antibody-modified thermostable Taq DNA polymerase for rapid PCR.",
+   "source": "n4",
+   "aliases": [
+    "Hieff Ultra-Rapid II"
+   ],
+   "variants": [
+    {
+     "sku": "10167ES03",
+     "size": "1 mL"
+    },
+    {
+     "sku": "10167ES08",
+     "size": "5× 1 mL"
+    },
+    {
+     "sku": "10167ES50",
+     "size": "50× 1 mL"
+    },
+    {
+     "sku": "10167ES51",
+     "size": "10× 5 mL"
+    },
+    {
+     "sku": "10167ES60",
+     "size": "100× 1 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "antibody-modified Taq DNA polymerase"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:evomax-rna-library-prep-kit-dntp",
+   "sku": "12341ES08",
+   "name": "Hieff NGS EvoMax RNA Library Prep Kit (dNTP)",
+   "brand": "Yeasen",
+   "family": "RNA library preparation kits",
+   "category": "kit",
+   "description": "Pre-plated (premixed, plate-format) RNA library preparation kit with dNTPs for high-throughput sequencing library construction on automated pipetting workstations.",
+   "source": "n5",
+   "aliases": [
+    "EvoMax RNA Library Prep"
+   ],
+   "variants": [
+    {
+     "sku": "12341ES08",
+     "size": "8 T"
+    },
+    {
+     "sku": "12341ES24",
+     "size": "24 T"
+    },
+    {
+     "sku": "12341ES96",
+     "size": "96 T"
+    },
+    {
+     "sku": "12341ES97",
+     "size": "96 T (automation)"
+    },
+    {
+     "sku": "12341ES98",
+     "size": "96 T (plate)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "pre-plated / premixed plate format for automated workstations"
+    },
+    {
+     "name": "application",
+     "value": "RNA library preparation"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:hieff-ngs-in-situ-dna-binding-profiling-library-prep-kit-v2",
+   "sku": "12597ES04",
+   "name": "Hieff NGS In-Situ DNA Binding Profiling Library Prep Kit for Illumina V2",
+   "brand": "Yeasen",
+   "family": "CUT&Tag library preparation kits",
+   "category": "kit",
+   "description": "In-situ DNA binding profiling (CUT&Tag) library preparation kit for Illumina platforms with single-target format, for 100–100,000 cells as input.",
+   "source": "n6",
+   "aliases": [
+    "CUT&Tag Kit"
+   ],
+   "variants": [
+    {
+     "sku": "12597ES04",
+     "size": "4 T"
+    },
+    {
+     "sku": "12597ES12",
+     "size": "12 T"
+    },
+    {
+     "sku": "12597ES48",
+     "size": "48 T"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "application",
+     "value": "CUT&Tag library preparation for Illumina sequencing"
+    },
+    {
+     "name": "input cells",
+     "value": "100–100,000 cells"
+    },
+    {
+     "name": "format",
+     "value": "single target"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:ceturegel-matrix-ldev-free",
+   "sku": "40183ES03",
+   "name": "Ceturegel Matrix LDEV-Free",
+   "brand": "Yeasen",
+   "family": "Extracellular matrix reagents",
+   "category": "reagent",
+   "description": "Soluble basement membrane matrix extracted from EHS mouse sarcoma containing laminin, collagen IV, heparan sulfate proteoglycan and entactin, with growth factors; LDEV-free.",
+   "source": "n7",
+   "aliases": [
+    "Ceturegel",
+    "Matrigel"
+   ],
+   "variants": [
+    {
+     "sku": "40183ES03",
+     "size": "1.5 mL"
+    },
+    {
+     "sku": "40183ES08",
+     "size": "5 mL"
+    },
+    {
+     "sku": "40183ES10",
+     "size": "10 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "source",
+     "value": "EHS mouse tumor"
+    },
+    {
+     "name": "main components",
+     "value": "laminin, collagen IV, heparan sulfate proteoglycan (HSPG), entactin"
+    },
+    {
+     "name": "growth factors",
+     "value": "TGF-beta, EGF, IGF, FGF and others"
+    },
+    {
+     "name": "safety",
+     "value": "LDEV-free"
+    }
+   ],
+   "missing": [
+    "protein concentration",
+    "storage conditions"
+   ],
+   "retired": false
+  },
+  {
+   "id": "yeasen:fetal-bovine-serum-gold-pro",
+   "sku": "40132ES50",
+   "name": "Fetal Bovine Serum Gold Pro",
+   "brand": "Yeasen",
+   "family": "Cell culture reagents",
+   "category": "reagent",
+   "description": "Fetal bovine serum (gold grade, “Pro”) filtered three times through 100 nm membranes and screened for mycoplasma and viruses; filled by automated canning.",
+   "source": "n8",
+   "aliases": [
+    "FBS Gold Pro",
+    "胎牛血清"
+   ],
+   "variants": [
+    {
+     "sku": "40132ES50",
+     "size": "50 mL"
+    },
+    {
+     "sku": "40132ES76",
+     "size": "500 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "filtration",
+     "value": "three 100 nm filtration runs"
+    },
+    {
+     "name": "testing",
+     "value": "mycoplasma and virus screening"
+    },
+    {
+     "name": "packaging",
+     "value": "automated canning"
+    }
+   ],
+   "missing": [
+    "storage conditions",
+    "origin country of the serum"
+   ],
+   "retired": false
+  }
+ ]
+}

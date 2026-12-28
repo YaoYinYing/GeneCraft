@@ -1,0 +1,375 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "idt",
+  "name": "Integrated DNA Technologies (IDT)",
+  "brand": "IDT",
+  "aliases": [
+   "IDT",
+   "Integrated DNA Technologies",
+   "idtdna",
+   "idtdna.com"
+  ],
+  "region": "North America",
+  "homepage": "https://www.idtdna.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers, unit sizes and reactions per order come from the Ordering tables of the cited pages. IDT's custom oligos and predesigned assays are not part of this catalog; only catalog reagents with fixed catalog numbers are listed.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "i1",
+   "url": "https://www.idtdna.com/pages/products/qpcr-and-pcr/gene-expression/primetime-gene-expression-master-mix",
+   "title": "PrimeTime Gene Expression Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering table (Quantity / Product / Catalog #) and Product details"
+  },
+  {
+   "id": "i2",
+   "url": "https://www.idtdna.com/pages/products/qpcr-and-pcr/master-mixes-reagents/rnase-h-enzyme",
+   "title": "RNase H2 Enzyme",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering table (Quantity / Product / Catalog #) and Product details"
+  },
+  {
+   "id": "i3",
+   "url": "https://www.idtdna.com/pages/products/reagents-and-kits/buffers-and-solutions",
+   "title": "Buffers and solutions (Nuclease Free Water, Nuclease-Free Duplex Buffer, IDTE)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering table (Quantity / Product / Catalog #) and Product details"
+  }
+ ],
+ "products": [
+  {
+   "id": "idt:primetime-gene-expression-master-mix",
+   "sku": "1055770",
+   "name": "PrimeTime Gene Expression Master Mix",
+   "brand": "IDT",
+   "family": "Probe qPCR master mixes",
+   "category": "master-mix",
+   "description": "2X probe-based qPCR master mix for two-step RT-qPCR containing an antibody-mediated hot-start DNA polymerase, dNTPs, MgCl2, enhancers and stabilizers; a separate reference dye stock solution is included.",
+   "source": "i1",
+   "aliases": [
+    "PrimeTime Gene Expression MM",
+    "PrimeTime Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "1055770",
+     "size": "1 x 1 mL (100 x 20 µL reactions)"
+    },
+    {
+     "sku": "1055772",
+     "size": "1 x 5 mL (500 x 20 µL reactions)"
+    },
+    {
+     "sku": "1055771",
+     "size": "5 x 5 mL (2,500 x 20 µL reactions)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "hot start",
+     "value": "antibody-mediated"
+    },
+    {
+     "name": "reference dye",
+     "value": "separate reference dye stock solution included"
+    },
+    {
+     "name": "components",
+     "value": "antibody-mediated hot-start DNA polymerase, dNTPs, MgCl2, enhancers, stabilizers"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:rnase-h2-enzyme-kit",
+   "sku": "11-02-12-01",
+   "name": "RNase H2 Enzyme Kit",
+   "brand": "IDT",
+   "family": "RNase H2 reagents",
+   "category": "kit",
+   "description": "Kit for RNase H2-dependent PCR (rhPCR) containing RNase H2 Enzyme Small (50 U at 2 U/µl) and 2 mL RNase H2 Enzyme Dilution Buffer.",
+   "source": "i2",
+   "aliases": [
+    "RNase H2 Kit"
+   ],
+   "variants": [
+    {
+     "sku": "11-02-12-01",
+     "size": "50 U enzyme at 2 U/µl + 2 mL dilution buffer"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "RNase H2 Enzyme Small (50 U at 2 U/µl); RNase H2 Enzyme Dilution Buffer (2 mL)"
+    },
+    {
+     "name": "unit definition",
+     "value": "amount of enzyme that nicks 1 nmol of synthetic single-rC-containing duplex substrate per minute at 70 °C in 10 mM Tris, 50 mM NaCl, 0.01% Triton X-100, 10 µg/mL BSA, 4 mM MgCl2"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "idt:rnase-h2-enzyme-large",
+   "sku": "11-03-02-03",
+   "name": "RNase H2 Enzyme Large",
+   "brand": "IDT",
+   "family": "RNase H2 reagents",
+   "category": "enzyme",
+   "description": "Thermostable RNase H2 enzyme for rhPCR at 500 U and 20 U/µl.",
+   "source": "i2",
+   "aliases": [
+    "RNase H2 Enzyme"
+   ],
+   "variants": [
+    {
+     "sku": "11-03-02-03",
+     "size": "500 U at 20 U/µl"
+    },
+    {
+     "sku": "11-03-02-02",
+     "size": "50 U at 2 U/µl"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "20 U/µl (large), 2 U/µl (small)"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:rnase-h2-enzyme-dilution-buffer",
+   "sku": "11-01-03-08",
+   "name": "RNase H2 Enzyme Dilution Buffer",
+   "brand": "IDT",
+   "family": "RNase H2 reagents",
+   "category": "buffer",
+   "description": "Dilution buffer for RNase H2 enzyme.",
+   "source": "i2",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "11-01-03-08",
+     "size": "10 x 2 mL"
+    },
+    {
+     "sku": "11-01-02-12",
+     "size": "2 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "formats",
+     "value": "2 mL and 10 x 2 mL"
+    }
+   ],
+   "missing": [
+    "buffer composition",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:nuclease-free-water",
+   "sku": "11-05-01-04",
+   "name": "Nuclease Free Water",
+   "brand": "IDT",
+   "family": "Water and buffers",
+   "category": "reagent",
+   "description": "Nuclease-free water for resuspending primers and probes and preparing reactions; analyzed with RNaseAlert and DNaseAlert and screened for endotoxins.",
+   "source": "i3",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "11-05-01-04",
+     "size": "1 Liter"
+    },
+    {
+     "sku": "11-04-02-01",
+     "size": "10 x 2 mL"
+    },
+    {
+     "sku": "11-05-01-14",
+     "size": "300 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "quality",
+     "value": "analyzed with RNaseAlert and DNaseAlert; endotoxin screened"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:nuclease-free-duplex-buffer",
+   "sku": "11-05-01-03",
+   "name": "Nuclease-Free Duplex Buffer",
+   "brand": "IDT",
+   "family": "Duplex buffers",
+   "category": "buffer",
+   "description": "Nuclease-free buffer for initial resuspension, annealing and storage of duplex RNAi products.",
+   "source": "i3",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "11-05-01-03",
+     "size": "1 Liter"
+    },
+    {
+     "sku": "11-01-03-01",
+     "size": "10 x 2 mL"
+    },
+    {
+     "sku": "11-05-01-12",
+     "size": "300 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "use",
+     "value": "resuspension, annealing and storage of duplex RNAi products"
+    }
+   ],
+   "missing": [
+    "buffer composition",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:idte-ph-7-5",
+   "sku": "11-05-01-05",
+   "name": "IDTE pH 7.5 (1X TE Solution)",
+   "brand": "IDT",
+   "family": "TE buffers",
+   "category": "buffer",
+   "description": "1X TE solution at pH 7.5 for initial resuspension and storage of DNA oligos.",
+   "source": "i3",
+   "aliases": [
+    "IDTE 7.5"
+   ],
+   "variants": [
+    {
+     "sku": "11-05-01-05",
+     "size": "1 Liter"
+    },
+    {
+     "sku": "11-01-02-02",
+     "size": "10 x 2 mL"
+    },
+    {
+     "sku": "11-05-01-15",
+     "size": "300 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "pH",
+     "value": "7.5"
+    },
+    {
+     "name": "use",
+     "value": "resuspension and storage of DNA oligos"
+    }
+   ],
+   "missing": [
+    "exact TE concentration",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "idt:idte-ph-8-0",
+   "sku": "11-05-01-09",
+   "name": "IDTE pH 8.0 (1X TE Solution)",
+   "brand": "IDT",
+   "family": "TE buffers",
+   "category": "buffer",
+   "description": "1X TE solution at pH 8.0 for initial resuspension and storage of DNA oligos.",
+   "source": "i3",
+   "aliases": [
+    "IDTE 8.0"
+   ],
+   "variants": [
+    {
+     "sku": "11-05-01-09",
+     "size": "1 Liter"
+    },
+    {
+     "sku": "11-01-02-05",
+     "size": "10 x 2 mL"
+    },
+    {
+     "sku": "11-05-01-13",
+     "size": "300 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "pH",
+     "value": "8.0"
+    },
+    {
+     "name": "use",
+     "value": "resuspension and storage of DNA oligos"
+    }
+   ],
+   "missing": [
+    "exact TE concentration",
+    "storage temperature"
+   ],
+   "retired": false
+  }
+ ]
+}

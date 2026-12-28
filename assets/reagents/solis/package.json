@@ -1,0 +1,864 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "solis",
+  "name": "Solis BioDyne",
+  "brand": "Solis BioDyne",
+  "aliases": [
+   "Solis BioDyne",
+   "Solis",
+   "Solis BioDyne OÜ",
+   "FIREPol",
+   "solisbiodyne.com"
+  ],
+  "region": "Europe",
+  "homepage": "https://solisbiodyne.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers, package sizes and reagent lists come from the Ordering block and Details tables of the cited English product pages. EUR prices, free-sample offers and bulk-size requests are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "s1",
+   "url": "https://solisbiodyne.com/EN/product/name=FIREPol-DNA-Polymerase",
+   "title": "FIREPol DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s2",
+   "url": "https://solisbiodyne.com/EN/product/name=HOT-FIREPol-DNA-Polymerase",
+   "title": "HOT FIREPol DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s3",
+   "url": "https://solisbiodyne.com/EN/product/name=FIREPol-Master-Mix",
+   "title": "FIREPol Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s4",
+   "url": "https://solisbiodyne.com/EN/product/name=FIREPol-Master-Mix-Ready-to-Load",
+   "title": "FIREPol Master Mix Ready to Load",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s5",
+   "url": "https://solisbiodyne.com/EN/product/name=HOT-FIREPol-EvaGreen-qPCR-Mix-Plus",
+   "title": "HOT FIREPol EvaGreen qPCR Mix Plus",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s6",
+   "url": "https://solisbiodyne.com/EN/product/name=FIREScript-RT-cDNA-synthesis-KIT",
+   "title": "FIREScript RT cDNA synthesis KIT",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s7",
+   "url": "https://solisbiodyne.com/EN/product/name=SOLIScript-RT-cDNA-synthesis-KIT",
+   "title": "SOLIScript RT cDNA synthesis KIT",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s8",
+   "url": "https://solisbiodyne.com/EN/product/name=SOLIScript-1-step-Probe-Kit",
+   "title": "SOLIScript 1-step Probe Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s9",
+   "url": "https://solisbiodyne.com/EN/product/name=1-kb-DNA-Ladder-Ready-to-Load",
+   "title": "1 kb DNA Ladder Ready to Load",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s10",
+   "url": "https://solisbiodyne.com/EN/product/name=6x-DNA-Loading-Dye-Buffer-Blue",
+   "title": "6x DNA Loading Dye Buffer Blue",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s11",
+   "url": "https://solisbiodyne.com/EN/product/name=pcr-grade-water",
+   "title": "PCR Grade Water",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s12",
+   "url": "https://solisbiodyne.com/EN/product/name=solis-hot-start-hifi-master-mix",
+   "title": "Solis Hot Start HiFi Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  },
+  {
+   "id": "s13",
+   "url": "https://solisbiodyne.com/EN/product/name=dNTP-MIX",
+   "title": "dNTP MIX",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering block (Available sizes, Catalog number), Details (Reagents Provided / Properties) and Overview"
+  }
+ ],
+ "products": [
+  {
+   "id": "solis:firepol-dna-polymerase-kit",
+   "sku": "01-01-KIT-0000S",
+   "name": "FIREPol DNA Polymerase",
+   "brand": "Solis BioDyne",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Genetically modified thermostable Taq-type DNA polymerase with enhanced room-temperature stability (no activity loss up to 1 month); kit with 10x Reaction Buffers B and BD, 25 mM MgCl2 and 10x GC-rich Enhancer; products carry 3′-A overhangs for TA cloning.",
+   "source": "s1",
+   "aliases": [
+    "FIREPol",
+    "FIREPol DNA Polymerase Kit"
+   ],
+   "variants": [
+    {
+     "sku": "01-01-KIT-0000S",
+     "size": "100 U (free sample size)"
+    },
+    {
+     "sku": "01-01-KIT-0000S",
+     "size": "500 U"
+    },
+    {
+     "sku": "01-01-KIT-0000S",
+     "size": "1000 U"
+    },
+    {
+     "sku": "01-01-KIT-0000S",
+     "size": "2000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagents provided",
+     "value": "FIREPol DNA Polymerase 100 U; 10x Reaction Buffer B 0.5 ml; 10x Reaction Buffer BD 0.5 ml; 25 mM MgCl2 0.5 ml; 10x GC-rich Enhancer 0.1 ml"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A (TA cloning)"
+    },
+    {
+     "name": "proofreading",
+     "value": "none (no 3′→5′ exonuclease)"
+    },
+    {
+     "name": "hot start",
+     "value": "no"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 3 kb from genomic DNA (up to 5 kb per the feature list)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "enzyme concentration (units/µl)"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:hot-firepol-dna-polymerase-kit",
+   "sku": "01-02-KIT-0000S",
+   "name": "HOT FIREPol DNA Polymerase",
+   "brand": "Solis BioDyne",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Chemically modified FIREPol DNA polymerase that is inactive at room temperature and activated by 15 minutes at 95 °C (hot start); kit with 10x Buffers B1 and B2, 25 mM MgCl2 and 10x GC-rich Enhancer; products carry 3′-A overhangs.",
+   "source": "s2",
+   "aliases": [
+    "HOT FIREPol"
+   ],
+   "variants": [
+    {
+     "sku": "01-02-KIT-0000S",
+     "size": "100 U | 20 µl (free sample size)"
+    },
+    {
+     "sku": "01-02-KIT-0000S",
+     "size": "500 U"
+    },
+    {
+     "sku": "01-02-KIT-0000S",
+     "size": "1000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagents provided",
+     "value": "HOT FIREPol DNA Polymerase 100 U (20 µl); HOT FIREPol 10x Buffer B1 0.5 ml; HOT FIREPol 10x Buffer B2 0.5 ml; 25 mM MgCl2 0.5 ml; 10x GC-rich Enhancer 0.1 ml"
+    },
+    {
+     "name": "hot start",
+     "value": "chemical modification; activated 15 min at 95 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A (TA cloning)"
+    },
+    {
+     "name": "proofreading",
+     "value": "none"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 5 kb"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "enzyme concentration (units/µl)"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:firepol-master-mix",
+   "sku": "04-11-00125",
+   "name": "FIREPol Master Mix",
+   "brand": "Solis BioDyne",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 5x PCR master mix containing FIREPol DNA polymerase, MgCl2 (1.5 or 2.5 mM final), dNTPs and buffer with detergent; only template, primers and water need to be added.",
+   "source": "s3",
+   "aliases": [
+    "FIREPol Master Mix 5x"
+   ],
+   "variants": [
+    {
+     "sku": "04-11-00125",
+     "size": "0.1 ml | 25 rxn"
+    },
+    {
+     "sku": "04-11-00125",
+     "size": "1 ml | 250 rxn"
+    },
+    {
+     "sku": "04-11-00125",
+     "size": "5 x 1 ml | 1250 rxn"
+    },
+    {
+     "sku": "04-11-00125",
+     "size": "10 x 1 ml | 2500 rxn"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5x"
+    },
+    {
+     "name": "MgCl2 final concentration",
+     "value": "1.5 or 2.5 mM (selectable)"
+    },
+    {
+     "name": "hot start",
+     "value": "no"
+    },
+    {
+     "name": "fidelity",
+     "value": "same as Taq"
+    },
+    {
+     "name": "cloning type",
+     "value": "T/A cloning"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 5 kb"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:firepol-master-mix-ready-to-load",
+   "sku": "04-12-00115",
+   "name": "FIREPol Master Mix Ready to Load",
+   "brand": "Solis BioDyne",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "5x FIREPol PCR master mix with a density compound and two tracking dyes (blue and yellow) for direct loading of PCR products onto agarose gels; MgCl2 final concentration 1.5 or 2.5 mM.",
+   "source": "s4",
+   "aliases": [
+    "FIREPol RTL"
+   ],
+   "variants": [
+    {
+     "sku": "04-12-00115",
+     "size": "0.1 ml | 25 rxn"
+    },
+    {
+     "sku": "04-12-00115",
+     "size": "1 ml | 250 rxn"
+    },
+    {
+     "sku": "04-12-00115",
+     "size": "5 x 1 ml | 1250 rxn"
+    },
+    {
+     "sku": "04-12-00115",
+     "size": "10 x 1 ml | 2500 rxn"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5x"
+    },
+    {
+     "name": "MgCl2 final concentration",
+     "value": "1.5 or 2.5 mM (selectable)"
+    },
+    {
+     "name": "loading dyes",
+     "value": "blue and yellow tracking dyes plus density compound"
+    },
+    {
+     "name": "amplicon length",
+     "value": "up to 5 kb"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:hot-firepol-evagreen-qpcr-mix-plus",
+   "sku": "08-24-00001",
+   "name": "HOT FIREPol EvaGreen qPCR Mix Plus",
+   "brand": "Solis BioDyne",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use dye-based qPCR mix with HOT FIREPol DNA polymerase and EvaGreen double-stranded DNA binding dye; available with ROX, without ROX, or for capillary cyclers.",
+   "source": "s5",
+   "aliases": [
+    "HOT FIREPol EvaGreen qPCR Mix"
+   ],
+   "variants": [
+    {
+     "sku": "08-24-00001",
+     "size": "0.2 ml | 50 rxn"
+    },
+    {
+     "sku": "08-24-00001",
+     "size": "1 ml | 250 rxn"
+    },
+    {
+     "sku": "08-24-00001",
+     "size": "5 x 1 ml | 1250 rxn"
+    },
+    {
+     "sku": "08-24-00001",
+     "size": "10 x 1 ml | 2500 rxn"
+    },
+    {
+     "sku": "08-24-00001",
+     "size": "20 ml | 5000 rxn"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "dye",
+     "value": "EvaGreen dsDNA binding dye"
+    },
+    {
+     "name": "passive reference options",
+     "value": "ROX, without ROX, Capillary"
+    },
+    {
+     "name": "hot start",
+     "value": "HOT FIREPol (chemically modified)"
+    }
+   ],
+   "missing": [
+    "mix concentration (e.g. 2x/5x)",
+    "dye concentration",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:firescript-rt-cdna-synthesis-kit",
+   "sku": "06-15-00050",
+   "name": "FIREScript RT cDNA synthesis KIT",
+   "brand": "Solis BioDyne",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "cDNA synthesis kit built around the genetically modified M-MLV-based FIREScript reverse transcriptase, with RiboGrip RNase Inhibitor, 10x RT Reaction Buffer with DTT, dNTP Mix, Oligo(dT) and Random Primers and nuclease-free water.",
+   "source": "s6",
+   "aliases": [
+    "FIREScript KIT"
+   ],
+   "variants": [
+    {
+     "sku": "06-15-00050",
+     "size": "20 rxn (20 x 20 µl)"
+    },
+    {
+     "sku": "06-15-00050",
+     "size": "50 rxn (50 x 20 µl)"
+    },
+    {
+     "sku": "06-15-00050",
+     "size": "200 rxn (200 x 20 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagents provided",
+     "value": "FIREScript Reverse Transcriptase 10,000 U (50 µl); RiboGrip RNase Inhibitor (220 U/µl) 6,500 U (30 µl); 10x RT Reaction Buffer with DTT 125 µl; dNTP MIX (20 mM each) 2 µmol (25 µl); Oligo (dT) Primer (100 µM) 50 µl; Random Primers (100 µM) 50 µl; Water, nuclease free 1.25 ml"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    },
+    {
+     "name": "note",
+     "value": "a kit component changed: RiboGrip RNase Inhibitor (Cat. No. 06-22) was replaced by RiboGrip RNase Inhibitor 220 U/µl"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "solis:soliscript-rt-cdna-synthesis-kit",
+   "sku": "06-35-00050",
+   "name": "SOLIScript RT cDNA synthesis KIT",
+   "brand": "Solis BioDyne",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "cDNA synthesis kit built around the SOLIScript reverse transcriptase, with RiboGrip RNase Inhibitor, RT Reaction Buffer, dNTP Mix, Oligo(dT) Primer and nuclease-free water.",
+   "source": "s7",
+   "aliases": [
+    "SOLIScript KIT"
+   ],
+   "variants": [
+    {
+     "sku": "06-35-00050",
+     "size": "50 rxn (20 µl rxn)"
+    },
+    {
+     "sku": "06-35-00050",
+     "size": "200 rxn (20 µl rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagents provided",
+     "value": "SOLIScript Reverse Transcriptase; RiboGrip RNase Inhibitor (220 U/µl); RT Reaction Buffer (250 mM Tris-HCl pH 8.3, 500 mM KCl, 30 mM MgCl2, 100 mM DTT); Oligo (dT) Primer (100 µM); dNTP MIX (20 mM each); Water, nuclease free"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [
+    "exact volumes of each component",
+    "reverse transcriptase unit count"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:soliscript-1-step-probe-kit",
+   "sku": "08-57-00250",
+   "name": "SOLIScript 1-step Probe Kit",
+   "brand": "Solis BioDyne",
+   "family": "One-step RT-qPCR kits",
+   "category": "kit",
+   "description": "Three-tube kit for probe-based one-step RT-qPCR (cDNA synthesis and qPCR in one tube) with 40x One-step SOLIScript Mix, 5x One-step Probe Mix and nuclease-free water; ROX-based reference dye.",
+   "source": "s8",
+   "aliases": [
+    "SOLIScript 1-step Probe"
+   ],
+   "variants": [
+    {
+     "sku": "08-57-00250",
+     "size": "50 rxn (50 x 20 µl)"
+    },
+    {
+     "sku": "08-57-00250",
+     "size": "250 rxn (250 x 20 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagents provided",
+     "value": "40x One-step SOLIScript Mix; 5x One-step Probe Mix; Water, nuclease free"
+    },
+    {
+     "name": "detection type",
+     "value": "probe-based (hydrolysis probe; DNA/LNA)"
+    },
+    {
+     "name": "reference dye",
+     "value": "ROX-based"
+    },
+    {
+     "name": "sample type",
+     "value": "RNA"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:1kb-dna-ladder-ready-to-load",
+   "sku": "07-12-00050",
+   "name": "1 kb DNA Ladder Ready to Load",
+   "brand": "Solis BioDyne",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "Ready-to-use DNA ladder of 13 fragments from 250 bp to 10,000 bp with reference bands at 1,000 and 3,000 bp and two tracking dyes (bromophenol blue, xylene cyanol); 0.1 µg/µl.",
+   "source": "s9",
+   "aliases": [
+    "Solis 1 kb Ladder"
+   ],
+   "variants": [
+    {
+     "sku": "07-12-00050",
+     "size": "50 µg | 500 µl"
+    },
+    {
+     "sku": "07-12-00050",
+     "size": "250 (5 x 50 µg) | 2.5 ml"
+    },
+    {
+     "sku": "07-12-00050",
+     "size": "500 (10 x 50 µg) | 5.0 ml"
+    },
+    {
+     "sku": "07-12-00050",
+     "size": "1.5 µg | 15 µl (free sample size)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragments",
+     "value": "13: 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000 bp"
+    },
+    {
+     "name": "reference bands",
+     "value": "1000 bp and 3000 bp"
+    },
+    {
+     "name": "concentration",
+     "value": "0.1 µg/µl"
+    },
+    {
+     "name": "storage solution",
+     "value": "10 mM EDTA, ... (two dyes: bromophenol blue, xylene cyanol)"
+    },
+    {
+     "name": "stability",
+     "value": "stable at room temperature"
+    }
+   ],
+   "missing": [
+    "complete storage solution composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:6x-dna-loading-dye-buffer-blue",
+   "sku": "07-01-00001",
+   "name": "6x DNA Loading Dye Buffer Blue",
+   "brand": "Solis BioDyne",
+   "family": "Loading dyes",
+   "category": "buffer",
+   "description": "Loading dye buffer for tracking DNA samples on agarose or polyacrylamide gels; bromophenol blue migrates with about 300 bp in 1x TBE or 400 bp in 1x TAE.",
+   "source": "s10",
+   "aliases": [
+    "Blue Loading Dye"
+   ],
+   "variants": [
+    {
+     "sku": "07-01-00001",
+     "size": "0.1 ml (free sample size)"
+    },
+    {
+     "sku": "07-01-00001",
+     "size": "1 ml"
+    },
+    {
+     "sku": "07-01-00001",
+     "size": "10 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reagent composition",
+     "value": "bromophenol blue, TRIS-HCl, EDTA, Ficoll"
+    },
+    {
+     "name": "recommended use",
+     "value": "mix 1 volume dye with 5 volumes DNA sample"
+    },
+    {
+     "name": "storage",
+     "value": "room temperature"
+    }
+   ],
+   "missing": [
+    "concentration: the product name says 6x while the Properties list states 'Concentration: 5x'"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:pcr-grade-water",
+   "sku": "water-00S",
+   "name": "PCR Grade Water",
+   "brand": "Solis BioDyne",
+   "family": "Water and buffers",
+   "category": "reagent",
+   "description": "Deionized, 0.22 µm membrane-filtered ultrapure water free of nucleases, DNA, RNA and pyrogens, prepared without DEPC.",
+   "source": "s11",
+   "aliases": [
+    "Water, nuclease free",
+    "water-00S"
+   ],
+   "variants": [
+    {
+     "sku": "water-00S",
+     "size": "1.2 ml (free sample size)"
+    },
+    {
+     "sku": "water-00S",
+     "size": "5 ml"
+    },
+    {
+     "sku": "water-00S",
+     "size": "25 ml"
+    },
+    {
+     "sku": "water-00S",
+     "size": "100 ml"
+    },
+    {
+     "sku": "water-00S",
+     "size": "500 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "quality",
+     "value": "type 1 ultrapure, 0.22 µm filtered, not DEPC-treated; free of nucleases, DNA, RNA, pyrogens, proteases and bacteria"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "solis:solis-hot-start-hifi-master-mix",
+   "sku": "04-44-0000S",
+   "name": "Solis Hot Start HiFi Master Mix",
+   "brand": "Solis BioDyne",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "5x ready-to-use hot-start master mix with Solis Hot Start HiFi DNA polymerase (3′→5′ proofreading), over 100x higher fidelity than wild-type Taq; chemically modified for hot start; tolerant to common PCR inhibitors.",
+   "source": "s12",
+   "aliases": [
+    "Solis Hot Start HiFi"
+   ],
+   "variants": [
+    {
+     "sku": "04-44-0000S",
+     "size": "40 rxn | 0.2 ml (free sample size)"
+    },
+    {
+     "sku": "04-44-0000S",
+     "size": "200 rxn | 1 ml"
+    },
+    {
+     "sku": "04-44-0000S",
+     "size": "1000 rxn | 5 x 1 ml"
+    },
+    {
+     "sku": "04-44-0000S",
+     "size": "2000 rxn | 10 x 1 ml"
+    },
+    {
+     "sku": "04-44-0000S",
+     "size": "4000 rxn | 20 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5x"
+    },
+    {
+     "name": "fidelity",
+     "value": "over 100x higher than wild-type Taq (SMRT sequencing)"
+    },
+    {
+     "name": "hot start",
+     "value": "chemically modified polymerase"
+    },
+    {
+     "name": "proofreading",
+     "value": "3′→5′ exonuclease"
+    },
+    {
+     "name": "benchtop stability",
+     "value": "at least 24 hours"
+    },
+    {
+     "name": "dUTP tolerance",
+     "value": "efficient dUTP tolerance"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "solis:dntp-mix",
+   "sku": "02-31-00020",
+   "name": "dNTP MIX",
+   "brand": "Solis BioDyne",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Ready-to-use mix of dATP, dCTP, dGTP and dTTP at 20 mM each in TE buffer (80 mM total dNTPs), 99% pure by HPLC.",
+   "source": "s13",
+   "aliases": [
+    "dNTP mix 20 mM"
+   ],
+   "variants": [
+    {
+     "sku": "02-31-00020",
+     "size": "0.8 µmol | 0.01 ml (free sample size)"
+    },
+    {
+     "sku": "02-31-00020",
+     "size": "20 µmol | 0.25 ml"
+    },
+    {
+     "sku": "02-31-00020",
+     "size": "100 µmol | 1.25 ml"
+    },
+    {
+     "sku": "02-31-00020",
+     "size": "100 µmol (5 x 20 µmol) | 1.25 ml"
+    },
+    {
+     "sku": "02-31-00020",
+     "size": "200 µmol (10 x 20 µmol) | 2.5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "20 mM each dNTP (80 mM total)"
+    },
+    {
+     "name": "buffer",
+     "value": "TE buffer"
+    },
+    {
+     "name": "purity",
+     "value": "99% by HPLC"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; up to 1 month at room temperature"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  }
+ ]
+}

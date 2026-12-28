@@ -48,6 +48,8 @@ pub enum Dialog {
     Upgrade(super::upgrade_dialog::UpgradeState),
     Assemble(super::assemble_dialog::AssembleState),
     Prefs,
+    /// Reagent Library (catalogs, My Reagents, project snapshots); state lives on `App::reagents`.
+    ReagentLibrary,
     IconSheet,
     BaseEdit(BaseEditState),
     NewDoc(NewDocState),

@@ -1158,6 +1158,16 @@ impl App {
             Action::OpenPrimerDbDialog => {
                 self.dialog = Dialog::PrimerDb(Box::new(super::primer_db_dialog::PrimerDbState::new()));
             }
+            Action::OpenReagentLibraryDialog => {
+                self.reagents.reload();
+                self.reagents.set_project(self.workspace.project.as_ref().map(|p| p.dir.clone()));
+                self.reagents.focus_search = true;
+                self.dialog = Dialog::ReagentLibrary;
+            }
+            Action::OpenReagentPrefsDialog => {
+                self.prefs_tab = super::prefs_dialog::PrefsTab::Reagents;
+                self.dialog = Dialog::Prefs;
+            }
             Action::OpenOnlineDialog => {
                 self.dialog = Dialog::Online(Box::new(super::online_dialog::OnlineState::new()));
             }

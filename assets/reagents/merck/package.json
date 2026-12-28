@@ -1,0 +1,490 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "merck",
+  "name": "Merck / Sigma-Aldrich",
+  "brand": "Sigma-Aldrich",
+  "aliases": [
+   "Merck",
+   "MilliporeSigma",
+   "Sigma",
+   "Sigma-Aldrich",
+   "Merck KGaA",
+   "sigmaaldrich.cn"
+  ],
+  "region": "Europe",
+  "homepage": "https://www.sigmaaldrich.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Product pages were read on the official Sigma-Aldrich China storefront (sigmaaldrich.cn), because the US storefront refused automated page access during curation; catalog numbers and pack-form suffixes are the same as on sigmaaldrich.com. Local CNY list prices are not included. Molecular-biology reagents only; general chemicals, antibodies and kits from other brands are out of scope.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "m1",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/d1806",
+   "title": "Taq DNA Polymerase with 10× PCR reaction buffer containing MgCl2 (D1806)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m2",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/d4545",
+   "title": "Taq DNA Polymerase with 10× PCR reaction buffer without MgCl2 (D4545)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m3",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/d2886",
+   "title": "DNA Ligase from T4-infected Escherichia coli (D2886)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m4",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/d7295",
+   "title": "Deoxynucleotide Mix, 10 mM (D7295)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m5",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/a9539",
+   "title": "Agarose, BioReagent, for molecular biology, low EEO (A9539)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m6",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/d0428",
+   "title": "1 kb DNA Ladder (D0428)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  },
+  {
+   "id": "m7",
+   "url": "https://www.sigmaaldrich.cn/CN/zh/product/sigma/t4038",
+   "title": "Tris-acetate-EDTA buffer, 10× concentrate, powder blend (T4038)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: specification selector (catalog number and pack size) and Properties table (属性)"
+  }
+ ],
+ "products": [
+  {
+   "id": "merck:taq-dna-polymerase-with-mgcl2-buffer",
+   "sku": "D1806",
+   "name": "Taq DNA Polymerase, with 10× PCR reaction buffer containing MgCl2",
+   "brand": "Sigma-Aldrich",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant Taq DNA polymerase from Thermus aquaticus expressed in E. coli, 5 units/µL, supplied with an optimized 10× PCR reaction buffer that already contains MgCl2.",
+   "source": "m1",
+   "aliases": [
+    "Taq DNA Polymerase D1806",
+    "Taq polymerase with MgCl2 buffer"
+   ],
+   "variants": [
+    {
+     "sku": "D1806-250UN",
+     "size": "250 units"
+    },
+    {
+     "sku": "D1806-1.5KU",
+     "size": "1,500 units"
+    },
+    {
+     "sku": "D1806-5KU",
+     "size": "5,000 units"
+    },
+    {
+     "sku": "D1806-20X250UN",
+     "size": "20 x 250 units"
+    },
+    {
+     "sku": "D1806-10X1.5KU",
+     "size": "10 x 1,500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 units/µL"
+    },
+    {
+     "name": "biological source",
+     "value": "Thermus aquaticus, recombinant, expressed in E. coli"
+    },
+    {
+     "name": "molecular weight",
+     "value": "94 kDa"
+    },
+    {
+     "name": "activity",
+     "value": "5′→3′ polymerase and 5′→3′ exonuclease; no 3′→5′ exonuclease"
+    },
+    {
+     "name": "buffer included",
+     "value": "10× PCR reaction buffer containing MgCl2"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "merck:taq-dna-polymerase-without-mgcl2-buffer",
+   "sku": "D4545",
+   "name": "Taq DNA Polymerase, with 10× PCR reaction buffer without MgCl2",
+   "brand": "Sigma-Aldrich",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Recombinant Taq DNA polymerase from Thermus aquaticus expressed in E. coli, 5 units/µL, supplied with a 10× PCR reaction buffer without MgCl2 and a separate MgCl2 tube for titration.",
+   "source": "m2",
+   "aliases": [
+    "Taq DNA Polymerase D4545",
+    "Taq polymerase without MgCl2 buffer"
+   ],
+   "variants": [
+    {
+     "sku": "D4545-50UN",
+     "size": "50 units"
+    },
+    {
+     "sku": "D4545-250UN",
+     "size": "250 units"
+    },
+    {
+     "sku": "D4545-1.5KU",
+     "size": "1,500 units"
+    },
+    {
+     "sku": "D4545-5KU",
+     "size": "5,000 units"
+    },
+    {
+     "sku": "D4545-20X250UN",
+     "size": "20 x 250 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 units/µL"
+    },
+    {
+     "name": "biological source",
+     "value": "Thermus aquaticus, recombinant, expressed in E. coli"
+    },
+    {
+     "name": "buffer included",
+     "value": "10× PCR reaction buffer without MgCl2, separate MgCl2 tube"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "merck:t4-dna-ligase",
+   "sku": "D2886",
+   "name": "DNA Ligase from T4-infected Escherichia coli",
+   "brand": "Sigma-Aldrich",
+   "family": "DNA ligases",
+   "category": "enzyme",
+   "description": "T4 DNA ligase in buffered aqueous glycerol solution for joining blunt-ended and cohesive DNA fragments, cloning restriction fragments and sealing nicks in duplex DNA or DNA/RNA hybrids.",
+   "source": "m3",
+   "aliases": [
+    "T4 DNA Ligase",
+    "T4 DNA 连接酶"
+   ],
+   "variants": [
+    {
+     "sku": "D2886-100UN",
+     "size": "100 units"
+    },
+    {
+     "sku": "D2886-500UN",
+     "size": "500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "specific activity",
+     "value": "4,000 U/mL"
+    },
+    {
+     "name": "molecular weight",
+     "value": "68 kDa"
+    },
+    {
+     "name": "form",
+     "value": "buffered aqueous glycerol solution"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "requires",
+     "value": "ATP"
+    }
+   ],
+   "missing": [
+    "unit definition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "merck:deoxynucleotide-mix-10mm",
+   "sku": "D7295",
+   "name": "Deoxynucleotide Mix, 10 mM",
+   "brand": "Sigma-Aldrich",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Ready-to-use aqueous mix of dATP, dCTP, dGTP and dTTP at 10 mM, assay ≥99%, free of detectable DNase and RNase.",
+   "source": "m4",
+   "aliases": [
+    "dNTP Mix 10 mM",
+    "脱氧核苷酸混合物"
+   ],
+   "variants": [
+    {
+     "sku": "D7295-.2ML",
+     "size": "0.2 mL"
+    },
+    {
+     "sku": "D7295-.5ML",
+     "size": "0.5 mL"
+    },
+    {
+     "sku": "D7295-20X.2ML",
+     "size": "20 x 0.2 mL"
+    },
+    {
+     "sku": "D7295-5ML",
+     "size": "5 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM"
+    },
+    {
+     "name": "assay",
+     "value": "≥99%"
+    },
+    {
+     "name": "foreign activity",
+     "value": "DNase, RNase: none detected"
+    },
+    {
+     "name": "form",
+     "value": "liquid"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "merck:agarose-low-eeo",
+   "sku": "A9539",
+   "name": "Agarose, low EEO, for molecular biology",
+   "brand": "Sigma-Aldrich",
+   "family": "Electrophoresis reagents",
+   "category": "reagent",
+   "description": "Agarose powder (low electroendosmosis) for nucleic acid gel electrophoresis; gel point 36 ± 1.5 °C in a 1.5% gel, gel strength ≥1200 g/cm² in a 1% gel, DNase and RNase not detected.",
+   "source": "m5",
+   "aliases": [
+    "Agarose A9539",
+    "琼脂糖"
+   ],
+   "variants": [
+    {
+     "sku": "A9539-10G",
+     "size": "10 g"
+    },
+    {
+     "sku": "A9539-25G",
+     "size": "25 g"
+    },
+    {
+     "sku": "A9539-50G",
+     "size": "50 g"
+    },
+    {
+     "sku": "A9539-100G",
+     "size": "100 g"
+    },
+    {
+     "sku": "A9539-250G",
+     "size": "250 g"
+    },
+    {
+     "sku": "A9539-500G",
+     "size": "500 g"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "grade",
+     "value": "BioReagent, for molecular biology, low EEO"
+    },
+    {
+     "name": "form",
+     "value": "powder"
+    },
+    {
+     "name": "gel point",
+     "value": "36 °C ± 1.5 °C (1.5% gel)"
+    },
+    {
+     "name": "gel strength",
+     "value": "≥1200 g/cm² (1% gel)"
+    },
+    {
+     "name": "foreign activity",
+     "value": "DNase, RNase: none detected"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "merck:1kb-dna-ladder",
+   "sku": "D0428",
+   "name": "1 kb DNA Ladder",
+   "brand": "Sigma-Aldrich",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "DNA size marker with 11 fragments from 0.5 to 10 kb (500 bp steps from 0.5 to 3 kb, 1 kb steps from 3 to 6 kb, 2 kb steps from 6 to 10 kb) in 10 mM Tris-HCl pH 8.0, 1.0 mM EDTA.",
+   "source": "m6",
+   "aliases": [
+    "1 kb DNA Marker",
+    "1kb ladder"
+   ],
+   "variants": [
+    {
+     "sku": "D0428-1VL",
+     "size": "1 vial"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragments",
+     "value": "11 (0.5–10 kb)"
+    },
+    {
+     "name": "buffer",
+     "value": "10 mM Tris-HCl (pH 8.0), 1.0 mM EDTA"
+    },
+    {
+     "name": "recommended gel",
+     "value": "0.75% agarose"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    },
+    {
+     "name": "staining",
+     "value": "visible with ethidium bromide, SYBR Green and Nancy-520"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "merck:tae-buffer-10x",
+   "sku": "T4038",
+   "name": "TAE Buffer, 10× concentrate, powder blend",
+   "brand": "Sigma-Aldrich",
+   "family": "Electrophoresis buffers",
+   "category": "buffer",
+   "description": "Tris-acetate-EDTA buffer, 10× concentrate as a powder blend for preparing agarose gel electrophoresis running buffer; DNase and RNase not detected; pH 8.1–8.5.",
+   "source": "m7",
+   "aliases": [
+    "TAE buffer",
+    "TRIS acetate EDTA",
+    "Tris-acetate-EDTA buffer"
+   ],
+   "variants": [
+    {
+     "sku": "T4038-1L",
+     "size": "1 L"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "8.5–10.5× (powder blend)"
+    },
+    {
+     "name": "pH",
+     "value": "8.1–8.5"
+    },
+    {
+     "name": "form",
+     "value": "powder blend"
+    },
+    {
+     "name": "foreign activity",
+     "value": "DNase, RNase: none detected"
+    },
+    {
+     "name": "use",
+     "value": "electrophoresis after dilution"
+    }
+   ],
+   "missing": [
+    "exact salt concentrations of the blend"
+   ],
+   "retired": false
+  }
+ ]
+}

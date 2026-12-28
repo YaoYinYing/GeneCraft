@@ -13,7 +13,11 @@ open underneath; closing the workspace or double-clicking a document row returns
 ## Project folder
 
 A project is an ordinary folder holding `project.gcproj` (plain text, UTF-8, tab-separated records)
-and, for documents imported as copies, a `copies/<id>/<file name>` tree.
+and, for documents imported as copies, a `copies/<id>/<file name>` tree. A project that references
+reagents from the reagent library also holds `reagents.snap` (JSON): a snapshot of each referenced
+product, its provider, source and catalog revision plus user notes and overrides, readable even
+when the provider is disabled, removed or upgraded — see
+[Reagent library: project snapshots](reagent-library.md#project-snapshots-reagentssnap).
 
 | Record | Fields | Meaning |
 | --- | --- | --- |

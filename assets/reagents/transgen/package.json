@@ -1,0 +1,532 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "transgen",
+  "name": "TransGen Biotech",
+  "brand": "TransGen",
+  "aliases": [
+   "TransGen",
+   "TransGen Biotech",
+   "全式金",
+   "Beijing TransGen Biotech",
+   "transgenbiotech.com"
+  ],
+  "region": "Asia-Pacific",
+  "homepage": "https://www.transgenbiotech.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the English product pages of transgenbiotech.com. The enzyme and SuperMix pages list the full catalog number (for example AP221-21) with the available specifications; the application-reference pages (AT311, AT341, AQ601, CU101, ER101) state the product code only, so the catalog-number suffix and pack size are recorded as missing. Prices are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "g1",
+   "url": "https://www.transgenbiotech.com/dna_polymerase/2456.html",
+   "title": "PerfectStart Taq DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g2",
+   "url": "https://www.transgenbiotech.com/dna_polymerase/2457.html",
+   "title": "TransStart FastPfu DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g3",
+   "url": "https://www.transgenbiotech.com/dna_polymerase/2458.html",
+   "title": "TransStart FastPfu Fly DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g4",
+   "url": "https://www.transgenbiotech.com/pcr_mix/2534.html",
+   "title": "2×TransFast Taq PCR SuperMix (+dye)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g5",
+   "url": "https://www.transgenbiotech.com/application_reference_at311.html",
+   "title": "TransScript One-Step gDNA Removal and cDNA Synthesis SuperMix (AT311)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g6",
+   "url": "https://www.transgenbiotech.com/application_reference_at341.html",
+   "title": "TransScript All-in-One First-Strand cDNA Synthesis SuperMix (AT341)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g7",
+   "url": "https://www.transgenbiotech.com/application_reference_aq601.html",
+   "title": "PerfectStart Green qPCR SuperMix (AQ601)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g8",
+   "url": "https://www.transgenbiotech.com/application_reference_cu101.html",
+   "title": "pEASY-Uni Seamless Cloning and Assembly Kit (CU101)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  },
+  {
+   "id": "g9",
+   "url": "https://www.transgenbiotech.com/application_reference_er101.html",
+   "title": "EasyPure RNA Kit (ER101)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number / specification block, Product Details text and Features list"
+  }
+ ],
+ "products": [
+  {
+   "id": "transgen:perfectstart-taq-dna-polymerase",
+   "sku": "AP401-01",
+   "name": "PerfectStart Taq DNA Polymerase",
+   "brand": "TransGen",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start Taq DNA polymerase blocked by three monoclonal antibodies; 3′-A overhangs for pEASY-T cloning; amplicons no longer than 1 kb per the product page.",
+   "source": "g1",
+   "aliases": [
+    "PerfectStart Taq"
+   ],
+   "variants": [
+    {
+     "sku": "AP401-01",
+     "size": "250 units"
+    },
+    {
+     "sku": "AP401-01",
+     "size": "500 units"
+    },
+    {
+     "sku": "AP401-01",
+     "size": "6×500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "three monoclonal antibodies; no long denaturation step needed"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A (pEASY-T cloning)"
+    },
+    {
+     "name": "max amplicon",
+     "value": "1 kb (per the product page)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C for two years"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "error rate per base",
+    "catalog-number suffixes of the other specifications"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:transstart-fastpfu-dna-polymerase",
+   "sku": "AP221-21",
+   "name": "TransStart FastPfu DNA Polymerase",
+   "brand": "TransGen",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start high-fidelity Pfu-family DNA polymerase for fast PCR; extension rate 4 kb/min; fidelity 154-fold that of EasyTaq; blunt ends; genomic fragments up to 15 kb, plasmid up to 20 kb.",
+   "source": "g2",
+   "aliases": [
+    "FastPfu"
+   ],
+   "variants": [
+    {
+     "sku": "AP221-21",
+     "size": "250 units"
+    },
+    {
+     "sku": "AP221-21",
+     "size": "500 units"
+    },
+    {
+     "sku": "AP221-21",
+     "size": "6×500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "extension rate",
+     "value": "4 kb/min"
+    },
+    {
+     "name": "fidelity",
+     "value": "154-fold vs EasyTaq"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "max amplicon",
+     "value": "15 kb genomic DNA, 20 kb plasmid DNA"
+    },
+    {
+     "name": "storage",
+     "value": "−18 °C or below for two years"
+    },
+    {
+     "name": "shipping",
+     "value": "dry ice (−70 °C)"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "error rate per base",
+    "catalog-number suffixes of the other specifications"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:transstart-fastpfu-fly-dna-polymerase",
+   "sku": "AP231-21",
+   "name": "TransStart FastPfu Fly DNA Polymerase",
+   "brand": "TransGen",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start ultra-high-fidelity DNA polymerase for fast PCR; extension up to 12 kb/min for fragments ≤5 kb and 6 kb/min above 5 kb; fidelity 108-fold that of EasyTaq; blunt ends; uses a 2× reaction mix that already contains dNTPs.",
+   "source": "g3",
+   "aliases": [
+    "FastPfu Fly"
+   ],
+   "variants": [
+    {
+     "sku": "AP231-21",
+     "size": "250 units"
+    },
+    {
+     "sku": "AP231-21",
+     "size": "500 units"
+    },
+    {
+     "sku": "AP231-21",
+     "size": "6×500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "extension rate",
+     "value": "up to 12 kb/min (≤5 kb fragments); 6 kb/min (>5 kb fragments)"
+    },
+    {
+     "name": "fidelity",
+     "value": "108-fold vs EasyTaq"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "max amplicon",
+     "value": "15 kb genomic DNA, 20 kb plasmid DNA"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "error rate per base",
+    "storage temperature",
+    "catalog-number suffixes of the other specifications"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:2xtransfast-taq-pcr-supermix-dye",
+   "sku": "AS102-01",
+   "name": "2×TransFast Taq PCR SuperMix (+dye)",
+   "brand": "TransGen",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "2× ready-to-use PCR SuperMix containing TransFast Taq DNA polymerase, dNTPs and optimized buffer, with dye for direct gel loading; supplied with nuclease-free water; 3′-A overhangs for pEASY-T cloning; genomic fragments up to 6 kb.",
+   "source": "g4",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "AS102-01",
+     "size": "1 ml SuperMix + 1 ml water"
+    },
+    {
+     "sku": "AS102-02",
+     "size": "5×1 ml SuperMix + 5 ml water"
+    },
+    {
+     "sku": "AS102-03",
+     "size": "15×1 ml SuperMix + 3×5 ml water"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "components",
+     "value": "2×TransFast Taq PCR SuperMix (+dye); Nuclease-free Water"
+    },
+    {
+     "name": "speed",
+     "value": "up to 10 sec/kb; fragments under 2 kb at 1 sec/kb per the product page"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "max amplicon",
+     "value": "6 kb genomic DNA"
+    },
+    {
+     "name": "storage",
+     "value": "−18 °C or below for two years"
+    },
+    {
+     "name": "shipping",
+     "value": "dry ice (−70 °C)"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:transscript-one-step-gdna-removal-cdna-synthesis-supermix",
+   "sku": "AT311",
+   "name": "TransScript One-Step gDNA Removal and cDNA Synthesis SuperMix",
+   "brand": "TransGen",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "Supermix for reverse transcription combined with genomic DNA removal in the same reaction; cDNA up to 12 kb; reverse transcription 15 min for qPCR or 30 min for PCR; both enzymes are heat-inactivated together.",
+   "source": "g5",
+   "aliases": [
+    "TransScript One-Step gDNA Removal"
+   ],
+   "variants": [
+    {
+     "sku": "AT311",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "cDNA length",
+     "value": "up to 12 kb"
+    },
+    {
+     "name": "reverse transcription time",
+     "value": "15 min (qPCR) or 30 min (PCR)"
+    },
+    {
+     "name": "workflow",
+     "value": "reverse transcription and gDNA removal in the same reaction"
+    }
+   ],
+   "missing": [
+    "catalog-number suffixes and package sizes (not listed on the cited page)",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:transscript-all-in-one-first-strand-cdna-synthesis-supermix",
+   "sku": "AT341",
+   "name": "TransScript All-in-One First-Strand cDNA Synthesis SuperMix for qPCR (One-Step gDNA Removal)",
+   "brand": "TransGen",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "All-in-one SuperMix for cDNA synthesis and genomic DNA removal in one step: add gDNA Remover, template RNA and water; 15-minute reaction with an optimized Oligo(dT)18/random N9 primer blend; cDNA is intended for qPCR.",
+   "source": "g6",
+   "aliases": [
+    "TransScript All-in-One"
+   ],
+   "variants": [
+    {
+     "sku": "AT341",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "primers",
+     "value": "Oligo(dT)18 Primer and Random Primer (N9) blend"
+    },
+    {
+     "name": "reaction time",
+     "value": "15 minutes"
+    },
+    {
+     "name": "application note",
+     "value": "resulting cDNA is suitable for qPCR only (not conventional PCR)"
+    }
+   ],
+   "missing": [
+    "catalog-number suffixes and package sizes (not listed on the cited page)",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:perfectstart-green-qpcr-supermix",
+   "sku": "AQ601",
+   "name": "PerfectStart Green qPCR SuperMix",
+   "brand": "TransGen",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "Dye-based qPCR SuperMix with three-antibody hot-start technology, a dual-cation buffer system and a universal passive reference dye for different instrument platforms.",
+   "source": "g7",
+   "aliases": [
+    "PerfectStart Green"
+   ],
+   "variants": [
+    {
+     "sku": "AQ601",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "three-antibody technology"
+    },
+    {
+     "name": "passive reference dye",
+     "value": "universal passive reference dye"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "dye name",
+    "catalog-number suffixes and package sizes (not listed on the cited page)",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:peasy-uni-seamless-cloning-and-assembly-kit",
+   "sku": "CU101",
+   "name": "pEASY-Uni Seamless Cloning and Assembly Kit",
+   "brand": "TransGen",
+   "family": "Seamless cloning kits",
+   "category": "kit",
+   "description": "Seamless cloning kit for recombination-based assembly of up to 15 fragments in 5–15 minutes; plasmids up to 31.8 kb and vectors up to 14 kb; works at low fragment concentrations (0.003 pmol).",
+   "source": "g8",
+   "aliases": [
+    "pEASY-Uni"
+   ],
+   "variants": [
+    {
+     "sku": "CU101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fragments",
+     "value": "up to 15"
+    },
+    {
+     "name": "reaction time",
+     "value": "5–15 minutes"
+    },
+    {
+     "name": "capacity",
+     "value": "plasmids up to 31.8 kb; vectors up to 14 kb"
+    },
+    {
+     "name": "low input",
+     "value": "assembles fragments at 0.003 pmol"
+    }
+   ],
+   "missing": [
+    "catalog-number suffixes and package sizes (not listed on the cited page)",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "transgen:easypure-rna-kit",
+   "sku": "ER101",
+   "name": "EasyPure RNA Kit",
+   "brand": "TransGen",
+   "family": "RNA purification kits",
+   "category": "kit",
+   "description": "RNA purification kit for cultured animal cells, tissues and E. coli yielding RNA free of DNA and protein contamination.",
+   "source": "g9",
+   "aliases": [
+    "EasyPure RNA"
+   ],
+   "variants": [
+    {
+     "sku": "ER101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "sample types",
+     "value": "cultured animal cells, tissues, E. coli"
+    }
+   ],
+   "missing": [
+    "catalog-number suffixes and package sizes (not listed on the cited page)",
+    "storage temperature",
+    "format and elution volume"
+   ],
+   "retired": false
+  }
+ ]
+}

@@ -90,6 +90,8 @@ src/
   primer_db.rs       personal primer database: primers.tsv storage, search, binding sites on a sequence
   online.rs          online tools: NCBI BLAST URL API (submit, status, XML report), SWISS-MODEL links, NCBI/UniProt downloads
   settings.rs        user settings file and per-OS config/cache folders
+  file_assoc.rs      file-format registration with the OS: Linux MIME package/desktop entry/mimeapps.list, macOS Info.plist, Windows registry
+  reagents.rs        reagent catalog packages (schema, validation), provider selection, My Reagents, project snapshots
   rnafold.rs         RNA secondary structure prediction
   structure3d.rs     folding pipeline: dot-bracket → coarse-grained 3D model → PDB writer/parser
   assemble.rs        contig assembly (greedy overlap–layout–consensus)
@@ -129,7 +131,9 @@ src/
     order_dialog.rs  primer order sheet dialog: pick primers and export them into an .xlsx template
     os_dialog.rs     system (native) file dialogs (zenity/kdialog, osascript, PowerShell)
     portal_dialog.rs team web portal dialog: start/stop the built-in sharing server and show its address
-    prefs_dialog.rs  preferences dialog (Edit → Preferences…): appearance, language, panels, map and sequence options, tour
+    file_assoc_ui.rs Preferences → File associations page: one checkbox per format (tick registers, untick removes)
+    prefs_dialog.rs  preferences dialog (Edit → Preferences…): appearance, language, panels, map and sequence options, primers, reagents, file associations, tour
+    reagent_dialog.rs  Reagent Library dialog (Catalog, My Reagents, project snapshots) and Preferences → Reagents page
     primer_db_dialog.rs  Primer Database dialog: personal persistent primer library (primers.tsv) and sequence annotation
     primer_design_dialog.rs  Auto Primer Design dialog: assembly and mutagenesis primer protocols, reports and order export
     props_dialog.rs  Sequence Properties dialog: physico-chemical properties of DNA and protein sequences

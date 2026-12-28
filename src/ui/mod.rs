@@ -31,7 +31,9 @@ pub mod order_dialog;
 pub mod protein_tools_dialog;
 pub mod online_dialog;
 pub mod homology_dialog;
+pub mod file_assoc_ui;
 pub mod prefs_dialog;
+pub mod reagent_dialog;
 pub mod tour;
 mod actions;
 mod app;
@@ -240,6 +242,10 @@ pub enum Action {
     OpenPropsDialog,
     OpenCrisprDialog,
     OpenPrimerDbDialog,
+    /// Open the Reagent Library dialog (catalogs, My Reagents and project snapshots).
+    OpenReagentLibraryDialog,
+    /// Open Preferences with the Reagents page selected.
+    OpenReagentPrefsDialog,
     OpenOnlineDialog,
     /// Open a downloaded sequence record as a new document (source: ncbi_nucleotide, ncbi_protein or uniprot).
     OpenDownloaded { accession: String, source: String, text: String },

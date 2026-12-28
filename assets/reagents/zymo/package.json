@@ -1,0 +1,372 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "zymo",
+  "name": "Zymo Research",
+  "brand": "Zymo Research",
+  "aliases": [
+   "Zymo",
+   "Zymo Research Corporation",
+   "zymoresearch.com"
+  ],
+  "region": "North America",
+  "homepage": "https://www.zymoresearch.com/",
+  "version": "2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers, pack sizes and catalogue descriptions come from the ordering table of each cited product page. Prices, promotions and bundle offers are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "z1",
+   "url": "https://www.zymoresearch.com/products/zymopure-ii-plasmid-miniprep-kit",
+   "title": "ZymoPURE II Plasmid Miniprep Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  },
+  {
+   "id": "z2",
+   "url": "https://www.zymoresearch.com/products/zymopure-ii-plasmid-midiprep-kit",
+   "title": "ZymoPURE II Plasmid Midiprep Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  },
+  {
+   "id": "z3",
+   "url": "https://www.zymoresearch.com/products/zymoclean-gel-dna-recovery-kit",
+   "title": "Zymoclean Gel DNA Recovery Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  },
+  {
+   "id": "z4",
+   "url": "https://www.zymoresearch.com/products/dna-clean-concentrator-5",
+   "title": "DNA Clean & Concentrator-5",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  },
+  {
+   "id": "z5",
+   "url": "https://www.zymoresearch.com/products/dna-rna-shield",
+   "title": "DNA/RNA Shield",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  },
+  {
+   "id": "z6",
+   "url": "https://www.zymoresearch.com/products/quick-rna-miniprep-kit",
+   "title": "Quick-RNA Miniprep Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: ordering table (Cat #, Name, Size), Description and specifications"
+  }
+ ],
+ "products": [
+  {
+   "id": "zymo:zymopure-ii-plasmid-miniprep-kit",
+   "sku": "D4210",
+   "name": "ZymoPURE II Plasmid Miniprep Kit",
+   "brand": "Zymo Research",
+   "family": "Plasmid purification kits",
+   "category": "kit",
+   "description": "Spin-column plasmid miniprep kit isolating up to 100 µg of ultra-pure plasmid DNA from E. coli by a modified alkaline lysis protocol.",
+   "source": "z1",
+   "aliases": [
+    "ZymoPURE II Miniprep"
+   ],
+   "variants": [
+    {
+     "sku": "D4208T",
+     "size": "10 preps"
+    },
+    {
+     "sku": "D4209",
+     "size": "50 preps"
+    },
+    {
+     "sku": "D4210",
+     "size": "100 preps"
+    },
+    {
+     "sku": "D4211",
+     "size": "400 preps"
+    },
+    {
+     "sku": "D4212",
+     "size": "800 preps"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "Spin column"
+    },
+    {
+     "name": "yield",
+     "value": "up to 100 µg plasmid DNA"
+    }
+   ],
+   "missing": [
+    "kit component list",
+    "elution volume",
+    "protocol time"
+   ],
+   "retired": false
+  },
+  {
+   "id": "zymo:zymopure-ii-plasmid-midiprep-kit",
+   "sku": "D4200",
+   "name": "ZymoPURE II Plasmid Midiprep Kit",
+   "brand": "Zymo Research",
+   "family": "Plasmid purification kits",
+   "category": "kit",
+   "description": "Midiprep kit isolating up to 1.2 mg of transfection-grade plasmid DNA from E. coli using modified alkaline lysis.",
+   "source": "z2",
+   "aliases": [
+    "ZymoPURE II Midiprep"
+   ],
+   "variants": [
+    {
+     "sku": "D4200",
+     "size": "25 preps"
+    },
+    {
+     "sku": "D4201",
+     "size": "50 preps"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "Spin column"
+    },
+    {
+     "name": "yield",
+     "value": "up to 1.2 mg transfection-grade plasmid DNA"
+    }
+   ],
+   "missing": [
+    "kit component list",
+    "elution volume",
+    "protocol time"
+   ],
+   "retired": false
+  },
+  {
+   "id": "zymo:zymoclean-gel-dna-recovery-kit",
+   "sku": "D4001",
+   "name": "Zymoclean Gel DNA Recovery Kit",
+   "brand": "Zymo Research",
+   "family": "Gel extraction kits",
+   "category": "kit",
+   "description": "Gel DNA extraction kit with Zymo-Spin technology for purifying DNA from TAE- or TBE-buffered agarose gels; uncapped and capped column formats.",
+   "source": "z3",
+   "aliases": [
+    "Zymoclean"
+   ],
+   "variants": [
+    {
+     "sku": "D4001T",
+     "size": "10 preps (uncapped)"
+    },
+    {
+     "sku": "D4001",
+     "size": "50 preps (uncapped)"
+    },
+    {
+     "sku": "D4002",
+     "size": "200 preps (uncapped)"
+    },
+    {
+     "sku": "D4007",
+     "size": "50 preps (capped)"
+    },
+    {
+     "sku": "D4008",
+     "size": "200 preps (capped)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "sample",
+     "value": "DNA from TAE/TBE agarose gels"
+    },
+    {
+     "name": "column format",
+     "value": "uncapped or capped Zymo-Spin columns"
+    }
+   ],
+   "missing": [
+    "elution volume",
+    "recovery efficiency",
+    "component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "zymo:dna-clean-concentrator-5",
+   "sku": "D4003",
+   "name": "DNA Clean & Concentrator-5",
+   "brand": "Zymo Research",
+   "family": "PCR cleanup kits",
+   "category": "kit",
+   "description": "PCR purification kit recovering up to 5 µg DNA (50 bp to 23 kb) from PCR, restriction digests and DNA modification reactions on Zymo-Spin columns; 70–95% recovery for 50 bp to 10 kb fragments.",
+   "source": "z4",
+   "aliases": [
+    "DCC-5",
+    "DNA Clean and Concentrator-5"
+   ],
+   "variants": [
+    {
+     "sku": "D4003T",
+     "size": "10 preps (uncapped)"
+    },
+    {
+     "sku": "D4003",
+     "size": "50 preps (uncapped)"
+    },
+    {
+     "sku": "D4004",
+     "size": "200 preps (uncapped)"
+    },
+    {
+     "sku": "D4013",
+     "size": "50 preps (capped)"
+    },
+    {
+     "sku": "D4014",
+     "size": "200 preps (capped)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "yield",
+     "value": "≤ 5 µg total DNA"
+    },
+    {
+     "name": "size range",
+     "value": "50 bp to 23 kb"
+    },
+    {
+     "name": "recovery",
+     "value": "70–95% for 50 bp to 10 kb fragments"
+    }
+   ],
+   "missing": [
+    "elution volume",
+    "component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "zymo:dna-rna-shield",
+   "sku": "R1100-50",
+   "name": "DNA/RNA Shield",
+   "brand": "Zymo Research",
+   "family": "Sample collection and stabilization",
+   "category": "reagent",
+   "description": "DNA and RNA stabilization reagent that preserves nucleic acids in biological samples at ambient temperature; supplied as 1X solution or 2X concentrate.",
+   "source": "z5",
+   "aliases": [
+    "DNA/RNA Shield 1X",
+    "DNA/RNA Shield 2X"
+   ],
+   "variants": [
+    {
+     "sku": "R1100-50",
+     "size": "50 ml (1X)"
+    },
+    {
+     "sku": "R1100-250",
+     "size": "250 ml (1X)"
+    },
+    {
+     "sku": "R1200-25",
+     "size": "25 ml (2X concentrate)"
+    },
+    {
+     "sku": "R1200-125",
+     "size": "125 ml (2X concentrate)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "1X solution or 2X concentrate"
+    },
+    {
+     "name": "storage",
+     "value": "ambient temperature"
+    }
+   ],
+   "missing": [
+    "exact chemical composition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "zymo:quick-rna-miniprep-kit",
+   "sku": "R1054",
+   "name": "Quick-RNA Miniprep Kit",
+   "brand": "Zymo Research",
+   "family": "RNA purification kits",
+   "category": "kit",
+   "description": "RNA isolation kit for DNA-free total RNA from up to 10^7 cells or 50 mg tissue, combining a buffer system with Zymo-Spin columns.",
+   "source": "z6",
+   "aliases": [
+    "Quick-RNA Miniprep"
+   ],
+   "variants": [
+    {
+     "sku": "R1054",
+     "size": "50 preps"
+    },
+    {
+     "sku": "R1055",
+     "size": "200 preps"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "sample input",
+     "value": "up to 10^7 cells or 50 mg tissue"
+    },
+    {
+     "name": "format",
+     "value": "Zymo-Spin column"
+    }
+   ],
+   "missing": [
+    "kit component list",
+    "elution volume",
+    "protocol time"
+   ],
+   "retired": false
+  }
+ ]
+}
