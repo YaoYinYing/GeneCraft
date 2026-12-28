@@ -1,0 +1,805 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "vazyme",
+  "name": "Vazyme Biotech",
+  "brand": "Vazyme",
+  "aliases": [
+   "Vazyme",
+   "Vazyme Biotech",
+   "诺唯赞",
+   "vazymeglobal.com",
+   "vazyme.com"
+  ],
+  "region": "Asia-Pacific",
+  "homepage": "https://www.vazymeglobal.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog entries (product names, item numbers, catalog numbers and package sizes) come from the official product-center catalog of vazymeglobal.com. The listing does not publish enzyme concentrations or component tables, so those fields are recorded as missing rather than taken from resellers. The site certificate did not validate for plain HTTP clients during curation; the pages were read in a browser session.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "v1",
+   "url": "https://www.vazymeglobal.com/product-center/conventional-pcr",
+   "title": "Conventional PCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v2",
+   "url": "https://www.vazymeglobal.com/product-center/high-fidelity-pcr",
+   "title": "High-Fidelity PCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v3",
+   "url": "https://www.vazymeglobal.com/product-center/hot-start-pcr",
+   "title": "Hot Start PCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v4",
+   "url": "https://www.vazymeglobal.com/product-center/rapid-pcr",
+   "title": "Rapid PCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v5",
+   "url": "https://www.vazymeglobal.com/product-center/direct-pcr",
+   "title": "Direct PCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v6",
+   "url": "https://www.vazymeglobal.com/product-center/pcr-related",
+   "title": "PCR-Related",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v7",
+   "url": "https://www.vazymeglobal.com/product-center/reverse-transcription",
+   "title": "Reverse Transcription",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v8",
+   "url": "https://www.vazymeglobal.com/product-center/real-time-pcr-qpcr",
+   "title": "Real-Time PCR / qPCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v9",
+   "url": "https://www.vazymeglobal.com/product-center/cloning-mutagenesis",
+   "title": "Cloning and Mutagenesis",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  },
+  {
+   "id": "v10",
+   "url": "https://www.vazymeglobal.com/product-center/nucleic-acid-electrophoresis",
+   "title": "Nucleic Acid Electrophoresis",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Subcategory product listing (name, item no, catalog numbers with package sizes) from the official product-center catalog"
+  }
+ ],
+ "products": [
+  {
+   "id": "vazyme:p101",
+   "sku": "P101",
+   "name": "Taq DNA Polymerase (Mg2+ plus Buffer)",
+   "brand": "Vazyme",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Conventional Taq DNA polymerase supplied with a Mg2+-containing reaction buffer.",
+   "source": "v1",
+   "aliases": [
+    "Taq DNA Polymerase"
+   ],
+   "variants": [
+    {
+     "sku": "P101-03",
+     "size": "10,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "only one catalog number (P101-03, 10,000 U) is listed in the catalog",
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p505",
+   "sku": "P505",
+   "name": "Phanta Max Super-Fidelity DNA Polymerase",
+   "brand": "Vazyme",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Upgraded high-fidelity DNA polymerase with proofreading for ultra-high-fidelity PCR.",
+   "source": "v2",
+   "aliases": [
+    "Phanta Max",
+    "Phanta Max Super-Fidelity"
+   ],
+   "variants": [
+    {
+     "sku": "P505-d1",
+     "size": "100 U"
+    },
+    {
+     "sku": "P505-d2",
+     "size": "500 U"
+    },
+    {
+     "sku": "P505-d3",
+     "size": "1000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p515",
+   "sku": "P515",
+   "name": "2 × Phanta Max Master Mix",
+   "brand": "Vazyme",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2× high-fidelity PCR master mix based on Phanta Max Super-Fidelity DNA polymerase.",
+   "source": "v2",
+   "aliases": [
+    "Phanta Max Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "P515-01",
+     "size": "1 ml"
+    },
+    {
+     "sku": "P515-02",
+     "size": "5 × 1 ml"
+    },
+    {
+     "sku": "P515-03",
+     "size": "15 × 1 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p516",
+   "sku": "P516",
+   "name": "2 × Phanta UniFi Master Mix",
+   "brand": "Vazyme",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× high-fidelity PCR master mix whose catalog listing gives approximately 220× Taq fidelity.",
+   "source": "v2",
+   "aliases": [
+    "Phanta UniFi"
+   ],
+   "variants": [
+    {
+     "sku": "P516-01",
+     "size": "1 ml"
+    },
+    {
+     "sku": "P516-02",
+     "size": "5 × 1 ml"
+    },
+    {
+     "sku": "P516-03",
+     "size": "15 × 1 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fidelity vs. Taq",
+     "value": "approximately 220× (catalog listing)"
+    }
+   ],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p520",
+   "sku": "P520",
+   "name": "2 × Phanta Flash Master Mix (Dye Plus)",
+   "brand": "Vazyme",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× high-fidelity PCR master mix for ultra-fast amplification, with loading dye (Dye Plus).",
+   "source": "v2",
+   "aliases": [
+    "Phanta Flash Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "P520-01",
+     "size": "1 ml"
+    },
+    {
+     "sku": "P520-02",
+     "size": "5 × 1 ml"
+    },
+    {
+     "sku": "P520-03",
+     "size": "15 × 1 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p521",
+   "sku": "P521",
+   "name": "Phanta Flash Super-Fidelity DNA Polymerase",
+   "brand": "Vazyme",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "High-fidelity DNA polymerase for fast amplification with proofreading activity.",
+   "source": "v2",
+   "aliases": [
+    "Phanta Flash"
+   ],
+   "variants": [
+    {
+     "sku": "P521-d1",
+     "size": "100 U"
+    },
+    {
+     "sku": "P521-d2",
+     "size": "500 U"
+    },
+    {
+     "sku": "P521-d3",
+     "size": "1,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p132",
+   "sku": "P132",
+   "name": "Taq HS DNA Polymerase",
+   "brand": "Vazyme",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start Taq DNA polymerase for high-sensitivity, high-specificity PCR.",
+   "source": "v3",
+   "aliases": [
+    "Taq HS"
+   ],
+   "variants": [
+    {
+     "sku": "P132-d1",
+     "size": "500 U (5 U/μl)"
+    },
+    {
+     "sku": "P132-d2",
+     "size": "1,000 U (5 U/μl)"
+    },
+    {
+     "sku": "P132-d3",
+     "size": "5,000 U (5 U/μl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μl"
+    },
+    {
+     "name": "hot start",
+     "value": "yes (Taq HS)"
+    }
+   ],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p222",
+   "sku": "P222",
+   "name": "2 × Rapid Taq Master Mix",
+   "brand": "Vazyme",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "2× Taq master mix for rapid PCR.",
+   "source": "v4",
+   "aliases": [
+    "Rapid Taq Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "P222-01",
+     "size": "5 ml"
+    },
+    {
+     "sku": "P222-02",
+     "size": "15 × 1 ml"
+    },
+    {
+     "sku": "P222-03",
+     "size": "50 × 1 ml"
+    },
+    {
+     "sku": "P222-04",
+     "size": "10 × 5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:pd111",
+   "sku": "PD111",
+   "name": "One Step Mouse Genotyping Kit V2",
+   "brand": "Vazyme",
+   "family": "Direct PCR kits",
+   "category": "kit",
+   "description": "One-step direct PCR genotyping kit compatible with multiple mouse sample templates.",
+   "source": "v5",
+   "aliases": [
+    "Mouse Genotyping Kit"
+   ],
+   "variants": [
+    {
+     "sku": "PD111-01",
+     "size": "200 rxns (50 μl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:p031",
+   "sku": "P031",
+   "name": "dNTP Mix (10 mM each)",
+   "brand": "Vazyme",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Premixed dATP, dCTP, dGTP and dTTP at 10 mM each for molecular biology reactions.",
+   "source": "v6",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "P031-01",
+     "size": "1 ml"
+    },
+    {
+     "sku": "P031-02",
+     "size": "5 × 1 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM each"
+    }
+   ],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:r333",
+   "sku": "R333",
+   "name": "HiScript III All-in-one RT SuperMix Perfect for qPCR",
+   "brand": "Vazyme",
+   "family": "RT-qPCR supermixes",
+   "category": "master-mix",
+   "description": "One-step RT supermix that combines first-strand cDNA synthesis and genomic DNA elimination for qPCR.",
+   "source": "v7",
+   "aliases": [
+    "HiScript III All-in-one RT SuperMix"
+   ],
+   "variants": [
+    {
+     "sku": "R333-01",
+     "size": "100 rxns (20 μl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:r301",
+   "sku": "R301",
+   "name": "Murine RNase Inhibitor",
+   "brand": "Vazyme",
+   "family": "RNase inhibitors",
+   "category": "enzyme",
+   "description": "Murine RNase inhibitor that prevents RNA degradation during reverse transcription and related reactions.",
+   "source": "v7",
+   "aliases": [
+    "RNase Inhibitor"
+   ],
+   "variants": [
+    {
+     "sku": "R301-01",
+     "size": "2,000 U"
+    },
+    {
+     "sku": "R301-02",
+     "size": "10,000 U"
+    },
+    {
+     "sku": "R301-03",
+     "size": "20,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:q312",
+   "sku": "Q312",
+   "name": "ChamQ Blue Universal SYBR qPCR Master Mix",
+   "brand": "Vazyme",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "SYBR Green dye-based qPCR master mix with a blue loading tracer, universal across real-time PCR platforms.",
+   "source": "v8",
+   "aliases": [
+    "ChamQ Blue"
+   ],
+   "variants": [
+    {
+     "sku": "Q312-02",
+     "size": "500 rxns (20μl/rxn)"
+    },
+    {
+     "sku": "Q312-03",
+     "size": "2,500 rxns (20μl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:q712",
+   "sku": "Q712",
+   "name": "Taq Pro Universal SYBR qPCR Master Mix",
+   "brand": "Vazyme",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "SYBR Green dye-based qPCR master mix for sensitive detection of low-expression genes.",
+   "source": "v8",
+   "aliases": [
+    "Taq Pro Universal SYBR"
+   ],
+   "variants": [
+    {
+     "sku": "Q712-02",
+     "size": "500 rxns (20 μl/rxn)"
+    },
+    {
+     "sku": "Q712-03",
+     "size": "2500 rxns (20 μl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:qn222",
+   "sku": "QN222",
+   "name": "BioSmart U+ All-Powerful Multiple Probe qPCR PreMix (ONE TUBE)",
+   "brand": "Vazyme",
+   "family": "Probe qPCR master mixes",
+   "category": "master-mix",
+   "description": "Probe-based qPCR master mix that supports premixing of primers and probes and multiplex amplification in one tube.",
+   "source": "v8",
+   "aliases": [
+    "BioSmart U+"
+   ],
+   "variants": [
+    {
+     "sku": "QN222-01",
+     "size": "200 rxns"
+    },
+    {
+     "sku": "QN222-02",
+     "size": "500 rxns"
+    },
+    {
+     "sku": "QN222-03",
+     "size": "2500 rxns"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:qn213",
+   "sku": "QN213",
+   "name": "Taq Pro U+ Multiple Probe qPCR Mix",
+   "brand": "Vazyme",
+   "family": "Probe qPCR master mixes",
+   "category": "master-mix",
+   "description": "Probe-based qPCR mix for multiplex detection with high sensitivity and platform compatibility.",
+   "source": "v8",
+   "aliases": [
+    "Taq Pro U+"
+   ],
+   "variants": [
+    {
+     "sku": "QN213-01",
+     "size": "100 rxns (20 μl/rxn)"
+    },
+    {
+     "sku": "QN213-02",
+     "size": "500 rxns (20 μl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:c115",
+   "sku": "C115",
+   "name": "ClonExpress Ultra One Step Cloning Kit",
+   "brand": "Vazyme",
+   "family": "Seamless cloning kits",
+   "category": "kit",
+   "description": "One-step seamless cloning kit based on homologous recombination for stable, compatible assembly.",
+   "source": "v9",
+   "aliases": [
+    "ClonExpress Ultra"
+   ],
+   "variants": [
+    {
+     "sku": "C115-01",
+     "size": "25 rxns"
+    },
+    {
+     "sku": "C115-02",
+     "size": "50 rxns"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:c301",
+   "sku": "C301",
+   "name": "T4 DNA Ligase",
+   "brand": "Vazyme",
+   "family": "DNA ligases",
+   "category": "enzyme",
+   "description": "T4 DNA ligase for sticky-end and blunt-end ligation.",
+   "source": "v9",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "C301-01",
+     "size": "40,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:gr501",
+   "sku": "GR501",
+   "name": "Ultra GelRed (10,000 ×)",
+   "brand": "Vazyme",
+   "family": "Nucleic acid stains",
+   "category": "reagent",
+   "description": "GelRed nucleic acid gel stain, 10,000× concentrate; listed as a non-toxic alternative to ethidium bromide.",
+   "source": "v10",
+   "aliases": [
+    "GelRed",
+    "Ultra GelRed"
+   ],
+   "variants": [
+    {
+     "sku": "GR501-01",
+     "size": "0.5 ml"
+    },
+    {
+     "sku": "GR501-02",
+     "size": "10 × 0.5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10,000×"
+    }
+   ],
+   "missing": [
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:md102",
+   "sku": "MD102",
+   "name": "DL5000 DNA Marker",
+   "brand": "Vazyme",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "DNA molecular weight marker for sizing double-stranded DNA fragments on agarose gels.",
+   "source": "v10",
+   "aliases": [
+    "DL5000"
+   ],
+   "variants": [
+    {
+     "sku": "MD102-01",
+     "size": "50 rxns (5 µl/rxn)"
+    },
+    {
+     "sku": "MD102-02",
+     "size": "100 rxns (5 µl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "fragment sizes are not listed in the catalog listing",
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "vazyme:md104",
+   "sku": "MD104",
+   "name": "100 bp DNA Ladder",
+   "brand": "Vazyme",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "100 bp DNA ladder for sizing double-stranded DNA fragments on agarose gels.",
+   "source": "v10",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "MD104-01",
+     "size": "50 rxns (5 µl/rxn)"
+    },
+    {
+     "sku": "MD104-02",
+     "size": "100 rxns (5 µl/rxn)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [],
+   "missing": [
+    "fragment sizes are not listed in the catalog listing",
+    "product details not listed in the catalog listing: concentration, storage conditions and component list"
+   ],
+   "retired": false
+  }
+ ]
+}

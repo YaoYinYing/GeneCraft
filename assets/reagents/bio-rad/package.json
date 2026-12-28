@@ -1,0 +1,575 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "bio-rad",
+  "name": "Bio-Rad",
+  "brand": "Bio-Rad",
+  "aliases": [
+   "Bio-Rad Laboratories",
+   "BioRad",
+   "Biorad",
+   "bio-rad.com"
+  ],
+  "region": "North America",
+  "homepage": "https://www.bio-rad.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the Hong Kong / China ordering pages of bio-rad.com (bio-rad.com/zh-cn), which list the same catalog numbers as the US storefront; ordering tables are shown there in the page text. Local list prices are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "b1",
+   "url": "https://www.bio-rad.com/zh-cn/product/standard-pcr-enzymes-reagents?ID=NVEO294VY",
+   "title": "Standard PCR Enzymes and Reagents (iTaq DNA Polymerase, dNTP Solution Mix, MgCl2 Solution)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  },
+  {
+   "id": "b2",
+   "url": "https://www.bio-rad.com/zh-cn/product/high-fidelity-pcr-kits?ID=NVEO59KG4",
+   "title": "High-Fidelity PCR Kits (iProof)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  },
+  {
+   "id": "b3",
+   "url": "https://www.bio-rad.com/zh-cn/product/ssoadvanced-universal-sybr-green-supermix?ID=MH5H1EE8Z",
+   "title": "SsoAdvanced Universal SYBR Green Supermix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  },
+  {
+   "id": "b4",
+   "url": "https://www.bio-rad.com/zh-cn/product/itaq-universal-one-step-rt-qpcr-kit?ID=NVENWV15",
+   "title": "iTaq Universal One-Step RT-qPCR Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  },
+  {
+   "id": "b5",
+   "url": "https://www.bio-rad.com/zh-cn/product/iscript-advanced-cdna-synthesis-kit-for-rt-qpcr",
+   "title": "iScript Advanced cDNA Synthesis Kit for RT-qPCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  },
+  {
+   "id": "b6",
+   "url": "https://www.bio-rad.com/zh-cn/product/iscript-reverse-transcription-supermix-for-rt-qpcr",
+   "title": "iScript Reverse Transcription Supermix for RT-qPCR",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering (订购) table (catalog number, pack description) and Specifications"
+  }
+ ],
+ "products": [
+  {
+   "id": "bio-rad:itaq-dna-polymerase",
+   "sku": "1708870",
+   "name": "iTaq DNA Polymerase",
+   "brand": "Bio-Rad",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Antibody-mediated hot-start DNA polymerase for PCR and real-time PCR, supplied with 10X PCR buffer and 50 mM MgCl2 (1.25 ml each).",
+   "source": "b1",
+   "aliases": [
+    "iTaq"
+   ],
+   "variants": [
+    {
+     "sku": "1708870",
+     "size": "250 U (5 U/µl), includes 1.25 ml 10x PCR buffer and 1.25 ml 50 mM MgCl2"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/µl"
+    },
+    {
+     "name": "hot start",
+     "value": "antibody-mediated"
+    },
+    {
+     "name": "buffers included",
+     "value": "10X PCR buffer, 50 mM MgCl2"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:dntp-solution-mix",
+   "sku": "1708874",
+   "name": "dNTP Solution Mix, 10 mM",
+   "brand": "Bio-Rad",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Premixed solution of dATP, dCTP, dGTP and dTTP at 10 mM each.",
+   "source": "b1",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "1708874",
+     "size": "200 µl"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM each (dATP, dCTP, dGTP, dTTP)"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:mgcl2-solution-for-pcr",
+   "sku": "1708872",
+   "name": "MgCl2 Solution for PCR, 50 mM",
+   "brand": "Bio-Rad",
+   "family": "PCR additives",
+   "category": "reagent",
+   "description": "Sterile 50 mM MgCl2 solution for adjusting magnesium concentration in PCR.",
+   "source": "b1",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "1708872",
+     "size": "1.25 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "50 mM MgCl2"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iproof-high-fidelity-dna-polymerase",
+   "sku": "1725301",
+   "name": "iProof High-Fidelity DNA Polymerase",
+   "brand": "Bio-Rad",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Sso7d fusion proofreading DNA polymerase for high-accuracy PCR of targets up to 37 kb; supplied with 5X reaction buffers, MgCl2 solution and DMSO.",
+   "source": "b2",
+   "aliases": [
+    "iProof",
+    "iProof HF"
+   ],
+   "variants": [
+    {
+     "sku": "1725301",
+     "size": "100 U (2 U/µl, 50 µl)"
+    },
+    {
+     "sku": "1725302",
+     "size": "500 U (2 U/µl, 250 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2 U/µl"
+    },
+    {
+     "name": "buffers included",
+     "value": "5X reaction buffers (HF and GC), MgCl2 solution, DMSO"
+    },
+    {
+     "name": "max amplicon",
+     "value": "up to 37 kb"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iproof-hf-master-mix",
+   "sku": "1725310",
+   "name": "iProof HF Master Mix",
+   "brand": "Bio-Rad",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Premixed 2X high-fidelity PCR reagent containing iProof DNA polymerase (0.04 U/µl at 2X) and DMSO, suitable for most templates.",
+   "source": "b2",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "1725310",
+     "size": "100 x 50 µl reactions, 2.5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X master mix (0.04 U/µl iProof polymerase at 2X)"
+    },
+    {
+     "name": "includes",
+     "value": "DMSO"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iproof-gc-master-mix",
+   "sku": "1725320",
+   "name": "iProof GC Master Mix",
+   "brand": "Bio-Rad",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Premixed 2X high-fidelity PCR reagent with iProof DNA polymerase (0.04 U/µl at 2X) and DMSO, formulated for GC-rich templates.",
+   "source": "b2",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "1725320",
+     "size": "100 x 50 µl reactions, 2.5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X master mix (0.04 U/µl iProof polymerase at 2X)"
+    },
+    {
+     "name": "includes",
+     "value": "DMSO"
+    },
+    {
+     "name": "suitable for",
+     "value": "GC-rich templates"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iproof-high-fidelity-pcr-kit",
+   "sku": "1725330",
+   "name": "iProof High-Fidelity PCR Kit",
+   "brand": "Bio-Rad",
+   "family": "High-fidelity PCR kits",
+   "category": "kit",
+   "description": "Kit combining iProof DNA polymerase (2 U/µl) with 5X reaction buffers, MgCl2 solution, DMSO, dNTPs, lambda DNA control, 1.3 and 10 kb control primers and DNA standard.",
+   "source": "b2",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "1725330",
+     "size": "50 U (2 U/µl, 25 µl)"
+    },
+    {
+     "sku": "1725331",
+     "size": "200 U (2 U/µl, 100 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2 U/µl"
+    },
+    {
+     "name": "components",
+     "value": "iProof DNA polymerase; 5X reaction buffers; MgCl2 solution; DMSO; dNTPs; lambda DNA; 1.3 kb and 10 kb primers; DNA standard"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:ssoadvanced-universal-sybr-green-supermix",
+   "sku": "1725270",
+   "name": "SsoAdvanced Universal SYBR Green Supermix",
+   "brand": "Bio-Rad",
+   "family": "qPCR supermixes",
+   "category": "master-mix",
+   "description": "2X qPCR supermix containing Sso7d fusion polymerase, dNTPs, MgCl2, SYBR Green I and universal ROX normalization dyes; compatible with ROX-dependent and ROX-independent real-time PCR systems.",
+   "source": "b3",
+   "aliases": [
+    "SsoAdvanced SYBR Green"
+   ],
+   "variants": [
+    {
+     "sku": "1725270",
+     "size": "200 x 20 µl rxns, 2 ml (2 x 1 ml)"
+    },
+    {
+     "sku": "1725271",
+     "size": "500 x 20 µl rxns, 5 ml (5 x 1 ml)"
+    },
+    {
+     "sku": "1725272",
+     "size": "1,000 x 20 µl rxns, 10 ml (10 x 1 ml)"
+    },
+    {
+     "sku": "1725274",
+     "size": "2,500 x 20 µl rxns, 25 ml (5 x 5 ml)"
+    },
+    {
+     "sku": "1725275",
+     "size": "5,000 x 20 µl rxns, 50 ml (10 x 5 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "dNTPs, Sso7d fusion polymerase, MgCl2, SYBR Green I, ROX normalization dyes"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; 4 °C up to 3 months after thawing"
+    }
+   ],
+   "missing": [
+    "dye concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:itaq-universal-sybr-green-one-step-kit",
+   "sku": "1725150",
+   "name": "iTaq Universal SYBR Green One-Step Kit",
+   "brand": "Bio-Rad",
+   "family": "One-step RT-qPCR kits",
+   "category": "kit",
+   "description": "One-step RT-qPCR kit for SYBR Green assays: 2X one-step reaction mix with hot-start iTaq DNA polymerase, buffers and ROX normalization dyes, plus iScript reverse transcriptase and nuclease-free water.",
+   "source": "b4",
+   "aliases": [
+    "iTaq Universal SYBR One-Step"
+   ],
+   "variants": [
+    {
+     "sku": "1725150",
+     "size": "100 x 20 µl rxns, 1 ml"
+    },
+    {
+     "sku": "1725151",
+     "size": "500 x 20 µl rxns, 5 ml (5 x 1 ml)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X reaction mix"
+    },
+    {
+     "name": "components",
+     "value": "2X one-step SYBR Green reaction mix (iTaq DNA polymerase, buffers, ROX normalization dyes); iScript reverse transcriptase; nuclease-free water"
+    }
+   ],
+   "missing": [
+    "storage temperature of the reaction mix",
+    "dye concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:itaq-universal-probes-one-step-kit",
+   "sku": "1725140",
+   "name": "iTaq Universal Probes One-Step Kit",
+   "brand": "Bio-Rad",
+   "family": "One-step RT-qPCR kits",
+   "category": "kit",
+   "description": "One-step RT-qPCR kit for probe-based assays: 2X one-step reaction mix with hot-start iTaq DNA polymerase, buffers and ROX normalization dyes, plus iScript reverse transcriptase and nuclease-free water.",
+   "source": "b4",
+   "aliases": [
+    "iTaq Universal Probes One-Step"
+   ],
+   "variants": [
+    {
+     "sku": "1725140",
+     "size": "100 x 20 µl rxns, 1 ml"
+    },
+    {
+     "sku": "1725141",
+     "size": "500 x 20 µl rxns, 5 ml (5 x 1 ml)"
+    },
+    {
+     "sku": "12013250",
+     "size": "5,000 x 20 µl rxns, 50 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X reaction mix"
+    },
+    {
+     "name": "components",
+     "value": "2X one-step reaction mix (iTaq DNA polymerase, buffers, ROX normalization dyes); iScript reverse transcriptase; nuclease-free water"
+    }
+   ],
+   "missing": [
+    "storage temperature of the reaction mix"
+   ],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iscript-advanced-cdna-synthesis-kit",
+   "sku": "1725037",
+   "name": "iScript Advanced cDNA Synthesis Kit for RT-qPCR",
+   "brand": "Bio-Rad",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "Two-tube cDNA synthesis kit for RT-qPCR with input RNA up to 7.5 µg in a 20 µl reaction and a 21-minute protocol; contains iScript Advanced 5X Reaction Mix and iScript Advanced Reverse Transcriptase.",
+   "source": "b5",
+   "aliases": [
+    "iScript Advanced"
+   ],
+   "variants": [
+    {
+     "sku": "1725037",
+     "size": "25 x 20 µl rxns (100 µl 5X Reaction Mix, 25 µl Reverse Transcriptase)"
+    },
+    {
+     "sku": "1725038",
+     "size": "100 x 20 µl rxns (400 µl 5X Reaction Mix, 100 µl Reverse Transcriptase)"
+    },
+    {
+     "sku": "1725038BUN",
+     "size": "500 x 20 µl rxns (5 x 400 µl 5X Reaction Mix, 5 x 100 µl Reverse Transcriptase)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "input RNA",
+     "value": "up to 7.5 µg per 20 µl reaction"
+    },
+    {
+     "name": "protocol time",
+     "value": "21 minutes"
+    },
+    {
+     "name": "primers",
+     "value": "blend of oligo(dT) and random primers in the 5X reaction mix"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; guaranteed 12 months in a constant-temperature freezer"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "bio-rad:iscript-reverse-transcription-supermix",
+   "sku": "1708840",
+   "name": "iScript Reverse Transcription Supermix for RT-qPCR",
+   "brand": "Bio-Rad",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "5X one-tube reverse transcription supermix for RT-qPCR containing reverse transcriptase, RNase inhibitor, dNTPs, primers, MgCl2 and stabilizers; a no-RT control supermix is included.",
+   "source": "b6",
+   "aliases": [
+    "iScript RT Supermix"
+   ],
+   "variants": [
+    {
+     "sku": "1708840",
+     "size": "25 x 20 µl rxns, 100 µl"
+    },
+    {
+     "sku": "1708841",
+     "size": "100 x 20 µl rxns, 4 x 100 µl"
+    },
+    {
+     "sku": "1708841BUN",
+     "size": "500 x 20 µl rxns, 20 x 100 µl"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5X supermix"
+    },
+    {
+     "name": "components",
+     "value": "reverse transcriptase, RNase inhibitor, dNTPs, primers (oligo(dT) and random), MgCl2, stabilizers; no-RT control supermix"
+    },
+    {
+     "name": "protocol time",
+     "value": "26 minutes"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C; guaranteed 12 months in a constant-temperature freezer"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  }
+ ]
+}

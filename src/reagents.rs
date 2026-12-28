@@ -1488,4 +1488,210 @@ mod tests {
         assert!(reloaded.refresh_preview(&id, &reg2).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // ---- bundled production packages (assets/reagents) ----
+
+    /// The 18 stable provider ids of the bundled registry.
+    pub(crate) const ALL_PROVIDERS: [&str; 18] = [
+        "neb", "thermo-fisher", "promega", "bio-rad", "zymo", "idt", "qiagen", "roche", "merck",
+        "jena-bioscience", "solis", "eurx", "takara", "vazyme", "transgen", "toyo", "yeasen", "bioneer",
+    ];
+
+    #[test]
+    fn bundled_packages_load_without_diagnostics_and_cover_all_eighteen_providers() {
+        let reg = Registry::bundled();
+        assert!(reg.diagnostics.is_empty(), "bundled diagnostics: {:?}", reg.diagnostics);
+        assert_eq!(reg.packages.len(), 18, "providers: {:?}", reg.packages.iter().map(|p| p.provider.id.as_str()).collect::<Vec<_>>());
+        for id in ALL_PROVIDERS {
+            let pkg = reg.package(id).unwrap_or_else(|| panic!("bundled provider {} is missing", id));
+            assert!(pkg.origin == Origin::Bundled);
+            assert!(pkg.provider.version.contains("2026-12-28"), "{}: catalog version {:?}", id, pkg.provider.version);
+            assert!(pkg.products.len() >= 6, "{}: only {} products", id, pkg.products.len());
+            assert!(pkg.sources.len() >= 3, "{}: only {} sources", id, pkg.sources.len());
+            assert!(!pkg.provider.license.is_empty() && !pkg.provider.redistribution.is_empty());
+            let mut cats: Vec<&str> = pkg.products.iter().map(|p| p.category.code()).collect();
+            cats.sort();
+            cats.dedup();
+            assert!(cats.len() >= 2, "{}: categories {:?}", id, cats);
+            for pr in &pkg.products {
+                assert!(pr.id.starts_with(&format!("{}:", id)));
+                assert!(!pr.description.is_empty(), "{}: empty description", pr.id);
+                assert!(!pr.variants.is_empty(), "{}: no package variants", pr.id);
+                assert!(!pr.name.trim().is_empty() && !pr.sku.trim().is_empty());
+                assert!(pkg.source(&pr.source).is_some(), "{}: source missing", pr.id);
+            }
+            // every bundled source is a real official page (https, not the homepage only)
+            for s in &pkg.sources {
+                assert!(s.url.starts_with("https://"), "{}: source {} is not https", id, s.url);
+                assert!(is_date(&s.retrieved), "{}: source {} retrieved date {:?}", id, s.id, s.retrieved);
+                assert!(!s.locator.trim().is_empty(), "{}: source {} has no field locator", id, s.id);
+            }
+        }
+        // the three default providers have more products than the rest (depth) and include kits with
+        // addressable components and product-buffer links
+        for id in DEFAULT_PROVIDERS {
+            let pkg = reg.package(id).unwrap();
+            assert!(pkg.products.len() >= 17, "{}: {}", id, pkg.products.len());
+        }
+        let total_products: usize = reg.packages.iter().map(|p| p.products.len()).sum();
+        assert!(total_products >= 180, "total products {}", total_products);
+        // at least one kit with individually addressable components and product-buffer links
+        let kits: Vec<&Package> = reg.packages.iter().filter(|p| p.products.iter().any(|pr| !pr.components.is_empty())).collect();
+        assert!(kits.len() >= 2, "packages with component kits: {:?}", kits.iter().map(|p| p.provider.id.as_str()).collect::<Vec<_>>());
+        for p in &kits {
+            for pr in p.products.iter().filter(|pr| !pr.components.is_empty()) {
+                assert!(pr.components.iter().any(|c| p.product(c).is_some()));
+            }
+        }
+        let buffers: Vec<(&str, &str)> = reg.packages.iter().flat_map(|p| p.products.iter().filter_map(|pr| pr.buffer.as_ref().map(|b| (pr.id.as_str(), b.as_str())))).collect();
+        assert!(buffers.len() >= 4, "product-buffer links: {:?}", buffers);
+        for (_, b) in &buffers {
+            assert_eq!(reg.product(b).unwrap().1.category, Category::Buffer);
+        }
+        // the coverage report mentions every provider id
+        let report = coverage_report(&reg);
+        for id in ALL_PROVIDERS {
+            assert!(report.contains(id), "coverage report misses {}", id);
+        }
+    }
+
+    #[test]
+    fn bundled_default_set_alias_search_and_cross_vendor_sku_collisions() {
+        let reg = Registry::bundled();
+        // fresh install / upgraded without a saved preference: exactly neb, thermo-fisher, takara
+        let enabled = effective_enabled(None, &reg);
+        assert_eq!(enabled, vec!["neb".to_string(), "thermo-fisher".to_string(), "takara".to_string()]);
+        for id in ALL_PROVIDERS.iter().filter(|id| !DEFAULT_PROVIDERS.contains(id)) {
+            assert!(reg.package(id).is_some());
+            assert!(!enabled.contains(&id.to_string()), "{} must start disabled", id);
+        }
+        // alias search resolves manufacturer aliases to the right provider before any product lookup
+        for (q, want) in [("NEB", "neb"), ("New England Biolabs", "neb"), ("ThermoFisher", "thermo-fisher"), ("Thermo Scientific", "thermo-fisher"), ("Invitrogen", "thermo-fisher"), ("Applied Biosystems", "thermo-fisher"), ("Takara Bio", "takara"), ("TaKaRa", "takara")] {
+            let hits: Vec<&str> = ALL_PROVIDERS.iter().copied().filter(|id| reg.match_provider(id, q)).collect();
+            assert!(hits.contains(&want), "alias {:?} should match {} (got {:?})", q, want, hits);
+        }
+        assert!(reg.match_provider("merck", "Sigma-Aldrich") && reg.match_provider("merck", "MilliporeSigma"));
+        assert!(reg.match_provider("solis", "FIREPol") && reg.match_provider("toyo", "Toyobo") && reg.match_provider("toyo", "東洋紡"));
+        // product search within the enabled default set: alias and SKU
+        let hits = search(&reg, &enabled, &[], "Q5 HF", "");
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "neb:q5-high-fidelity-dna-polymerase")));
+        let hits = search(&reg, &enabled, &[], "R3101S", "");
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "neb:ecori-hf")), "variant SKU search");
+        let hits = search(&reg, &enabled, &[], "SuperFi II", "");
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { provider, .. } if provider == "thermo-fisher")));
+        // a disabled provider's products never appear in search
+        assert!(search(&reg, &enabled, &[], "Phanta", "").is_empty());
+        let with_vazyme = vec!["vazyme".to_string()];
+        assert!(search(&reg, &with_vazyme, &[], "Phanta Max", "").iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "vazyme:p505")));
+        // cross-vendor SKU collisions: the same catalog number in two packages never aliases a product
+        let mut seen: Vec<(String, String)> = Vec::new();
+        let mut collisions = 0;
+        for p in &reg.packages {
+            for pr in &p.products {
+                for sku in std::iter::once(pr.sku.to_uppercase()).chain(pr.variants.iter().map(|v| v.sku.to_uppercase())) {
+                    if let Some((_, other)) = seen.iter().find(|(s, o)| *s == sku && *o != pr.id) {
+                        assert_ne!(&pr.id, other, "duplicate id");
+                        assert!(!other.starts_with(&format!("{}:", p.provider.id)), "{}: two products of one package share SKU {}", pr.id, sku);
+                        collisions += 1;
+                    } else if !seen.iter().any(|(s, o)| *s == sku && *o == pr.id) {
+                        seen.push((sku, pr.id.clone()));
+                    }
+                }
+            }
+        }
+        // shipped data: if two vendors use the same catalog number, their product ids stay distinct
+        let mut same_sku: Vec<(&str, &str)> = Vec::new();
+        for p in &reg.packages {
+            for q in &reg.packages {
+                if q.provider.id <= p.provider.id { continue; }
+                for a in &p.products {
+                    for b in &q.products {
+                        if a.sku.eq_ignore_ascii_case(&b.sku) {
+                            same_sku.push((a.id.as_str(), b.id.as_str()));
+                        }
+                    }
+                }
+            }
+        }
+        for (a, b) in &same_sku {
+            assert_ne!(a, b, "namespaced ids must differ for colliding SKUs");
+            let ha = search(&reg, &[a.split(':').next().unwrap().to_string()], &[], a.split(':').nth(1).unwrap(), "");
+            let hb = search(&reg, &[b.split(':').next().unwrap().to_string()], &[], b.split(':').nth(1).unwrap(), "");
+            assert!(ha.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == a)));
+            assert!(hb.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == b)));
+        }
+        // cross-vendor SKU collision: two packages that use the same catalog numbers (A100/A101/A102)
+        // stay separate products, separate search hits and separate snapshots
+        let other_text = SYNTH.replace("acme", "zenith");
+        let pkg_a = parse_package(SYNTH).unwrap();
+        let pkg_z = parse_package(&other_text).unwrap();
+        let reg2 = Registry { packages: vec![pkg_a.clone(), pkg_z.clone()], diagnostics: vec![] };
+        let both = vec!["acme".to_string(), "zenith".to_string()];
+        let hits = search(&reg2, &both, &[], "A101", "");
+        assert_eq!(hits.len(), 2, "one hit per vendor: {:?}", hits);
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "acme:pol-1")));
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "zenith:pol-1")));
+        let only_a = vec!["acme".to_string()];
+        assert_eq!(search(&reg2, &only_a, &[], "A101", "").len(), 1);
+        let dir = std::env::temp_dir().join(format!("genecraft_sku_collision_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store = SnapshotStore::load(SnapshotStore::path_in(&dir));
+        let id_a = store.record(&pkg_a, pkg_a.product("acme:pol-1").unwrap(), "2026-12-28");
+        let id_z = store.record(&pkg_z, pkg_z.product("zenith:pol-1").unwrap(), "2026-12-28");
+        assert_ne!(id_a, id_z, "the same SKU from two vendors gives two snapshots");
+        assert_eq!(store.snapshots.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+        // categories filter across all enabled providers
+        let all: Vec<String> = ALL_PROVIDERS.iter().map(|s| s.to_string()).collect();
+        for code in Category::all_codes() {
+            let hits = search(&reg, &all, &[], "", code);
+            assert!(!hits.is_empty(), "no products for category {}", code);
+            for h in hits {
+                if let Hit::Product { product_id, .. } = h {
+                    assert_eq!(reg.product(&product_id).unwrap().1.category.code(), code);
+                }
+            }
+        }
+        // kits link to real component products and buffers are buffers
+        let (pkg, q5kit) = reg.product("neb:q5-high-fidelity-pcr-kit").unwrap();
+        assert!(q5kit.components.contains(&"neb:q5-high-fidelity-2x-master-mix".to_string()));
+        assert!(pkg.product("neb:q5-high-fidelity-2x-master-mix").unwrap().kit_of.as_deref() == Some("neb:q5-high-fidelity-pcr-kit"));
+        let (_, lig) = reg.product("solis:firescript-rt-cdna-synthesis-kit").unwrap();
+        assert!(lig.category == Category::Kit);
+        assert_eq!(lig.components.len(), 0);
+        let (_, e1060) = reg.product("eurx:t4-dna-ligase").unwrap();
+        assert_eq!(e1060.kit_of.as_deref(), Some("eurx:speedy-link-dna-ligation-kit"));
+    }
+
+    #[test]
+    fn newly_installed_local_provider_starts_disabled_and_stays_enabled_once_chosen() {
+        let dir = std::env::temp_dir().join(format!("genecraft_reagents_local_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("acme.json"), SYNTH).unwrap();
+        std::fs::write(dir.join("broken.json"), SYNTH.replace("acme", "acme").replace("\"schema\": 1", "\"schema\": 7")).unwrap();
+        let reg = Registry::installed(Some(&dir));
+        // the broken local package is reported and does not stop the others
+        assert!(reg.diagnostics.iter().any(|d| d.package == "broken.json" && d.fatal && d.message.contains("unsupported package schema 7")), "{:?}", reg.diagnostics);
+        assert!(reg.package("acme").is_some());
+        assert_eq!(reg.packages.len(), 19);
+        // a newly installed provider starts disabled (saved preference without it stays as saved)
+        let saved = vec!["neb".to_string(), "takara".to_string()];
+        let enabled = effective_enabled(Some(&saved), &reg);
+        assert_eq!(enabled, vec!["neb".to_string(), "takara".to_string()]);
+        assert!(!enabled.contains(&"acme".to_string()));
+        // after the user enables it, its products are searchable by alias and its kit links resolve
+        let saved2 = vec!["neb".to_string(), "acme".to_string()];
+        let hits = search(&reg, &saved2, &[], "Acme Pol", "");
+        assert!(hits.iter().any(|h| matches!(h, Hit::Product { product_id, .. } if product_id == "acme:pol-1")));
+        let (pkg, kit) = reg.product("acme:kit-1").unwrap();
+        assert_eq!(kit.components.len(), 2);
+        assert_eq!(pkg.product("acme:pol-1").unwrap().buffer.as_deref(), Some("acme:buf-1"));
+        // removing the local package again leaves the built-in 18 untouched
+        std::fs::remove_dir_all(&dir).unwrap();
+        let reg2 = Registry::installed(Some(&dir));
+        assert!(reg2.package("acme").is_none());
+        assert_eq!(reg2.packages.len(), 18);
+    }
 }

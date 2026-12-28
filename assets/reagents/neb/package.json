@@ -1,0 +1,1001 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "neb",
+  "name": "New England Biolabs (NEB)",
+  "brand": "NEB",
+  "aliases": [
+   "NEB",
+   "New England Biolabs",
+   "NEB中国",
+   "neb.cn"
+  ],
+  "region": "North America",
+  "homepage": "https://www.neb.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the official NEB China catalog (neb.cn), which lists the same catalog numbers and English product names as neb.com. Local prices and stock by city are not included. The catalog number table and the kit component table (组分) of each cited page are the evidence for every field.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "s1",
+   "url": "https://www.neb.cn/zh-cn/products/m0491-q5-high-fidelity-dna-polymerase",
+   "title": "Q5 High-Fidelity DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s2",
+   "url": "https://www.neb.cn/zh-cn/products/m0492-q5-high-fidelity-2x-master-mix",
+   "title": "Q5 High-Fidelity 2X Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s3",
+   "url": "https://www.neb.cn/zh-cn/products/m0273-taq-dna-polymerase-with-standard-taq-buffer",
+   "title": "Taq DNA Polymerase with Standard Taq Buffer",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s4",
+   "url": "https://www.neb.cn/zh-cn/products/m0530-phusion-high-fidelity-dna-polymerase",
+   "title": "Phusion High-Fidelity DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s5",
+   "url": "https://www.neb.cn/zh-cn/products/m0202-t4-dna-ligase",
+   "title": "T4 DNA Ligase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s6",
+   "url": "https://www.neb.cn/zh-cn/products/r3101-ecori-hf",
+   "title": "EcoRI-HF",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s7",
+   "url": "https://www.neb.cn/zh-cn/products/r3104-hindiii-hf",
+   "title": "HindIII-HF",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s8",
+   "url": "https://www.neb.cn/zh-cn/products/b6004-rcutsmart-buffer",
+   "title": "rCutSmart Buffer",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s9",
+   "url": "https://www.neb.cn/zh-cn/products/n0447-deoxynucleotide-dntp-solution-mix",
+   "title": "Deoxynucleotide (dNTP) Solution Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s10",
+   "url": "https://www.neb.cn/zh-cn/products/m3003-luna-universal-qpcr-master-mix",
+   "title": "Luna Universal qPCR Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s11",
+   "url": "https://www.neb.cn/zh-cn/products/m0368-protoscript-ii-reverse-transcriptase",
+   "title": "ProtoScript II Reverse Transcriptase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s12",
+   "url": "https://www.neb.cn/zh-cn/products/e6300-protoscript-first-strand-cdna-synthesis-kit",
+   "title": "ProtoScript First Strand cDNA Synthesis Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s13",
+   "url": "https://www.neb.cn/zh-cn/products/e0555-q5-highfidelity-pcr-kit",
+   "title": "Q5 High-Fidelity PCR Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s14",
+   "url": "https://www.neb.cn/zh-cn/products/e2611-gibson-assembly-master-mix",
+   "title": "Gibson Assembly Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s15",
+   "url": "https://www.neb.cn/zh-cn/products/m0531-phusion-high-fidelity-pcr-master-mix-with-hf-buffer",
+   "title": "Phusion High-Fidelity PCR Master Mix with HF Buffer",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s16",
+   "url": "https://www.neb.cn/zh-cn/products/b0202-t4-dna-ligase-reaction-buffer",
+   "title": "T4 DNA Ligase Reaction Buffer",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s17",
+   "url": "https://www.neb.cn/zh-cn/products/m0270-taq-2x-master-mix",
+   "title": "Taq 2X Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  },
+  {
+   "id": "s18",
+   "url": "https://www.neb.cn/zh-cn/products/e3019-luna-sars-cov-2-rt-qpcr-multiplex-assay-kit",
+   "title": "Luna SARS-CoV-2 RT-qPCR Multiplex Assay Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table (catalog no., concentration, size), product component table and product information"
+  }
+ ],
+ "products": [
+  {
+   "id": "neb:q5-high-fidelity-dna-polymerase",
+   "sku": "M0491",
+   "name": "Q5 High-Fidelity DNA Polymerase",
+   "brand": "NEB",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Thermostable high-fidelity DNA polymerase with 3′→5′ exonuclease proofreading and an Sso7d processivity domain; supplied with 5X Q5 Reaction Buffer and 5X Q5 High GC Enhancer.",
+   "source": "s1",
+   "aliases": [
+    "Q5",
+    "Q5 HF"
+   ],
+   "variants": [
+    {
+     "sku": "M0491V",
+     "size": "50 units"
+    },
+    {
+     "sku": "M0491S",
+     "size": "100 units"
+    },
+    {
+     "sku": "M0491L",
+     "size": "500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2,000 units/mL"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": "about 280×"
+    },
+    {
+     "name": "buffer included",
+     "value": "Q5 Reaction Buffer Pack (5X)"
+    },
+    {
+     "name": "enhancer included",
+     "value": "Q5 High GC Enhancer (5X)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "extension rate"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:q5-high-fidelity-2x-master-mix",
+   "sku": "M0492",
+   "name": "Q5 High-Fidelity 2X Master Mix",
+   "brand": "NEB",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X master mix of Q5 High-Fidelity DNA Polymerase with dNTPs, Mg2+ and reaction buffer for high-fidelity PCR.",
+   "source": "s2",
+   "aliases": [
+    "Q5 Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "M0492S",
+     "size": "100 reactions (50 µl)"
+    },
+    {
+     "sku": "M0492L",
+     "size": "500 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": "neb:q5-high-fidelity-pcr-kit",
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "extension rate"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:taq-dna-polymerase-with-standard-taq-buffer",
+   "sku": "M0273",
+   "name": "Taq DNA Polymerase with Standard Taq Buffer",
+   "brand": "NEB",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Wild-type Taq DNA polymerase supplied together with the Standard Taq Reaction Buffer Pack.",
+   "source": "s3",
+   "aliases": [
+    "Taq"
+   ],
+   "variants": [
+    {
+     "sku": "M0273V",
+     "size": "200 units"
+    },
+    {
+     "sku": "M0273S",
+     "size": "400 units"
+    },
+    {
+     "sku": "M0273L",
+     "size": "2,000 units"
+    },
+    {
+     "sku": "M0273X",
+     "size": "4,000 units"
+    },
+    {
+     "sku": "M0273E",
+     "size": "20,000 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5,000 units/mL"
+    },
+    {
+     "name": "buffer included",
+     "value": "Standard Taq Reaction Buffer Pack"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "extension rate"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:phusion-high-fidelity-dna-polymerase",
+   "sku": "M0530",
+   "name": "Phusion High-Fidelity DNA Polymerase",
+   "brand": "NEB",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Fusion of a Pyrococcus-like proofreading polymerase with the Sso7d dsDNA-binding domain; supplied with HF and GC buffers, MgCl2 solution and DMSO.",
+   "source": "s4",
+   "aliases": [
+    "Phusion"
+   ],
+   "variants": [
+    {
+     "sku": "M0530S",
+     "size": "100 units"
+    },
+    {
+     "sku": "M0530L",
+     "size": "500 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2,000 units/mL"
+    },
+    {
+     "name": "buffers included",
+     "value": "Phusion HF Buffer Pack, Phusion GC Buffer Pack"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "extension rate"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:t4-dna-ligase",
+   "sku": "M0202",
+   "name": "T4 DNA Ligase",
+   "brand": "NEB",
+   "family": "DNA ligases",
+   "category": "enzyme",
+   "description": "ATP-dependent ligase that joins cohesive and blunt DNA ends and seals nicks; supplied with 10X T4 DNA Ligase Reaction Buffer.",
+   "source": "s5",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "M0202V",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "M0202S",
+     "size": "20,000 units"
+    },
+    {
+     "sku": "M0202T",
+     "size": "20,000 units"
+    },
+    {
+     "sku": "M0202L",
+     "size": "100,000 units"
+    },
+    {
+     "sku": "M0202M",
+     "size": "100,000 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": "neb:t4-dna-ligase-reaction-buffer",
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "400,000 units/mL (M0202V/S/L) or 2,000,000 units/mL (M0202T/M)"
+    },
+    {
+     "name": "buffer included",
+     "value": "T4 DNA Ligase Reaction Buffer (10X)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "unit definition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:ecori-hf",
+   "sku": "R3101",
+   "name": "EcoRI-HF",
+   "brand": "NEB",
+   "family": "Restriction endonucleases",
+   "category": "enzyme",
+   "description": "High-fidelity restriction endonuclease supplied with rCutSmart Buffer and Gel Loading Dye, Purple (6X).",
+   "source": "s6",
+   "aliases": [
+    "EcoRI"
+   ],
+   "variants": [
+    {
+     "sku": "R3101V",
+     "size": "5,000 units"
+    },
+    {
+     "sku": "R3101S",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "R3101T",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "R3101L",
+     "size": "50,000 units"
+    },
+    {
+     "sku": "R3101M",
+     "size": "50,000 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": "neb:rcutsmart-buffer",
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "20,000 units/mL (R3101V/S/L) or 100,000 units/mL (R3101T/M)"
+    },
+    {
+     "name": "buffer included",
+     "value": "rCutSmart Buffer (10X)"
+    },
+    {
+     "name": "heat inactivation",
+     "value": "65 °C for 20 minutes"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "recognition sequence (shown as an image on the cited page)"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:hindiii-hf",
+   "sku": "R3104",
+   "name": "HindIII-HF",
+   "brand": "NEB",
+   "family": "Restriction endonucleases",
+   "category": "enzyme",
+   "description": "High-fidelity restriction endonuclease supplied with rCutSmart Buffer and Gel Loading Dye, Purple (6X).",
+   "source": "s7",
+   "aliases": [
+    "HindIII"
+   ],
+   "variants": [
+    {
+     "sku": "R3104V",
+     "size": "5,000 units"
+    },
+    {
+     "sku": "R3104S",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "R3104T",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "R3104L",
+     "size": "50,000 units"
+    },
+    {
+     "sku": "R3104M",
+     "size": "50,000 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": "neb:rcutsmart-buffer",
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "20,000 units/mL (R3104V/S/L) or 100,000 units/mL (R3104T/M)"
+    },
+    {
+     "name": "buffer included",
+     "value": "rCutSmart Buffer (10X)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "recognition sequence (shown as an image on the cited page)"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:rcutsmart-buffer",
+   "sku": "B6004",
+   "name": "rCutSmart Buffer",
+   "brand": "NEB",
+   "family": "Restriction enzyme buffers",
+   "category": "buffer",
+   "description": "10X reaction buffer for NEB restriction enzymes; 1X composition: 50 mM potassium acetate, 20 mM Tris-acetate, 10 mM magnesium acetate, 100 µg/mL recombinant albumin, pH 7.9.",
+   "source": "s8",
+   "aliases": [
+    "CutSmart",
+    "rCutSmart"
+   ],
+   "variants": [
+    {
+     "sku": "B6004V",
+     "size": "2.5 ml"
+    },
+    {
+     "sku": "B6004S",
+     "size": "5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10X"
+    },
+    {
+     "name": "1X composition",
+     "value": "50 mM potassium acetate, 20 mM Tris-acetate, 10 mM magnesium acetate, 100 µg/mL recombinant albumin, pH 7.9 at 25 °C"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "neb:t4-dna-ligase-reaction-buffer",
+   "sku": "B0202",
+   "name": "T4 DNA Ligase Reaction Buffer",
+   "brand": "NEB",
+   "family": "Ligase buffers",
+   "category": "buffer",
+   "description": "10X reaction buffer for T4 DNA Ligase; 1X composition: 50 mM Tris-HCl, 10 mM MgCl2, 1 mM ATP, 10 mM DTT, pH 7.5.",
+   "source": "s16",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "B0202S",
+     "size": "5 ml"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10X"
+    },
+    {
+     "name": "1X composition",
+     "value": "50 mM Tris-HCl, 10 mM MgCl2, 1 mM ATP, 10 mM DTT, pH 7.5 at 25 °C"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "neb:dntp-solution-mix",
+   "sku": "N0447",
+   "name": "Deoxynucleotide (dNTP) Solution Mix",
+   "brand": "NEB",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Equimolar aqueous mix of dATP, dCTP, dGTP and dTTP for PCR and other DNA synthesis reactions.",
+   "source": "s9",
+   "aliases": [
+    "dNTP Mix",
+    "dNTPs"
+   ],
+   "variants": [
+    {
+     "sku": "N0447V",
+     "size": "4 µmol"
+    },
+    {
+     "sku": "N0447S",
+     "size": "8 µmol"
+    },
+    {
+     "sku": "N0447L",
+     "size": "40 µmol"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM each dNTP"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "neb:luna-universal-qpcr-master-mix",
+   "sku": "M3003",
+   "name": "Luna Universal qPCR Master Mix",
+   "brand": "NEB",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "2X qPCR master mix with hot-start Taq polymerase for dye-based real-time PCR.",
+   "source": "s10",
+   "aliases": [
+    "Luna Universal"
+   ],
+   "variants": [
+    {
+     "sku": "M3003V",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "M3003S",
+     "size": "200 reactions"
+    },
+    {
+     "sku": "M3003L",
+     "size": "500 reactions"
+    },
+    {
+     "sku": "M3003X",
+     "size": "1,000 reactions"
+    },
+    {
+     "sku": "M3003E",
+     "size": "2,500 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "dye name and concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:protoscript-ii-reverse-transcriptase",
+   "sku": "M0368",
+   "name": "ProtoScript II Reverse Transcriptase",
+   "brand": "NEB",
+   "family": "Reverse transcriptases",
+   "category": "enzyme",
+   "description": "Engineered M-MuLV reverse transcriptase supplied with its reaction buffer and DTT.",
+   "source": "s11",
+   "aliases": [
+    "ProtoScript II"
+   ],
+   "variants": [
+    {
+     "sku": "M0368S",
+     "size": "4,000 units"
+    },
+    {
+     "sku": "M0368L",
+     "size": "10,000 units"
+    },
+    {
+     "sku": "M0368X",
+     "size": "40,000 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "200,000 units/mL"
+    },
+    {
+     "name": "buffer included",
+     "value": "ProtoScript II Reverse Transcriptase Reaction Buffer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "unit definition"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:protoscript-first-strand-cdna-synthesis-kit",
+   "sku": "E6300",
+   "name": "ProtoScript First Strand cDNA Synthesis Kit",
+   "brand": "NEB",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "First-strand cDNA synthesis kit containing M-MuLV Enzyme Mix, M-MuLV Reaction Mix, Random Primer Mix, Oligo d(T)23 VN and nuclease-free water.",
+   "source": "s12",
+   "aliases": [
+    "ProtoScript First Strand cDNA Kit"
+   ],
+   "variants": [
+    {
+     "sku": "E6300S",
+     "size": "30 reactions"
+    },
+    {
+     "sku": "E6300L",
+     "size": "150 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "M-MuLV Enzyme Mix (10X), M-MuLV Reaction Mix (2X), Random Primer Mix (60 µM), Oligo d(T)23 VN (50 µM), Nuclease-free Water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "neb:q5-high-fidelity-pcr-kit",
+   "sku": "E0555",
+   "name": "Q5 High-Fidelity PCR Kit",
+   "brand": "NEB",
+   "family": "High-fidelity PCR kits",
+   "category": "kit",
+   "description": "Kit combining Q5 High-Fidelity 2X Master Mix with a Quick-Load DNA ladder, gel loading dye and nuclease-free water.",
+   "source": "s13",
+   "aliases": [
+    "Q5 PCR Kit"
+   ],
+   "variants": [
+    {
+     "sku": "E0555S",
+     "size": "50 reactions"
+    },
+    {
+     "sku": "E0555L",
+     "size": "200 reactions"
+    }
+   ],
+   "components": [
+    "neb:q5-high-fidelity-2x-master-mix"
+   ],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Q5 High-Fidelity 2X Master Mix (2X), Quick-Load Purple 1 kb Plus DNA Ladder (100 µg/mL), Gel Loading Dye Purple (6X), Nuclease-free Water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:gibson-assembly-master-mix",
+   "sku": "E2611",
+   "name": "Gibson Assembly Master Mix",
+   "brand": "NEB",
+   "family": "DNA assembly kits",
+   "category": "kit",
+   "description": "Isothermal DNA assembly master mix that joins DNA fragments with overlapping ends; includes an NEBuilder Positive Control.",
+   "source": "s14",
+   "aliases": [
+    "Gibson Assembly"
+   ],
+   "variants": [
+    {
+     "sku": "E2611S",
+     "size": "10 reactions"
+    },
+    {
+     "sku": "E2611L",
+     "size": "50 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "master mix concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "Gibson Assembly Master Mix (2X), NEBuilder Positive Control"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "enzyme composition of the master mix"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:phusion-high-fidelity-pcr-master-mix-with-hf-buffer",
+   "sku": "M0531",
+   "name": "Phusion High-Fidelity PCR Master Mix with HF Buffer",
+   "brand": "NEB",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2X Phusion master mix formulated with the HF buffer; supplied with DMSO.",
+   "source": "s15",
+   "aliases": [
+    "Phusion HF Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "M0531S",
+     "size": "100 reactions (50 µl)"
+    },
+    {
+     "sku": "M0531L",
+     "size": "500 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "buffer",
+     "value": "Phusion HF Buffer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:taq-2x-master-mix",
+   "sku": "M0270",
+   "name": "Taq 2X Master Mix",
+   "brand": "NEB",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "2X master mix containing Taq DNA Polymerase, dNTPs and buffer; supplied with a 25 mM MgCl2 solution.",
+   "source": "s17",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "M0270L",
+     "size": "500 reactions (50 µl)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "Taq 2X Master Mix, Magnesium Chloride (MgCl2) Solution (25 mM)"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "neb:luna-sars-cov-2-rt-qpcr-multiplex-assay-kit",
+   "sku": "E3019",
+   "name": "Luna SARS-CoV-2 RT-qPCR Multiplex Assay Kit",
+   "brand": "NEB",
+   "family": "RT-qPCR assay kits",
+   "category": "kit",
+   "description": "One-step multiplex RT-qPCR kit with Luna Probe One-Step RT-qPCR 4X Mix with UDG, a SARS-CoV-2 primer/probe mix (N1/N2/RP), positive control and nuclease-free water.",
+   "source": "s18",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "E3019S",
+     "size": "96 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Luna Probe One-Step RT-qPCR 4X Mix with UDG, SARS-CoV-2 Positive Control (N gene), SARS-CoV-2 Primer/Probe Mix (N1/N2/RP) (10X), Nuclease-free Water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  }
+ ]
+}

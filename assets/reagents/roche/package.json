@@ -1,0 +1,325 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "roche",
+  "name": "Roche Life Science",
+  "brand": "Roche",
+  "aliases": [
+   "Roche",
+   "Roche Diagnostics",
+   "Roche Applied Science",
+   "LightCycler",
+   "lifescience.roche.com"
+  ],
+  "region": "Europe",
+  "homepage": "https://lifescience.roche.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the global English product pages of lifescience.roche.com. Material numbers, pack sizes and descriptions come from the Ordering information table; the catalogue is not a complete list of Roche reagents.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "r1",
+   "url": "https://lifescience.roche.com/global/en/products/others/lightcycler-480-sybr-green-i-master-358112.html",
+   "title": "LightCycler 480 SYBR Green I Master",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  },
+  {
+   "id": "r2",
+   "url": "https://lifescience.roche.com/global/en/products/others/lightcycler-480-probes-master-358111.html",
+   "title": "LightCycler 480 Probes Master",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  },
+  {
+   "id": "r3",
+   "url": "https://lifescience.roche.com/global/en/products/others/lightcycler-480-high-resolution-melting-master-358114.html",
+   "title": "LightCycler High Resolution Melting Master",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  },
+  {
+   "id": "r4",
+   "url": "https://lifescience.roche.com/global/en/products/others/transcriptor-first-strand-cdna-synthesis-kit-3683912.html",
+   "title": "Transcriptor First Strand cDNA Synthesis Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  },
+  {
+   "id": "r5",
+   "url": "https://lifescience.roche.com/global/en/products/others/high-pure-pcr-template-preparation-kit-3684811.html",
+   "title": "High Pure PCR Template Preparation Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  },
+  {
+   "id": "r6",
+   "url": "https://lifescience.roche.com/global/en/products/others/lightcycler-faststart-dna-master-hybprobe-355132.html",
+   "title": "LightCycler FastStart DNA Master HybProbe",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Ordering information table (Material number, Description, Pack size) and Overview text"
+  }
+ ],
+ "products": [
+  {
+   "id": "roche:lightcycler-480-sybr-green-i-master",
+   "sku": "04707516001",
+   "name": "LightCycler 480 SYBR Green I Master",
+   "brand": "Roche",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "One-component 2X hot-start qPCR reaction mix containing FastStart Taq DNA Polymerase and SYBR Green I dye; only template DNA and primers need to be added.",
+   "source": "r1",
+   "aliases": [
+    "LC480 SYBR Green I Master"
+   ],
+   "variants": [
+    {
+     "sku": "04707516001",
+     "size": "5 x 1 mL, 2x conc. (5 x 100 reactions of 20 µL)"
+    },
+    {
+     "sku": "04887352001",
+     "size": "10 x 5 mL, 2x conc. (10 x 500 reactions of 20 µL)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "FastStart Taq DNA Polymerase, SYBR Green I dye, dNTPs and reaction buffer"
+    }
+   ],
+   "missing": [
+    "dye concentration",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "roche:lightcycler-480-probes-master",
+   "sku": "04707494001",
+   "name": "LightCycler 480 Probes Master",
+   "brand": "Roche",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X reaction mix for hydrolysis probe-based qPCR in multiwell plates on the LightCycler 480, containing FastStart Taq DNA Polymerase for hot-start PCR.",
+   "source": "r2",
+   "aliases": [
+    "LC480 Probes Master"
+   ],
+   "variants": [
+    {
+     "sku": "04707494001",
+     "size": "5 x 1 mL, 2x conc. (5 x 100 reactions of 20 µL)"
+    },
+    {
+     "sku": "04887301001",
+     "size": "10 x 5 mL, 2x conc. (10 x 500 reactions of 20 µL)"
+    },
+    {
+     "sku": "04902343001",
+     "size": "1 x 50 mL, 2x conc. (5,000 reactions of 20 µL)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "polymerase",
+     "value": "FastStart Taq DNA Polymerase (hot start)"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "roche:lightcycler-high-resolution-melting-master",
+   "sku": "04909631001",
+   "name": "LightCycler High Resolution Melting Master",
+   "brand": "Roche",
+   "family": "High-resolution melting reagents",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X hot-start reaction mix for high-resolution melting analysis with LightCycler real-time PCR systems; a separate 25 mM MgCl2 stock solution is included for Mg2+ optimization.",
+   "source": "r3",
+   "aliases": [
+    "LC480 HRM Master"
+   ],
+   "variants": [
+    {
+     "sku": "04909631001",
+     "size": "5 x 1 mL, 2x conc. (5 x 100 reactions of 20 µL)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "includes",
+     "value": "separate 25 mM MgCl2 stock solution"
+    },
+    {
+     "name": "systems",
+     "value": "LightCycler PRO, LightCycler 480, LightCycler 96"
+    }
+   ],
+   "missing": [
+    "dye name and concentration",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "roche:transcriptor-first-strand-cdna-synthesis-kit",
+   "sku": "04379012001",
+   "name": "Transcriptor First Strand cDNA Synthesis Kit",
+   "brand": "Roche",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "Kit with all reagents for first-strand cDNA synthesis up to 14 kb, including Transcriptor Reverse Transcriptase, Protector RNase Inhibitor, random hexamer primers and an anchored-oligo(dT)18 primer.",
+   "source": "r4",
+   "aliases": [
+    "Transcriptor First Strand cDNA Kit"
+   ],
+   "variants": [
+    {
+     "sku": "04379012001",
+     "size": "50 reactions, including 10 control reactions"
+    },
+    {
+     "sku": "04896866001",
+     "size": "100 reactions"
+    },
+    {
+     "sku": "04897030001",
+     "size": "200 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "cDNA length",
+     "value": "up to 14 kb"
+    },
+    {
+     "name": "primers included",
+     "value": "random hexamer primers and anchored-oligo(dT)18 primer"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "complete component list with volumes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "roche:high-pure-pcr-template-preparation-kit",
+   "sku": "11796828001",
+   "name": "High Pure PCR Template Preparation Kit",
+   "brand": "Roche",
+   "family": "DNA purification kits",
+   "category": "kit",
+   "description": "Kit isolating nucleic acids from whole blood, cultured cells and tissue samples on glass-fiber filter tubes after proteinase K lysis in chaotropic salt; up to 100 isolations.",
+   "source": "r5",
+   "aliases": [
+    "High Pure PCR Template Prep"
+   ],
+   "variants": [
+    {
+     "sku": "11796828001",
+     "size": "1 kit, up to 100 isolations"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "sample types",
+     "value": "whole blood, cultured cells, tissue (bacteria and yeast after lysozyme or lyticase prelysis)"
+    },
+    {
+     "name": "format",
+     "value": "glass fiber filter tube"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "elution volume",
+    "protocol time"
+   ],
+   "retired": false
+  },
+  {
+   "id": "roche:lightcycler-faststart-dna-master-hybprobe",
+   "sku": "03003248001",
+   "name": "LightCycler FastStart DNA Master HybProbe",
+   "brand": "Roche",
+   "family": "qPCR master mixes",
+   "category": "master-mix",
+   "description": "Hot-start reaction mix for probe-based real-time PCR with HybProbe probes, usable for quantification, SNP and mutation detection and two-step RT-PCR.",
+   "source": "r6",
+   "aliases": [
+    "FastStart DNA Master HybProbe"
+   ],
+   "variants": [
+    {
+     "sku": "03003248001",
+     "size": "1 kit, 96 reactions of 20 µL"
+    },
+    {
+     "sku": "12239272001",
+     "size": "1 kit, 480 reactions of 20 µL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "detection format",
+     "value": "HybProbe probes"
+    },
+    {
+     "name": "hot start",
+     "value": "FastStart Taq DNA Polymerase"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "complete component list"
+   ],
+   "retired": false
+  }
+ ]
+}

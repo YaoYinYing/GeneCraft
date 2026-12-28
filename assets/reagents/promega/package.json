@@ -1,0 +1,551 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "promega",
+  "name": "Promega",
+  "brand": "Promega",
+  "aliases": [
+   "Promega Corporation",
+   "Promega Corp",
+   "GoTaq",
+   "promega.com"
+  ],
+  "region": "North America",
+  "homepage": "https://www.promega.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Catalog numbers and size options come from the catalog block of the cited US product pages; the other package sizes are selectable options on the same page. Prices and promotions are not included. No predicted or performance values are inferred from vendor marketing text.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "p1",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/gotaq-g2-dna-polymerase/",
+   "title": "GoTaq G2 DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p2",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/gotaq-g2-hot-start-master-mixes/",
+   "title": "GoTaq G2 Hot Start Master Mixes",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p3",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/gotaq-flexi-dna-polymerase/",
+   "title": "GoTaq Flexi DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p4",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/gotaq-flexi-reaction-buffers/",
+   "title": "GoTaq Flexi Reaction Buffers",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p5",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/pfu-dna-polymerase/",
+   "title": "Pfu DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p6",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/dntp-mix/",
+   "title": "dNTP Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p7",
+   "url": "https://www.promega.com/products/pcr/pcr-cloning/pgem-t-easy-vector-systems/",
+   "title": "pGEM-T Easy Vector Systems",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p8",
+   "url": "https://www.promega.com/products/pcr/rt-pcr/goscript-reverse-transcriptase/",
+   "title": "GoScript Reverse Transcriptase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p9",
+   "url": "https://www.promega.com/products/pcr/qpcr-and-rt-qpcr/gotaq-endure-qpcr-master-mix-and-rt-qpcr-system/",
+   "title": "GoTaq Endure qPCR Master Mix and RT-qPCR System",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  },
+  {
+   "id": "p10",
+   "url": "https://www.promega.com/products/pcr/taq-polymerase/pcr-master-mix/",
+   "title": "GoTaq G2 Master Mixes",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number block (catalog number, size options), Overview text and Specifications"
+  }
+ ],
+ "products": [
+  {
+   "id": "promega:gotaq-g2-dna-polymerase",
+   "sku": "M7841",
+   "name": "GoTaq G2 DNA Polymerase",
+   "brand": "Promega",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Full-length recombinant Taq DNA polymerase with 5′→3′ exonuclease activity, supplied with 5X Green and 5X Colorless GoTaq Reaction Buffers that each contain 7.5 mM MgCl2 (1.5 mM at 1X).",
+   "source": "p1",
+   "aliases": [
+    "GoTaq G2",
+    "GoTaq"
+   ],
+   "variants": [
+    {
+     "sku": "M7841",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 u/µl"
+    },
+    {
+     "name": "buffers included",
+     "value": "5X Green GoTaq Reaction Buffer, 5X Colorless GoTaq Reaction Buffer (MgCl2 7.5 mM in 5X; 1.5 mM at 1X)"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "100 u, 500 u, 2,500 u"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the non-default package sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:gotaq-g2-hot-start-master-mixes",
+   "sku": "M7433",
+   "name": "GoTaq G2 Hot Start Master Mixes",
+   "brand": "Promega",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use master mix containing antibody-blocked GoTaq G2 Hot Start Polymerase, buffer, dNTPs and optimized magnesium; Colorless and Green (gel-loading dye) formats.",
+   "source": "p2",
+   "aliases": [
+    "GoTaq G2 Hot Start Master Mix",
+    "GoTaq G2 HS Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "M7433",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "antibody-bound GoTaq G2 Hot Start Polymerase, active above 70 °C; restored at 94–95 °C for 2 minutes"
+    },
+    {
+     "name": "formats",
+     "value": "Colorless and Green (Green contains gel loading dye)"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "100 reactions, 1,000 reactions"
+    }
+   ],
+   "missing": [
+    "master mix concentration",
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the non-default package sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:gotaq-flexi-dna-polymerase",
+   "sku": "M8291",
+   "name": "GoTaq Flexi DNA Polymerase",
+   "brand": "Promega",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Taq DNA polymerase supplied with Mg-free 5X Green and 5X Colorless Flexi Reaction Buffers and a separate tube of 25 mM MgCl2 so that the Mg2+ concentration can be titrated.",
+   "source": "p3",
+   "aliases": [
+    "GoTaq Flexi"
+   ],
+   "variants": [
+    {
+     "sku": "M8291",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": "promega:gotaq-flexi-reaction-buffers",
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 u/µl"
+    },
+    {
+     "name": "buffers included",
+     "value": "5X Green GoTaq Flexi Reaction Buffer, 5X Colorless GoTaq Flexi Reaction Buffer (magnesium-free)"
+    },
+    {
+     "name": "magnesium",
+     "value": "25 mM MgCl2 solution included separately"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "100 u, 500 u, 2,500 u, 5,000 u, 10,000 u"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the non-default package sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:gotaq-flexi-reaction-buffers",
+   "sku": "M8901",
+   "name": "GoTaq Flexi Reaction Buffers",
+   "brand": "Promega",
+   "family": "Taq reaction buffers",
+   "category": "buffer",
+   "description": "5X magnesium-free reaction buffers for GoTaq Flexi DNA Polymerase, sold separately (Colorless or Green) for magnesium titration with a MgCl2 solution.",
+   "source": "p4",
+   "aliases": [
+    "GoTaq Flexi Buffer"
+   ],
+   "variants": [
+    {
+     "sku": "M8901",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5X"
+    },
+    {
+     "name": "magnesium",
+     "value": "none (Mg-free)"
+    },
+    {
+     "name": "formats",
+     "value": "Green (with density reagent and two tracking dyes) and Colorless"
+    },
+    {
+     "name": "listed package size",
+     "value": "20 ml"
+    }
+   ],
+   "missing": [
+    "exact ionic composition",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:pfu-dna-polymerase",
+   "sku": "M7881",
+   "name": "Pfu DNA Polymerase",
+   "brand": "Promega",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Pfu DNA polymerase from Pyrococcus furiosus with 3′→5′ proofreading activity, supplied with 10X Reaction Buffer containing 20 mM MgSO4; produces blunt-ended PCR products.",
+   "source": "p5",
+   "aliases": [
+    "Pfu"
+   ],
+   "variants": [
+    {
+     "sku": "M7881",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "3 u/µl"
+    },
+    {
+     "name": "buffer included",
+     "value": "10X Reaction Buffer with MgSO4: 200 mM Tris-HCl (pH 8.8 at 25 °C), 100 mM KCl, 100 mM (NH4)2SO4, 20 mM MgSO4, 1.0% Triton X-100, 1 mg/ml nuclease-free BSA"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "100 u, 500 u"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the non-default package sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:dntp-mix",
+   "sku": "U1511",
+   "name": "dNTP Mix",
+   "brand": "Promega",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Aqueous solution of the sodium salts of dATP, dCTP, dGTP and dTTP, each at 10 mM (40 mM total nucleotides), pH 7.5.",
+   "source": "p6",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "U1511",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM each dNTP (40 mM total nucleotides), pH 7.5"
+    },
+    {
+     "name": "purity",
+     "value": ">99% triphosphate"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "200 µl, 1,000 µl"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "catalog number of the larger package size"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:pgem-t-easy-vector-systems",
+   "sku": "A1360",
+   "name": "pGEM-T Easy Vector Systems",
+   "brand": "Promega",
+   "family": "TA cloning kits",
+   "category": "kit",
+   "description": "TA cloning kit with pre-linearized pGEM-T Easy vector carrying 3′-T overhangs, 2X Rapid Ligation Buffer and T4 DNA Ligase; available with or without JM109 competent cells.",
+   "source": "p7",
+   "aliases": [
+    "pGEM-T Easy"
+   ],
+   "variants": [
+    {
+     "sku": "A1360",
+     "size": "20 reactions (System I: vector + ligase)"
+    },
+    {
+     "sku": "A1380",
+     "size": "20 reactions (System II: System I + JM109 Competent Cells)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "ligation",
+     "value": "1 hour at room temperature with the included 2X Rapid Ligation Buffer; incubation can be extended"
+    },
+    {
+     "name": "insert screening",
+     "value": "blue/white colony screening; T7 and SP6 promoters flank the insert"
+    },
+    {
+     "name": "insert excision",
+     "value": "single digest with BstZI, EcoRI or NotI"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "component list with catalog numbers"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:goscript-reverse-transcriptase",
+   "sku": "A5004",
+   "name": "GoScript Reverse Transcriptase",
+   "brand": "Promega",
+   "family": "Reverse transcriptases",
+   "category": "enzyme",
+   "description": "Recombinant M-MLV reverse transcriptase with a proprietary reaction buffer, offered as a standalone enzyme, a complete kit, or a mix with Oligo(dT) or random primers.",
+   "source": "p8",
+   "aliases": [
+    "GoScript RT"
+   ],
+   "variants": [
+    {
+     "sku": "A5004",
+     "size": "500 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "formats",
+     "value": "Enzyme; Kit; Mix + Oligo(dT); Mix + Random Primers"
+    },
+    {
+     "name": "complete kit contains",
+     "value": "GoScript Reverse Transcriptase, MgCl2, dNTP Mix, Recombinant RNasin Inhibitor, Random Primers, Oligo(dT)15 Primer"
+    },
+    {
+     "name": "other listed sizes",
+     "value": "50 reactions, 100 reactions"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "catalog numbers of the other formats and sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:gotaq-endure-qpcr-master-mix",
+   "sku": "A6220",
+   "name": "GoTaq Endure qPCR Master Mix and RT-qPCR System",
+   "brand": "Promega",
+   "family": "Probe qPCR master mixes",
+   "category": "master-mix",
+   "description": "Inhibitor-resistant 2X hot-start master mix for probe-based qPCR (RT-qPCR system adds reverse transcription); a separate CXR Reference Dye with ROX-like properties is included; tested for multiplexing at least four targets.",
+   "source": "p9",
+   "aliases": [
+    "GoTaq Endure"
+   ],
+   "variants": [
+    {
+     "sku": "A6220",
+     "size": "200 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X (qPCR master mix)"
+    },
+    {
+     "name": "reference dye",
+     "value": "CXR Reference Dye supplied separately; the mix contains no reference dye"
+    },
+    {
+     "name": "multiplexing",
+     "value": "at least 4 targets per reaction"
+    },
+    {
+     "name": "formats",
+     "value": "qPCR, RT-qPCR, Direct qPCR Bundle, Direct RT-qPCR Bundle"
+    },
+    {
+     "name": "other listed size",
+     "value": "1,000 reactions"
+    }
+   ],
+   "missing": [
+    "catalog numbers of the other formats and size",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "promega:gotaq-g2-master-mixes",
+   "sku": "M7833",
+   "name": "GoTaq G2 Master Mixes",
+   "brand": "Promega",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X master mix containing GoTaq G2 DNA Polymerase, buffer, dNTPs and MgCl2; Green (two tracking dyes and density reagent for direct gel loading) and Colorless formats.",
+   "source": "p10",
+   "aliases": [
+    "GoTaq G2 Green Master Mix",
+    "GoTaq G2 Colorless Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "M7833",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "formats",
+     "value": "Colorless and Green"
+    },
+    {
+     "name": "listed package sizes",
+     "value": "100 reactions, 1,000 reactions"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "storage temperature",
+    "catalog numbers of the non-default package sizes"
+   ],
+   "retired": false
+  }
+ ]
+}

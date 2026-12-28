@@ -1,0 +1,1206 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "thermo-fisher",
+  "name": "Thermo Fisher Scientific",
+  "brand": "Thermo Scientific",
+  "aliases": [
+   "ThermoFisher",
+   "Thermo Fisher",
+   "Thermo Scientific",
+   "Invitrogen",
+   "Applied Biosystems",
+   "Gibco"
+  ],
+  "region": "North America",
+  "homepage": "https://www.thermofisher.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Covers products sold under the Invitrogen, Thermo Scientific and Applied Biosystems brands; the brand is kept on each product. Fields come from the Specifications table and the Contents & Storage list of the cited product pages. Prices, promotions and stock are not included.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "t1",
+   "url": "https://www.thermofisher.com/order/catalog/product/EP0701",
+   "title": "DreamTaq DNA Polymerase (5 U/μL) Colorless",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t2",
+   "url": "https://www.thermofisher.com/order/catalog/product/EP0711",
+   "title": "DreamTaq DNA Polymerase (5 U/μL) Green",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t3",
+   "url": "https://www.thermofisher.com/order/catalog/product/K1081",
+   "title": "DreamTaq PCR Master Mixes (2X) Green",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t4",
+   "url": "https://www.thermofisher.com/order/catalog/product/12361010",
+   "title": "Platinum SuperFi II DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t5",
+   "url": "https://www.thermofisher.com/order/catalog/product/12368010",
+   "title": "Platinum SuperFi II PCR Master Mixes Colorless",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t6",
+   "url": "https://www.thermofisher.com/order/catalog/product/12369010",
+   "title": "Platinum SuperFi II PCR Master Mixes Green",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t7",
+   "url": "https://www.thermofisher.com/order/catalog/product/14966001",
+   "title": "Platinum II Taq Hot-Start DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t8",
+   "url": "https://www.thermofisher.com/order/catalog/product/14000012",
+   "title": "Platinum II Hot-Start PCR Master Mixes (2X)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t9",
+   "url": "https://www.thermofisher.com/order/catalog/product/11304011",
+   "title": "Platinum Taq DNA Polymerase, High Fidelity",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t10",
+   "url": "https://www.thermofisher.com/order/catalog/product/4464270",
+   "title": "Platinum Multiplex PCR Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t11",
+   "url": "https://www.thermofisher.com/order/catalog/product/4398813",
+   "title": "AmpliTaq Gold 360 DNA Polymerase",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t12",
+   "url": "https://www.thermofisher.com/order/catalog/product/12532024",
+   "title": "Platinum PCR SuperMix High Fidelity",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t13",
+   "url": "https://www.thermofisher.com/order/catalog/product/EL0011",
+   "title": "T4 DNA Ligase (5 U/μL)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t14",
+   "url": "https://www.thermofisher.com/order/catalog/product/FD0274",
+   "title": "FastDigest EcoRI",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t15",
+   "url": "https://www.thermofisher.com/order/catalog/product/SM1331",
+   "title": "GeneRuler 1 kb Plus DNA Ladder",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t16",
+   "url": "https://www.thermofisher.com/order/catalog/product/R0192",
+   "title": "dNTP Mix (10 mM each)",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t17",
+   "url": "https://www.thermofisher.com/order/catalog/product/K0502",
+   "title": "GeneJET Plasmid Miniprep Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t18",
+   "url": "https://www.thermofisher.com/order/catalog/product/K0691",
+   "title": "GeneJET Gel Extraction Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  },
+  {
+   "id": "t19",
+   "url": "https://www.thermofisher.com/order/catalog/product/K1621",
+   "title": "RevertAid First Strand cDNA Synthesis Kit",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: catalog number table, Specifications and Contents & Storage"
+  }
+ ],
+ "products": [
+  {
+   "id": "thermo-fisher:dreamtaq-dna-polymerase-colorless",
+   "sku": "EP0701",
+   "name": "DreamTaq DNA Polymerase (5 U/μL) Colorless",
+   "brand": "Thermo Scientific",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Enhanced Taq DNA polymerase for standard PCR; supplied with 10X DreamTaq Buffer containing 20 mM MgCl2.",
+   "source": "t1",
+   "aliases": [
+    "DreamTaq Colorless"
+   ],
+   "variants": [
+    {
+     "sku": "EP0701",
+     "size": "Colorless 200 Units"
+    },
+    {
+     "sku": "EP0702",
+     "size": "Colorless 500 Units"
+    },
+    {
+     "sku": "EP0703",
+     "size": "Colorless 5 x 500 Units"
+    },
+    {
+     "sku": "EP0704",
+     "size": "Colorless 20 x 500 Units"
+    },
+    {
+     "sku": "EP0705",
+     "size": "Colorless 10 x 500 Units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μL"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": "1X"
+    },
+    {
+     "name": "hot start",
+     "value": "No"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "buffer included",
+     "value": "10X DreamTaq Buffer with 20 mM MgCl2"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:dreamtaq-dna-polymerase-green",
+   "sku": "EP0711",
+   "name": "DreamTaq DNA Polymerase (5 U/μL) Green",
+   "brand": "Thermo Scientific",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "DreamTaq DNA polymerase with 10X DreamTaq Green Buffer, which contains a density reagent and two tracking dyes for direct gel loading.",
+   "source": "t2",
+   "aliases": [
+    "DreamTaq Green"
+   ],
+   "variants": [
+    {
+     "sku": "EP0711",
+     "size": "Green 200 Units"
+    },
+    {
+     "sku": "EP0712",
+     "size": "Green 500 Units"
+    },
+    {
+     "sku": "EP0713",
+     "size": "Green 5 x 500 Units"
+    },
+    {
+     "sku": "EP0714",
+     "size": "Green 20 x 500 Units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μL"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": "1X"
+    },
+    {
+     "name": "hot start",
+     "value": "No"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "buffer included",
+     "value": "10X DreamTaq Green Buffer with 20 mM MgCl2"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:dreamtaq-pcr-master-mix-green",
+   "sku": "K1081",
+   "name": "DreamTaq PCR Master Mix (2X) Green",
+   "brand": "Thermo Scientific",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X DreamTaq master mix with tracking dye for direct gel loading; supplied with nuclease-free water.",
+   "source": "t3",
+   "aliases": [
+    "DreamTaq Green Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "K1081",
+     "size": "Green 4 x 1.25 mL"
+    },
+    {
+     "sku": "K1082",
+     "size": "Green 20 x 1.25 mL"
+    },
+    {
+     "sku": "K1071",
+     "size": "Colorless 4 x 1.25 mL"
+    },
+    {
+     "sku": "K1072",
+     "size": "Colorless 20 x 1.25 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "2X DreamTaq Green PCR Master Mix, Nuclease-free water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-superfi-ii-dna-polymerase",
+   "sku": "12361010",
+   "name": "Platinum SuperFi II DNA Polymerase",
+   "brand": "Invitrogen",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "High-fidelity DNA polymerase with proofreading activity and hot-start antibody; supplied with 5X SuperFi II Buffer.",
+   "source": "t4",
+   "aliases": [
+    "SuperFi II"
+   ],
+   "variants": [
+    {
+     "sku": "12361010",
+     "size": "100 Reactions"
+    },
+    {
+     "sku": "12361050",
+     "size": "500 Reactions"
+    },
+    {
+     "sku": "12361250",
+     "size": "5 x 500 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fidelity vs. Taq",
+     "value": ">300×"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "overhang",
+     "value": "Blunt"
+    },
+    {
+     "name": "buffer included",
+     "value": "5X SuperFi II Buffer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-superfi-ii-pcr-master-mix-colorless",
+   "sku": "12368010",
+   "name": "Platinum SuperFi II PCR Master Mix Colorless",
+   "brand": "Invitrogen",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Colorless 2X high-fidelity PCR master mix with Platinum SuperFi II DNA Polymerase; supplied with nuclease-free water.",
+   "source": "t5",
+   "aliases": [
+    "SuperFi II Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "12368010",
+     "size": "Colorless 100 Reactions"
+    },
+    {
+     "sku": "12368050",
+     "size": "Colorless 500 Reactions"
+    },
+    {
+     "sku": "12368250",
+     "size": "Colorless 5 x 500 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": ">300×"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "overhang",
+     "value": "Blunt"
+    },
+    {
+     "name": "components",
+     "value": "Platinum SuperFi II PCR Master Mix (2X), Nuclease-free water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-superfi-ii-pcr-master-mix-green",
+   "sku": "12369010",
+   "name": "Platinum SuperFi II PCR Master Mix Green",
+   "brand": "Invitrogen",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Green 2X high-fidelity PCR master mix with tracking dye for direct gel loading; supplied with nuclease-free water.",
+   "source": "t6",
+   "aliases": [
+    "SuperFi II Green Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "12369010",
+     "size": "Green 100 Reactions"
+    },
+    {
+     "sku": "12369050",
+     "size": "Green 500 Reactions"
+    },
+    {
+     "sku": "12369250",
+     "size": "Green 5 x 500 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": ">300×"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "overhang",
+     "value": "Blunt"
+    },
+    {
+     "name": "components",
+     "value": "Platinum SuperFi II Green PCR Master Mix (2X), Nuclease-free water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-ii-taq-hot-start-dna-polymerase",
+   "sku": "14966001",
+   "name": "Platinum II Taq Hot-Start DNA Polymerase",
+   "brand": "Invitrogen",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Engineered hot-start Taq DNA polymerase supplied with 5X Platinum II PCR Buffer (for universal primer annealing at 60 °C) and Platinum GC Enhancer.",
+   "source": "t7",
+   "aliases": [
+    "Platinum II Taq",
+    "Platinum II Taq HS"
+   ],
+   "variants": [
+    {
+     "sku": "14966001",
+     "size": "100 Reactions"
+    },
+    {
+     "sku": "14966005",
+     "size": "500 Reactions"
+    },
+    {
+     "sku": "14966025",
+     "size": "2500 Reactions"
+    },
+    {
+     "sku": "14966100",
+     "size": "4 x 2500 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "fidelity vs. Taq",
+     "value": "1X"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A"
+    },
+    {
+     "name": "components",
+     "value": "Platinum II Taq HS DNA Polymerase; 5X Platinum II PCR Buffer; Platinum GC Enhancer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C in a non-frost-free freezer"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "enzyme concentration"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-ii-hot-start-pcr-master-mix",
+   "sku": "14000012",
+   "name": "Platinum II Hot-Start PCR Master Mix (2X)",
+   "brand": "Invitrogen",
+   "family": "Taq PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use 2X hot-start PCR master mix with Platinum II PCR buffer, dNTPs and GC Enhancer; Colorless and Green formats.",
+   "source": "t8",
+   "aliases": [
+    "Platinum II Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "14000012",
+     "size": "50 reactions Colorless"
+    },
+    {
+     "sku": "14000014",
+     "size": "1000 reactions Colorless"
+    },
+    {
+     "sku": "14001012",
+     "size": "50 Reactions Green"
+    },
+    {
+     "sku": "14001013",
+     "size": "200 Reactions Green"
+    },
+    {
+     "sku": "14001014",
+     "size": "1000 Reactions Green"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "components",
+     "value": "Platinum II PCR Master Mix (2X), Platinum GC Enhancer, Nuclease-free water"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C in a non-frost-free freezer"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-taq-dna-polymerase-high-fidelity",
+   "sku": "11304011",
+   "name": "Platinum Taq DNA Polymerase, High Fidelity",
+   "brand": "Invitrogen",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Taq DNA polymerase blend with proofreading activity and hot-start antibody; supplied with 10X High Fidelity Buffer and 50 mM MgSO4.",
+   "source": "t9",
+   "aliases": [
+    "Platinum Taq High Fidelity"
+   ],
+   "variants": [
+    {
+     "sku": "11304011",
+     "size": "100 Reactions"
+    },
+    {
+     "sku": "11304029",
+     "size": "500 Reactions"
+    },
+    {
+     "sku": "11304102",
+     "size": "5000 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μL"
+    },
+    {
+     "name": "fidelity vs. Taq",
+     "value": "6×"
+    },
+    {
+     "name": "hot start",
+     "value": "Built-In Hot Start"
+    },
+    {
+     "name": "overhang",
+     "value": "3′-A/Blunt"
+    },
+    {
+     "name": "components",
+     "value": "Platinum Taq DNA Polymerase High Fidelity; 10X High Fidelity Buffer; 50 mM MgSO4"
+    },
+    {
+     "name": "storage",
+     "value": "−10 °C to −30 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-multiplex-pcr-master-mix",
+   "sku": "4464270",
+   "name": "Platinum Multiplex PCR Master Mix",
+   "brand": "Applied Biosystems",
+   "family": "Multiplex PCR master mixes",
+   "category": "master-mix",
+   "description": "2X multiplex PCR master mix supplied with GC Enhancer for amplifying several targets in one reaction.",
+   "source": "t10",
+   "aliases": [
+    "Platinum Multiplex Master Mix"
+   ],
+   "variants": [
+    {
+     "sku": "4464270",
+     "size": "2000 Reactions"
+    },
+    {
+     "sku": "4464268",
+     "size": "50 Reactions"
+    },
+    {
+     "sku": "4464269",
+     "size": "250 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2X"
+    },
+    {
+     "name": "components",
+     "value": "Platinum Multiplex PCR Master Mix (2X), GC Enhancer"
+    },
+    {
+     "name": "storage",
+     "value": "−15 °C to −25 °C prior to opening"
+    }
+   ],
+   "missing": [
+    "error rate per base",
+    "hot-start mechanism"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:amplitaq-gold-360-dna-polymerase",
+   "sku": "4398813",
+   "name": "AmpliTaq Gold 360 DNA Polymerase",
+   "brand": "Applied Biosystems",
+   "family": "Taq DNA polymerases",
+   "category": "enzyme",
+   "description": "Chemically modified hot-start Taq DNA polymerase supplied with 10X AmpliTaq Gold 360 Buffer, 25 mM MgCl2 and 360 GC Enhancer.",
+   "source": "t11",
+   "aliases": [
+    "AmpliTaq Gold 360"
+   ],
+   "variants": [
+    {
+     "sku": "4398813",
+     "size": "100 Units"
+    },
+    {
+     "sku": "4398823",
+     "size": "250 Units"
+    },
+    {
+     "sku": "4398833",
+     "size": "1000 Units"
+    },
+    {
+     "sku": "4398892",
+     "size": "1500 Units"
+    },
+    {
+     "sku": "4398898",
+     "size": "25 x 1000 Units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μL"
+    },
+    {
+     "name": "hot start",
+     "value": "Yes (chemical modification)"
+    },
+    {
+     "name": "components",
+     "value": "AmpliTaq Gold 360 DNA Polymerase (5 U/μL); 10X AmpliTaq Gold 360 Buffer; 25 mM MgCl2; 360 GC Enhancer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:platinum-pcr-supermix-high-fidelity",
+   "sku": "12532024",
+   "name": "Platinum PCR SuperMix High Fidelity",
+   "brand": "Invitrogen",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "Ready-to-use high-fidelity PCR SuperMix containing Platinum Taq DNA Polymerase High Fidelity, dNTPs and buffer.",
+   "source": "t12",
+   "aliases": [
+    "Platinum PCR SuperMix HF"
+   ],
+   "variants": [
+    {
+     "sku": "12532024",
+     "size": "5000 Reactions"
+    },
+    {
+     "sku": "12532016",
+     "size": "100 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "Platinum PCR SuperMix High Fidelity"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C in a non-frost-free freezer"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:t4-dna-ligase",
+   "sku": "EL0011",
+   "name": "T4 DNA Ligase (5 U/μL)",
+   "brand": "Thermo Scientific",
+   "family": "DNA ligases",
+   "category": "enzyme",
+   "description": "T4 DNA ligase that joins cohesive and blunt ends and repairs nicks in duplex DNA; compatible with 10X T4 DNA Ligase Buffer.",
+   "source": "t13",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "EL0011",
+     "size": "1,000 units"
+    },
+    {
+     "sku": "EL0012",
+     "size": "5 x 1,000 units"
+    },
+    {
+     "sku": "EL0014",
+     "size": "200 units"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "5 U/μL"
+    },
+    {
+     "name": "compatible buffer",
+     "value": "10X T4 DNA Ligase Buffer"
+    }
+   ],
+   "missing": [
+    "unit definition",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:fastdigest-ecori",
+   "sku": "FD0274",
+   "name": "FastDigest EcoRI",
+   "brand": "Thermo Scientific",
+   "family": "Restriction endonucleases",
+   "category": "enzyme",
+   "description": "Fast restriction endonuclease supplied with 10X FastDigest Buffer and 10X FastDigest Green Buffer; digestion in 5–15 minutes at 37 °C.",
+   "source": "t14",
+   "aliases": [
+    "FastDigest EcoR I"
+   ],
+   "variants": [
+    {
+     "sku": "FD0274",
+     "size": "800 μL (800 Reactions)"
+    },
+    {
+     "sku": "FD0275",
+     "size": "5 x 500 μL (2,500 Reactions)"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "compatible buffers",
+     "value": "10X FastDigest Buffer, 10X FastDigest Green Buffer"
+    },
+    {
+     "name": "optimal temperature",
+     "value": "37 °C"
+    },
+    {
+     "name": "heat inactivation",
+     "value": "80 °C"
+    },
+    {
+     "name": "overhang",
+     "value": "5′ protruding ends"
+    },
+    {
+     "name": "components",
+     "value": "FastDigest EcoRI; 10X FastDigest Buffer; 10X FastDigest Green Buffer"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "concentration",
+    "recognition sequence"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:generuler-1kb-plus-dna-ladder",
+   "sku": "SM1331",
+   "name": "GeneRuler 1 kb Plus DNA Ladder",
+   "brand": "Thermo Scientific",
+   "family": "DNA ladders",
+   "category": "reagent",
+   "description": "DNA ladder with 15 fragments from 75 bp to 20,000 bp for sizing and approximate quantification on agarose gels; supplied with 6X DNA Loading Dye.",
+   "source": "t15",
+   "aliases": [
+    "GeneRuler 1 kb Plus"
+   ],
+   "variants": [
+    {
+     "sku": "SM1331",
+     "size": "6X DNA Loading Dye, 2 x 1 mL"
+    },
+    {
+     "sku": "SM1332",
+     "size": "6X DNA Loading Dye, 10 x 1 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "size range",
+     "value": "75 to 20,000 bp"
+    },
+    {
+     "name": "fragments",
+     "value": "15"
+    },
+    {
+     "name": "quantity",
+     "value": "5 x 50 µg"
+    },
+    {
+     "name": "loading dye",
+     "value": "6X DNA Loading Dye (xylene cyanol FF, bromophenol blue, orange G)"
+    },
+    {
+     "name": "ready to load",
+     "value": "No"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [
+    "exact fragment sizes"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:dntp-mix-10mm",
+   "sku": "R0192",
+   "name": "dNTP Mix (10 mM each)",
+   "brand": "Thermo Scientific",
+   "family": "Nucleotides",
+   "category": "reagent",
+   "description": "Premixed dATP, dCTP, dGTP and dTTP at 10 mM each for PCR.",
+   "source": "t16",
+   "aliases": [],
+   "variants": [
+    {
+     "sku": "R0192",
+     "size": "1 mL"
+    },
+    {
+     "sku": "R0191",
+     "size": "0.2 mL"
+    },
+    {
+     "sku": "R0193",
+     "size": "5 x 1 mL"
+    },
+    {
+     "sku": "R0194",
+     "size": "10 x 1 mL"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "10 mM each"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:genejet-plasmid-miniprep-kit",
+   "sku": "K0502",
+   "name": "GeneJET Plasmid Miniprep Kit",
+   "brand": "Thermo Scientific",
+   "family": "Plasmid purification kits",
+   "category": "kit",
+   "description": "Spin-column kit for small-scale plasmid DNA purification (up to 20 µg per prep) by alkaline lysis and silica-membrane binding; eluted plasmid DNA is ready for cloning, sequencing and other enzymatic reactions.",
+   "source": "t17",
+   "aliases": [
+    "GeneJET Plasmid Miniprep"
+   ],
+   "variants": [
+    {
+     "sku": "K0502",
+     "size": "50 Preps"
+    },
+    {
+     "sku": "K0503",
+     "size": "250 Preps"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "Spin column"
+    },
+    {
+     "name": "isolation technology",
+     "value": "Silica column"
+    },
+    {
+     "name": "prep scale",
+     "value": "< 100 µg (small-scale)"
+    },
+    {
+     "name": "test time",
+     "value": "< 14 min"
+    },
+    {
+     "name": "sample type",
+     "value": "Bacteria"
+    }
+   ],
+   "missing": [
+    "buffer names and composition",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:genejet-gel-extraction-kit",
+   "sku": "K0691",
+   "name": "GeneJET Gel Extraction Kit",
+   "brand": "Thermo Scientific",
+   "family": "DNA cleanup kits",
+   "category": "kit",
+   "description": "Spin-column kit for extracting DNA fragments from agarose gels and cleaning up PCR products and enzymatic reactions.",
+   "source": "t18",
+   "aliases": [
+    "GeneJET Gel Extraction"
+   ],
+   "variants": [
+    {
+     "sku": "K0691",
+     "size": "50 Preps"
+    },
+    {
+     "sku": "K0692",
+     "size": "250 Preps"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "format",
+     "value": "Spin column"
+    },
+    {
+     "name": "storage",
+     "value": "purification columns at 2–8 °C for long-term storage"
+    }
+   ],
+   "missing": [
+    "buffer names and composition",
+    "elution volume",
+    "typical recovery"
+   ],
+   "retired": false
+  },
+  {
+   "id": "thermo-fisher:revertaid-first-strand-cdna-synthesis-kit",
+   "sku": "K1621",
+   "name": "RevertAid First Strand cDNA Synthesis Kit",
+   "brand": "Thermo Scientific",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "First-strand cDNA synthesis kit with RevertAid Reverse Transcriptase, RiboLock RNase Inhibitor, 5X Reaction Buffer, dNTP Mix, Oligo(dT)18 and Random Hexamer primers.",
+   "source": "t19",
+   "aliases": [
+    "RevertAid First Strand cDNA Kit"
+   ],
+   "variants": [
+    {
+     "sku": "K1621",
+     "size": "20 Reactions"
+    },
+    {
+     "sku": "K1622",
+     "size": "100 Reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "components",
+     "value": "RevertAid Reverse Transcriptase, RiboLock RNase Inhibitor, 5X Reaction Buffer, dNTP Mix, Oligo(dT)18 Primer, Random Hexamer Primer, Control GAPDH RNA"
+    },
+    {
+     "name": "storage",
+     "value": "−20 °C"
+    }
+   ],
+   "missing": [],
+   "retired": false
+  }
+ ]
+}

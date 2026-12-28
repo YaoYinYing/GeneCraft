@@ -1,0 +1,657 @@
+{
+ "schema": 1,
+ "provider": {
+  "id": "toyo",
+  "name": "TOYOBO",
+  "brand": "TOYOBO",
+  "aliases": [
+   "Toyobo",
+   "TOYOBO",
+   "TOYOBO CO., LTD.",
+   "東洋紡",
+   "toyobo-global.com",
+   "KOD"
+  ],
+  "region": "Asia-Pacific",
+  "homepage": "https://www.toyobo-global.com/",
+  "version": "Curated from the cited official pages, retrieved 2026-12-28",
+  "retrieved": "2026-12-28",
+  "license": "Catalog facts (names, identifiers, sizes, specifications) compiled from the official pages cited in sources; descriptions are original GeneCraft text.",
+  "redistribution": "Factual identifiers and independently written fields only; no vendor text, images or logos are redistributed. See docs/reagent-sources.md.",
+  "notes": "Curated from the English product pages of toyobo-global.com. Catalog codes (Code No.) and descriptions come from the product pages; package sizes are listed only where the page states them, otherwise they are recorded as missing.",
+  "gap": null
+ },
+ "sources": [
+  {
+   "id": "y1",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_020/index.html",
+   "title": "KOD One PCR Master Mix / KOD One PCR Master Mix -Blue-",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y2",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_001/index.html",
+   "title": "KOD -Plus-",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y3",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_016/index.html",
+   "title": "KOD -Plus- Neo",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y4",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_002/index.html",
+   "title": "KOD FX",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y5",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_003/index.html",
+   "title": "KOD Dash",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y6",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_021/index.html",
+   "title": "KOD FLEX PCR Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y7",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_022/index.html",
+   "title": "KOD Long PCR Master Mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y8",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/pcr_009/index.html",
+   "title": "ReverTra Ace -α-",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y9",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/mod_001/index.html",
+   "title": "ReverTra Ace",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y10",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/clon_010/index.html",
+   "title": "TArget Clone / TArget Clone -Plus-",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  },
+  {
+   "id": "y11",
+   "url": "https://www.toyobo-global.com/products/lifescience/products/clon_004/index.html",
+   "title": "10xA-attachment mix",
+   "retrieved": "2026-12-28",
+   "revision": null,
+   "locator": "Product page: Code No., Description, Features list"
+  }
+ ],
+ "products": [
+  {
+   "id": "toyo:kod-one-pcr-master-mix",
+   "sku": "KMM-101",
+   "name": "KOD One PCR Master Mix",
+   "brand": "TOYOBO",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× PCR master mix based on genetically modified KOD DNA polymerase (UKOD) with an elongation accelerator; hot start with two anti-KOD antibodies; blunt ends; extension 1 sec (≤1 kb), 5 sec/kb (1–10 kb), 10 sec/kb (>10 kb); error ratio about 80× lower than Taq.",
+   "source": "y1",
+   "aliases": [
+    "KOD One",
+    "KOD One -Blue-"
+   ],
+   "variants": [
+    {
+     "sku": "KMM-101",
+     "size": "200 reactions (50 µL vol)"
+    },
+    {
+     "sku": "KMM-201",
+     "size": "-Blue- format"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "extension time",
+     "value": "1 sec for ≤1 kb; 5 sec/kb for 1–10 kb; 10 sec/kb above 10 kb"
+    },
+    {
+     "name": "fidelity",
+     "value": "PCR error ratio approx. 80× lower than Taq"
+    },
+    {
+     "name": "templates",
+     "value": "also amplifies templates containing dU or primers containing dI/dU"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-plus-dna-polymerase",
+   "sku": "KOD-201",
+   "name": "KOD -Plus-",
+   "brand": "TOYOBO",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start high-fidelity DNA polymerase from Thermococcus kodakaraensis KOD1 (2 anti-KOD antibodies); blunt ends; error ratio about 80× lower than Taq; up to 21 kb from lambda DNA, 12 kb from human genomic DNA and 7 kb from cDNA.",
+   "source": "y2",
+   "aliases": [
+    "KOD-Plus-",
+    "KOD Plus"
+   ],
+   "variants": [
+    {
+     "sku": "KOD-201",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "fidelity",
+     "value": "PCR error ratio approx. 80× lower than Taq"
+    },
+    {
+     "name": "max amplicon",
+     "value": "21 kb lambda, 12 kb human genomic DNA, 7 kb cDNA"
+    }
+   ],
+   "missing": [
+    "package size and concentration (not stated on the cited page)",
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-plus-neo-dna-polymerase",
+   "sku": "KOD-401",
+   "name": "KOD -Plus- Neo",
+   "brand": "TOYOBO",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "KOD DNA polymerase with a unique elongation enhancer that suppresses the PCR plateau effect; hot start; blunt ends; 80× greater fidelity than Taq; extension 30 sec/kb; up to 24 kb from human genomic DNA.",
+   "source": "y3",
+   "aliases": [
+    "KOD-Plus-Neo",
+    "KOD Plus Neo"
+   ],
+   "variants": [
+    {
+     "sku": "KOD-401",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "fidelity",
+     "value": "80-fold greater than Taq"
+    },
+    {
+     "name": "extension time",
+     "value": "30 sec/kb"
+    },
+    {
+     "name": "max amplicon",
+     "value": "up to 24 kb from human genomic DNA"
+    }
+   ],
+   "missing": [
+    "package size and concentration (not stated on the cited page)",
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-fx-dna-polymerase",
+   "sku": "KFX-101",
+   "name": "KOD FX",
+   "brand": "TOYOBO",
+   "family": "High-fidelity DNA polymerases",
+   "category": "enzyme",
+   "description": "Hot-start KOD DNA polymerase for GC-rich targets and crude samples; blunt ends; error ratio about 10× lower than Taq; up to 40 kb from lambda DNA, 24 kb from human genomic DNA and 13.5 kb from cDNA.",
+   "source": "y4",
+   "aliases": [
+    "KOD FX"
+   ],
+   "variants": [
+    {
+     "sku": "KFX-101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "fidelity",
+     "value": "PCR error ratio approx. 10× lower than Taq"
+    },
+    {
+     "name": "max amplicon",
+     "value": "40 kb lambda, 24 kb human genomic DNA, 13.5 kb cDNA"
+    },
+    {
+     "name": "samples",
+     "value": "GC-rich targets and crude samples (e.g. mouse tail lysate)"
+    }
+   ],
+   "missing": [
+    "package size and concentration (not stated on the cited page)",
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-dash-dna-polymerase",
+   "sku": "LDP-101",
+   "name": "KOD Dash",
+   "brand": "TOYOBO",
+   "family": "High-speed DNA polymerases",
+   "category": "enzyme",
+   "description": "Enzyme mixture of KOD DNA polymerase and its exonuclease-deficient mutant KOD EXO(-) (Barns' method) for efficient amplification from small template amounts; yields 3′-dA overhangs; error ratio 3–4× lower than Taq.",
+   "source": "y5",
+   "aliases": [
+    "KOD Dash"
+   ],
+   "variants": [
+    {
+     "sku": "LDP-101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "overhang",
+     "value": "3′-dA (standard TA cloning)"
+    },
+    {
+     "name": "fidelity",
+     "value": "error ratio approx. 3–4× lower than Taq"
+    },
+    {
+     "name": "speed",
+     "value": "elongation velocity about 2× Taq and 6× Pfu"
+    },
+    {
+     "name": "composition",
+     "value": "KOD EXO(-) mutant and KOD DNA polymerase"
+    }
+   ],
+   "missing": [
+    "package size and concentration (not stated on the cited page)",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-flex-pcr-master-mix",
+   "sku": "KMX-101",
+   "name": "KOD FLEX PCR Master Mix",
+   "brand": "TOYOBO",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× PCR master mix with modified KOD DNA polymerase (UKOD), an elongation accelerator and a buffer for low-bias amplification of high GC/AT targets, long fragments and crude samples; fidelity about 11× that of Taq; hot start; blunt ends.",
+   "source": "y6",
+   "aliases": [
+    "KOD FLEX"
+   ],
+   "variants": [
+    {
+     "sku": "KMX-101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "fidelity",
+     "value": "approximately 11× that of Taq"
+    },
+    {
+     "name": "use",
+     "value": "library amplification for next-generation sequencing; hard-to-amplify targets"
+    }
+   ],
+   "missing": [
+    "package size (not stated on the cited page)",
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:kod-long-pcr-master-mix",
+   "sku": "KML-101",
+   "name": "KOD Long PCR Master Mix",
+   "brand": "TOYOBO",
+   "family": "High-fidelity PCR master mixes",
+   "category": "master-mix",
+   "description": "2× PCR master mix with UKOD and an elongation accelerator for long targets (up to about 50 kb from human genomic DNA) at 10 sec/kb; hot start; blunt ends; suited to long-read sequencing.",
+   "source": "y7",
+   "aliases": [
+    "KOD Long"
+   ],
+   "variants": [
+    {
+     "sku": "KML-101",
+     "size": null
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "concentration",
+     "value": "2×"
+    },
+    {
+     "name": "hot start",
+     "value": "two anti-KOD DNA polymerase antibodies"
+    },
+    {
+     "name": "overhang",
+     "value": "blunt"
+    },
+    {
+     "name": "extension time",
+     "value": "10 sec/kb"
+    },
+    {
+     "name": "max amplicon",
+     "value": "up to about 50 kb from human genomic DNA"
+    }
+   ],
+   "missing": [
+    "package size (not stated on the cited page)",
+    "storage temperature",
+    "error rate per base"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:revertra-ace-alpha-kit",
+   "sku": "FSK-101F",
+   "name": "ReverTra Ace -α-",
+   "brand": "TOYOBO",
+   "family": "cDNA synthesis kits",
+   "category": "kit",
+   "description": "Reverse transcription kit containing ReverTra Ace reverse transcriptase and optimized components for synthesis of cDNA up to 14 kb for RT-PCR.",
+   "source": "y8",
+   "aliases": [
+    "ReverTra Ace -alpha-",
+    "ReverTra Ace α"
+   ],
+   "variants": [
+    {
+     "sku": "FSK-101F",
+     "size": "100 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "cDNA length",
+     "value": "≥ 14 kb"
+    },
+    {
+     "name": "reverse transcriptase",
+     "value": "ReverTra Ace (M-MLV with mutations in the polymerase and RNase H domains)"
+    }
+   ],
+   "missing": [
+    "complete component list",
+    "storage temperature"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:revertra-ace",
+   "sku": "TRT-101",
+   "name": "ReverTra Ace",
+   "brand": "TOYOBO",
+   "family": "Reverse transcriptases",
+   "category": "enzyme",
+   "description": "Genetically modified M-MLV reverse transcriptase with reduced RNase H activity and improved reaction efficiency at elevated temperature; synthesizes cDNA of at least 14 kb.",
+   "source": "y9",
+   "aliases": [
+    "ReverTra Ace RT"
+   ],
+   "variants": [
+    {
+     "sku": "TRT-101",
+     "size": "10,000 U"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "cDNA length",
+     "value": "≥ 14 kb"
+    },
+    {
+     "name": "modification",
+     "value": "RNase H minus M-MLV reverse transcriptase"
+    }
+   ],
+   "missing": [
+    "concentration (units/µl)",
+    "storage temperature",
+    "supplied buffer"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:targt-clone",
+   "sku": "TAK-101",
+   "name": "TArget Clone",
+   "brand": "TOYOBO",
+   "family": "TA cloning kits",
+   "category": "kit",
+   "description": "TA cloning kit for PCR products with 3′-dA overhangs amplified with Taq DNA polymerase, Blend Taq, Blend Taq -Plus- or KOD Dash.",
+   "source": "y10",
+   "aliases": [
+    "TArget Clone"
+   ],
+   "variants": [
+    {
+     "sku": "TAK-101",
+     "size": "10 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "compatible PCR enzymes",
+     "value": "Taq DNA polymerase, Blend Taq (BTQ-101), Blend Taq -Plus- (BTQ-201), KOD Dash (LDP-101)"
+    },
+    {
+     "name": "vector",
+     "value": "pTA2"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "complete component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:targt-clone-plus",
+   "sku": "TAK-201",
+   "name": "TArget Clone -Plus-",
+   "brand": "TOYOBO",
+   "family": "TA cloning kits",
+   "category": "kit",
+   "description": "TA cloning kit for blunt-end PCR products amplified with KOD -Plus- or KOD FX; contains 10xA-attachment mix to add 3′-dA overhangs.",
+   "source": "y10",
+   "aliases": [
+    "TArget Clone-Plus-"
+   ],
+   "variants": [
+    {
+     "sku": "TAK-201",
+     "size": "20 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "compatible PCR enzymes",
+     "value": "KOD -Plus- (KOD-201), KOD FX (KFX-101)"
+    },
+    {
+     "name": "includes",
+     "value": "10xA-attachment mix"
+    }
+   ],
+   "missing": [
+    "storage temperature",
+    "complete component list"
+   ],
+   "retired": false
+  },
+  {
+   "id": "toyo:10x-a-attachment-mix",
+   "sku": "TAK-301",
+   "name": "10xA-attachment mix",
+   "brand": "TOYOBO",
+   "family": "TA cloning reagents",
+   "category": "reagent",
+   "description": "Reagent that adds 3′-dA overhangs to blunt-end PCR products from KOD -Plus- and KOD FX (anti-KOD exonuclease antibody plus Taq DNA polymerase terminal transferase activity); reaction complete in 10 minutes at 60 °C.",
+   "source": "y11",
+   "aliases": [
+    "A-attachment mix"
+   ],
+   "variants": [
+    {
+     "sku": "TAK-301",
+     "size": "25 reactions"
+    }
+   ],
+   "components": [],
+   "kit_of": null,
+   "buffer": null,
+   "attributes": [
+    {
+     "name": "reaction",
+     "value": "10 minutes at 60 °C"
+    },
+    {
+     "name": "components",
+     "value": "anti-KOD DNA polymerase antibody specific to KOD 3′→5′ exonuclease activity, Taq DNA polymerase"
+    },
+    {
+     "name": "purpose",
+     "value": "dA attachment for TA cloning of blunt KOD PCR products"
+    }
+   ],
+   "missing": [
+    "storage temperature"
+   ],
+   "retired": false
+  }
+ ]
+}
