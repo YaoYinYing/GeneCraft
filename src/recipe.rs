@@ -297,15 +297,6 @@ impl GelBuffer {
             GelBuffer::Tpe => 10.0,
         }
     }
-
-    /// One litre of the stock solution (Sambrook & Russell, Table 5-3).
-    pub fn stock_recipe(self) -> &'static str {
-        match self {
-            GelBuffer::Tae => "50× TAE (1 L): 242 g Tris base, 57.1 mL glacial acetic acid, 100 mL 0.5 M EDTA (pH 8.0)",
-            GelBuffer::Tbe => "5× TBE (1 L): 54 g Tris base, 27.5 g boric acid, 20 mL 0.5 M EDTA (pH 8.0)",
-            GelBuffer::Tpe => "10× TPE (1 L): 108 g Tris base, 15.5 mL 85% phosphoric acid, 40 mL 0.5 M EDTA (pH 8.0)",
-        }
-    }
 }
 
 /// Points raised by [`agarose_gel`] about the chosen gel (English keys, translated by the UI).
@@ -683,9 +674,6 @@ mod tests {
     #[test]
     fn gel_buffers_dilute_from_their_stocks_and_tbe_warns_about_ligation() {
         assert_eq!(GelBuffer::ALL.map(|b| b.dilution()), [50.0, 10.0, 10.0]);
-        assert!(GelBuffer::Tae.stock_recipe().contains("242 g Tris"));
-        assert!(GelBuffer::Tbe.stock_recipe().contains("27.5 g boric acid"));
-        assert!(GelBuffer::Tpe.stock_recipe().contains("15.5 mL 85% phosphoric acid"));
         // 5× TBE is diluted 10-fold to the 0.5× working solution: 50 mL of gel take 5 mL of stock
         let r = agarose_gel(&gel(500, 3000, 50.0, GelBuffer::Tbe)).unwrap();
         assert_eq!(r.buffer, GelBuffer::Tbe);
