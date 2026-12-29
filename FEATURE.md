@@ -231,6 +231,17 @@ project-format contract.
   fragment sizes, when fragments are over 60 kb (PFGE) or under 100 bp (polyacrylamide), for a
   fragile gel below 0.5 %, and for borate in TBE that inhibits ligation. The dialog is inputs
   and numbers only — no explanatory paragraphs.
+- **Hybridization Calculator** – **Actions → Hybridization Calculator…** (`--dialog probe`) gives
+  the melting temperature and working temperatures of a DNA oligonucleotide probe. Enter or
+  paste the probe sequence (the selected region of the open document prefills it), the Na⁺
+  concentration and the percentage of mismatched base pairs, and pick an equation:
+  **Bolton–McCarthy / Baldino** (`Tm = 81.5 + 16.6 log10[Na⁺] + 0.41 (%G+C) − 675/n − 1.0 m`,
+  stated for Na⁺ ≤ 0.5 M and 30–70 % G+C), **Guessmer (Hall et al.)** (`− 500/n − 1.0 m`, for
+  Na⁺ ≤ 1.0 M) or the **Wallace rule** (`2(A+T) + 4(G+C)`, 15–20 nt perfect duplexes at high
+  ionic strength; Sambrook & Russell, Molecular Cloning, 3rd ed., Chapter 10). The table
+  lists the length, G+C content, Tm, the hybridization temperature (Tm − 12 to Tm − 5 °C), the
+  stringent wash temperature (Tm − 5 °C) and amber warnings when the entered values fall
+  outside the stated limits of the chosen equation.
 - **Golden Gate assembly** – simulate a BsaI-type assembly from compatible fragments.
 - **Gibson assembly (homology cloning, In-Fusion / NEBuilder style)** – pick a circular or linear
   vector backbone and one or more inserts that share short homology arms (15–40 bp by default,

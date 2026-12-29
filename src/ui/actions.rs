@@ -1445,6 +1445,16 @@ impl App {
                 let st = super::recipe_dialog::RecipeState::new(self.active_ref());
                 self.dialog = Dialog::Recipe(Box::new(st));
             }
+            Action::OpenProbeDialog => {
+                // the selected region, when there is one, is the probe
+                let sel = self.active_ref().and_then(|doc| {
+                    let (s, e) = doc.selection?;
+                    let (s, e) = (s.min(doc.len()), e.min(doc.len()));
+                    (e > s).then(|| String::from_utf8_lossy(&doc.seq[s..e]).to_ascii_uppercase())
+                });
+                let st = super::probe_dialog::ProbeState::new(sel.as_deref().unwrap_or(""));
+                self.dialog = Dialog::Probe(Box::new(st));
+            }
             Action::OpenPropsDialog => {
                 if let Some(doc) = self.active_ref() {
                     self.dialog = Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna));

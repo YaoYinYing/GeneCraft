@@ -2796,3 +2796,43 @@ fn transl_table_is_recorded_but_not_applied() {
     let plain = genecraft::model::Feature::new(0, "plain", "CDS", 0, 12, 1, "#2b8f54");
     assert_eq!(plain.transl_table(), None);
 }
+
+#[test]
+fn hybridization_calculator_action_opens_the_probe_dialog_and_prefills_the_selection() {
+    use genecraft::probe::{ProbeTmModel, ProbeWarning};
+    use genecraft::ui::dialogs::Dialog;
+    let cx = ctx();
+    // no document, no selection: the dialog opens empty and reports the missing probe
+    let mut app = App::headless(vec![]);
+    app.apply(Action::OpenProbeDialog, &cx);
+    let st = match &mut app.dialog {
+        Dialog::Probe(st) => st,
+        _ => panic!("the Hybridization Calculator should be open"),
+    };
+    assert_eq!(st.eval().unwrap_err(), "Enter a probe sequence.");
+    st.seq = "acgt acgt acgt acgt acgt".into();
+    let r = st.eval().unwrap();
+    assert_eq!((r.length, r.gc_pct), (20, 50.0));
+    assert!((r.tm - 63.2529).abs() < 1e-3);
+    assert!(r.warnings.is_empty());
+    st.model = ProbeTmModel::Guessmer;
+    assert!((st.eval().unwrap().tm - 72.0029).abs() < 1e-3);
+    st.model = ProbeTmModel::Wallace;
+    st.na = "1".into();
+    assert_eq!(st.eval().unwrap().tm, 60.0);
+    st.mismatch = "10".into();
+    assert_eq!(st.eval().unwrap().warnings, vec![ProbeWarning::WallaceMismatch]);
+    // the selected region of the open document prefills the probe
+    let mut doc = pbad30();
+    doc.selection = Some((0, 20));
+    let mut app = App::headless(vec![doc]);
+    app.apply(Action::OpenProbeDialog, &cx);
+    let st = match &mut app.dialog {
+        Dialog::Probe(st) => st,
+        _ => panic!("the Hybridization Calculator should be open"),
+    };
+    let want: String = pbad30().seq[..20].iter().map(|b| (*b as char).to_ascii_uppercase()).collect();
+    assert_eq!(st.seq, want);
+    let r = st.eval().unwrap();
+    assert_eq!(r.length, 20);
+}

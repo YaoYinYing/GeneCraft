@@ -23,6 +23,7 @@ pub mod assemble_dialog;
 pub mod gateway_dialog;
 pub mod revtrans_dialog;
 pub mod recipe_dialog;
+pub mod probe_dialog;
 pub mod props_dialog;
 pub mod crispr_dialog;
 pub mod primer_db_dialog;
@@ -239,6 +240,8 @@ pub enum Action {
     OpenRevTransDialog,
     /// Open the Reaction Setup dialog (PCR master mix, ligation and agarose gel recipes).
     OpenRecipeDialog,
+    /// Open the Hybridization Calculator (probe Tm, hybridization and wash temperatures).
+    OpenProbeDialog,
     OpenPropsDialog,
     OpenCrisprDialog,
     OpenPrimerDbDialog,

@@ -31,6 +31,7 @@ pub enum Dialog {
     Gateway(super::gateway_dialog::GatewayState),
     RevTrans(super::revtrans_dialog::RevTransState),
     Recipe(Box<super::recipe_dialog::RecipeState>),
+    Probe(Box<super::probe_dialog::ProbeState>),
     Props(super::props_dialog::PropsState),
     Crispr(super::crispr_dialog::CrisprState),
     PrimerDb(Box<super::primer_db_dialog::PrimerDbState>),
@@ -408,6 +409,17 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
                     ui.add(egui::Label::new(egui::RichText::new(l).size(11.0).color(fg)).wrap());
                 }
             });
+    }
+
+    /// An amber warning line with the warning icon (diagnostics, gel and probe results).
+    pub fn warning_row(ui: &mut Ui, text: &str) {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let (ir, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
+            super::icons::paint(ui.painter(), egui::Rect::from_center_size(ir.center(), Vec2::splat(13.0)), super::icons::Icon::Warning, theme::AMBER());
+            ui.add(egui::Label::new(egui::RichText::new(text).size(11.0).color(theme::AMBER())).wrap());
+        });
     }
 
     // =====================================================================

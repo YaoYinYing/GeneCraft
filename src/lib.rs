@@ -26,6 +26,7 @@ pub mod orf;
 pub mod portal;
 pub mod primer_analysis;
 pub mod primer_design;
+pub mod probe;
 pub mod json;
 pub mod reagents;
 pub mod recipe;

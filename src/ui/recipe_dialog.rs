@@ -5,7 +5,7 @@
 //! inputs (volumes, reaction count, overage, DNA lengths and concentrations, fragment sizes and
 //! gel volume) and lays the recipe out as a pipetting table.
 
-use super::dialogs::{field_label, modal, status_box};
+use super::dialogs::{field_label, modal, status_box, warning_row};
 use super::theme;
 use super::Action;
 use eframe::egui::{self, RichText, Stroke, Ui};
@@ -291,17 +291,6 @@ fn ligation_tab(ui: &mut Ui, st: &mut RecipeState) {
         }
         Err(e) => status_box(ui, false, t("Ligation Recipe"), &[e]),
     }
-}
-
-/// An amber warning line with the same icon the PCR diagnostics use.
-fn warning_row(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        let (ir, _) = ui.allocate_exact_size(egui::Vec2::splat(13.0), egui::Sense::hover());
-        super::icons::paint(ui.painter(), egui::Rect::from_center_size(ir.center(), egui::Vec2::splat(13.0)), super::icons::Icon::Warning, theme::AMBER());
-        ui.add(egui::Label::new(RichText::new(text).size(11.0).color(theme::AMBER())).wrap());
-    });
 }
 
 /// Translates a gel warning; `pct` is the recommended percentage and `range` its resolution range.

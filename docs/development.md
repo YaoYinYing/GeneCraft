@@ -84,7 +84,8 @@ src/
   codon.rs           codon usage statistics
   revtrans.rs        reverse translation (back-translation): preferred-codon tables and document codon usage
   codon_opt.rs       codon optimization: synonymous swaps to remove restriction sites and homopolymer runs, CAI
-  recipe.rs          bench reaction recipes: PCR master mix and ligation volumes, pmol/ng conversion
+  recipe.rs          bench reaction recipes: PCR master mix, ligation and agarose gel volumes, pmol/ng conversion
+  probe.rs           DNA oligonucleotide probe Tm: Bolton–McCarthy/Baldino, guessmer and Wallace equations, hybridization and wash temperatures
   props.rs           sequence properties: base/amino-acid composition, MW, extinction, Tm, pI, charge
   crispr.rs          CRISPR guide design: PAM scanning on both strands, heuristic score, off-target count
   primer_db.rs       personal primer database: primers.tsv storage, search, binding sites on a sequence
@@ -140,6 +141,7 @@ src/
     protein_tools_dialog.rs  Protein Tools dialog: local protein properties, motif search, SDS-PAGE / native PAGE simulation
     revtrans_dialog.rs  Reverse Translation (back-translation) dialog: preferred-codon tables or document codon usage, codon optimization
     recipe_dialog.rs Reaction Setup dialog: PCR master mix, ligation and agarose gel bench recipes
+    probe_dialog.rs  Hybridization Calculator dialog: DNA probe Tm, hybridization and wash temperatures
     seq_view.rs      sequence view: bases, rulers, translations, restriction sites, feature and primer bands
     snapgene_sync_dialog.rs  SnapGene Sync dialog: scan a SnapGene folder, list new / changed / up-to-date files and import them
     tables.rs        tabular views: Enzymes, Features, Primers, History, Gel

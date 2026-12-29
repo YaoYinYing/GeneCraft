@@ -415,6 +415,9 @@ impl App {
             "recipe" | "recipes" | "reaction_setup" | "reaction" | "pcr_mix" | "pcr_master_mix" | "ligation" => {
                 Dialog::Recipe(Box::new(super::recipe_dialog::RecipeState::new(self.docs.get(ai))))
             }
+            "probe" | "hybrid" | "hybridization" | "hybridisation" | "probe_tm" | "hybridization_calculator" => {
+                Dialog::Probe(Box::new(super::probe_dialog::ProbeState::new("")))
+            }
             "props" | "properties" | "sequence_properties" | "seqprops" | "props_dna" => match self.docs.get(ai) {
                 Some(doc) => Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna)),
                 None => Dialog::None,
@@ -1208,6 +1211,10 @@ impl App {
             actions.push(Action::OpenRecipeDialog);
             ui.close_menu();
         }
+        if ui.button(tr("Hybridization Calculator…")).clicked() {
+            actions.push(Action::OpenProbeDialog);
+            ui.close_menu();
+        }
         if ui.add_enabled(has_doc, egui::Button::new(tr("Golden Gate Assembly…"))).clicked() {
             actions.push(Action::OpenGgDialog);
             ui.close_menu();
@@ -1680,6 +1687,10 @@ impl App {
                                 actions.push(Action::OpenRecipeDialog);
                                 ui.close_menu();
                             }
+                            if ui.button(tr("Hybridization Calculator…")).clicked() {
+                                actions.push(Action::OpenProbeDialog);
+                                ui.close_menu();
+                            }
                             if ui.add_enabled(en, egui::Button::new(tr("CRISPR Guide Design…"))).clicked() {
                                 actions.push(Action::OpenCrisprDialog);
                                 ui.close_menu();
@@ -2132,6 +2143,7 @@ impl App {
             Dialog::Gateway(st) => super::gateway_dialog::gateway_dialog(ctx, st, &mut dacts),
             Dialog::RevTrans(st) => super::revtrans_dialog::revtrans_dialog(ctx, st, &mut dacts),
             Dialog::Recipe(st) => super::recipe_dialog::recipe_dialog(ctx, st, &mut dacts),
+            Dialog::Probe(st) => super::probe_dialog::probe_dialog(ctx, st, &mut dacts),
             Dialog::Props(st) => match self.docs.get(ai) {
                 Some(doc) => super::props_dialog::props_dialog(ctx, st, doc, &mut dacts),
                 None => false,
