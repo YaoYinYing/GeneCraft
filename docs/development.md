@@ -139,7 +139,7 @@ src/
     props_dialog.rs  Sequence Properties dialog: physico-chemical properties of DNA and protein sequences
     protein_tools_dialog.rs  Protein Tools dialog: local protein properties, motif search, SDS-PAGE / native PAGE simulation
     revtrans_dialog.rs  Reverse Translation (back-translation) dialog: preferred-codon tables or document codon usage, codon optimization
-    recipe_dialog.rs Reaction Setup dialog: PCR master mix and ligation bench recipes
+    recipe_dialog.rs Reaction Setup dialog: PCR master mix, ligation and agarose gel bench recipes
     seq_view.rs      sequence view: bases, rulers, translations, restriction sites, feature and primer bands
     snapgene_sync_dialog.rs  SnapGene Sync dialog: scan a SnapGene folder, list new / changed / up-to-date files and import them
     tables.rs        tabular views: Enzymes, Features, Primers, History, Gel

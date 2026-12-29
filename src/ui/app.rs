@@ -1204,7 +1204,7 @@ impl App {
             actions.push(Action::OpenPcrDialog);
             ui.close_menu();
         }
-        if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation)…")).clicked() {
+        if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation, Agarose Gel)…")).clicked() {
             actions.push(Action::OpenRecipeDialog);
             ui.close_menu();
         }
@@ -1676,7 +1676,7 @@ impl App {
                                 actions.push(Action::OpenPropsDialog);
                                 ui.close_menu();
                             }
-                            if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation)…")).clicked() {
+                            if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation, Agarose Gel)…")).clicked() {
                                 actions.push(Action::OpenRecipeDialog);
                                 ui.close_menu();
                             }

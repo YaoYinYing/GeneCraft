@@ -1,4 +1,5 @@
-//! Bench reaction recipes: the volumes to pipette for a PCR master mix and for a ligation.
+//! Bench reaction recipes: the volumes to pipette for a PCR master mix, a ligation and an
+//! agarose gel.
 //!
 //! Standard molecular-biology bench arithmetic:
 //!
@@ -10,6 +11,11 @@
 //!   (400 U/µL) 1 µL, vector and insert DNA at the chosen insert : vector molar ratio,
 //!   water to volume. With 1 bp of double-stranded DNA taken as 660 g/mol,
 //!   `pmol = ng × 1000 / (bp × 660)` and `insert ng = vector ng × ratio × insert bp / vector bp`.
+//! * **Agarose gel**, per gel of `V` mL at `p` % (w/v): `p × V / 100` g agarose dissolved in
+//!   `V` mL of 1× buffer (`V / dilution` mL of stock, water to `V` mL), ethidium bromide at
+//!   0.5 µg/mL final from a 10 mg/mL stock (0.05 µL per mL of gel), 6× loading buffer at 0.20
+//!   volumes of the sample and 1–5 V/cm between the electrodes. The agarose percentage is read
+//!   from the fragment sizes (Sambrook & Russell, Molecular Cloning, 3rd ed., Table 5-5).
 
 /// Average molar mass of one base pair of double-stranded DNA, g/mol.
 pub const BP_MW: f64 = 660.0;
@@ -235,6 +241,198 @@ pub fn ligation_setup(input: &LigationInput) -> Result<LigationRecipe, &'static 
     })
 }
 
+/// Range of separation of linear DNA molecules in gels of standard low-EEO agarose
+/// (Sambrook & Russell, Molecular Cloning, 3rd ed., Table 5-5):
+/// agarose % (w/v), smallest and largest fragment, bp.
+pub const AGAROSE_TABLE: [(f64, u32, u32); 7] = [
+    (0.3, 5_000, 60_000),
+    (0.6, 1_000, 20_000),
+    (0.7, 800, 10_000),
+    (0.9, 500, 7_000),
+    (1.2, 400, 6_000),
+    (1.5, 200, 3_000),
+    (2.0, 100, 2_000),
+];
+
+/// Ethidium bromide stock concentration, mg/mL, and the working concentration in the gel, µg/mL.
+pub const ETBR_STOCK_MG_ML: f64 = 10.0;
+pub const ETBR_WORKING_UG_ML: f64 = 0.5;
+/// 6× gel-loading buffer added per sample, as a fraction of the sample volume.
+pub const LOADING_BUFFER_VOLUMES: f64 = 0.20;
+
+/// Electrophoresis buffers for native double-stranded DNA (Sambrook & Russell, Table 5-3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GelBuffer {
+    Tae,
+    Tbe,
+    Tpe,
+}
+
+impl GelBuffer {
+    pub const ALL: [GelBuffer; 3] = [GelBuffer::Tae, GelBuffer::Tbe, GelBuffer::Tpe];
+
+    /// Name with the working concentration, e.g. `TAE (1×)`.
+    pub fn name(self) -> &'static str {
+        match self {
+            GelBuffer::Tae => "TAE (1×)",
+            GelBuffer::Tbe => "TBE (0.5×)",
+            GelBuffer::Tpe => "TPE (1×)",
+        }
+    }
+
+    /// The stock solution the working buffer is diluted from, e.g. `50× TAE stock`.
+    pub fn stock_name(self) -> &'static str {
+        match self {
+            GelBuffer::Tae => "50× TAE stock",
+            GelBuffer::Tbe => "5× TBE stock",
+            GelBuffer::Tpe => "10× TPE stock",
+        }
+    }
+
+    /// Stock : working dilution factor (50× TAE is diluted 50-fold to 1×; 5× TBE 10-fold to 0.5×).
+    pub fn dilution(self) -> f64 {
+        match self {
+            GelBuffer::Tae => 50.0,
+            GelBuffer::Tbe => 10.0,
+            GelBuffer::Tpe => 10.0,
+        }
+    }
+
+    /// One litre of the stock solution (Sambrook & Russell, Table 5-3).
+    pub fn stock_recipe(self) -> &'static str {
+        match self {
+            GelBuffer::Tae => "50× TAE (1 L): 242 g Tris base, 57.1 mL glacial acetic acid, 100 mL 0.5 M EDTA (pH 8.0)",
+            GelBuffer::Tbe => "5× TBE (1 L): 54 g Tris base, 27.5 g boric acid, 20 mL 0.5 M EDTA (pH 8.0)",
+            GelBuffer::Tpe => "10× TPE (1 L): 108 g Tris base, 15.5 mL 85% phosphoric acid, 40 mL 0.5 M EDTA (pH 8.0)",
+        }
+    }
+}
+
+/// Points raised by [`agarose_gel`] about the chosen gel (English keys, translated by the UI).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GelWarning {
+    /// No agarose percentage in the table resolves both fragment sizes.
+    NotCovered,
+    /// The largest fragment is longer than about 60 kb.
+    AboveRange,
+    /// The smallest fragment is shorter than about 100 bp.
+    BelowRange,
+    /// Below 0.5 % agarose, which is fragile.
+    Fragile,
+    /// TBE: borate inhibits ligation and glass-bead purification.
+    Borate,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgaroseGelInput {
+    /// Smallest fragment to resolve, bp.
+    pub min_bp: u32,
+    /// Largest fragment to resolve, bp.
+    pub max_bp: u32,
+    /// Gel volume, mL.
+    pub gel_ml: f64,
+    pub buffer: GelBuffer,
+    /// Distance between the electrodes, cm.
+    pub electrode_cm: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgaroseGelRecipe {
+    /// Recommended agarose concentration, % (w/v).
+    pub percent: f64,
+    /// Range of separation of that concentration (Table 5-5), bp: smallest and largest fragment.
+    pub range_bp: (u32, u32),
+    /// True when both fragment sizes fall inside [`Self::range_bp`].
+    pub covered: bool,
+    /// Agarose to weigh, g.
+    pub agarose_g: f64,
+    pub gel_ml: f64,
+    pub buffer: GelBuffer,
+    /// Buffer stock to measure, mL.
+    pub stock_ml: f64,
+    /// Water to make the gel volume, mL.
+    pub water_ml: f64,
+    /// Ethidium bromide (10 mg/mL stock) for 0.5 µg/mL, µL.
+    pub etbr_ul: f64,
+    pub electrode_cm: f64,
+    /// Voltage at 1 V/cm and at 5 V/cm, the recommended 1–5 V/cm range, V.
+    pub volts_low: f64,
+    pub volts_high: f64,
+    pub warnings: Vec<GelWarning>,
+}
+
+/// The agarose concentration (index into [`AGAROSE_TABLE`]) that best resolves `min_bp..=max_bp`:
+/// the lowest percentage whose range covers both sizes or, when none does, the one whose range
+/// misses them by the smallest factor.
+pub fn pick_agarose(min_bp: u32, max_bp: u32) -> usize {
+    let mut best = (f64::INFINITY, 0usize);
+    for (i, &(_, lo, hi)) in AGAROSE_TABLE.iter().enumerate() {
+        let mut miss = 0.0f64;
+        if lo > min_bp {
+            miss += (lo as f64 / min_bp as f64).ln();
+        }
+        if hi < max_bp {
+            miss += (max_bp as f64 / hi as f64).ln();
+        }
+        // a strict improvement only, so equal misses keep the lowest concentration
+        if miss < best.0 - 1e-12 {
+            best = (miss, i);
+        }
+    }
+    best.1
+}
+
+/// Casting and running recipe for a horizontal agarose gel.
+pub fn agarose_gel(input: &AgaroseGelInput) -> Result<AgaroseGelRecipe, &'static str> {
+    if input.min_bp == 0 || input.max_bp == 0 {
+        return Err("Enter the fragment sizes in bp.");
+    }
+    if input.min_bp > input.max_bp {
+        return Err("The largest fragment must be at least as long as the smallest.");
+    }
+    if !(input.gel_ml >= 5.0 && input.gel_ml <= 5000.0) {
+        return Err("Enter a gel volume between 5 and 5000 mL.");
+    }
+    if !(input.electrode_cm >= 1.0 && input.electrode_cm <= 200.0) {
+        return Err("Enter an electrode spacing between 1 and 200 cm.");
+    }
+    let (percent, lo, hi) = AGAROSE_TABLE[pick_agarose(input.min_bp, input.max_bp)];
+    let covered = input.min_bp >= lo && input.max_bp <= hi;
+    let mut warnings = Vec::new();
+    if input.max_bp > 60_000 {
+        warnings.push(GelWarning::AboveRange);
+    }
+    if input.min_bp < 100 {
+        warnings.push(GelWarning::BelowRange);
+    }
+    if !covered && warnings.is_empty() {
+        warnings.push(GelWarning::NotCovered);
+    }
+    if percent < 0.5 {
+        warnings.push(GelWarning::Fragile);
+    }
+    if input.buffer == GelBuffer::Tbe {
+        warnings.push(GelWarning::Borate);
+    }
+    let stock_ml = round_to(input.gel_ml / input.buffer.dilution(), 3);
+    Ok(AgaroseGelRecipe {
+        percent,
+        range_bp: (lo, hi),
+        covered,
+        agarose_g: round_to(percent * input.gel_ml / 100.0, 3),
+        gel_ml: input.gel_ml,
+        buffer: input.buffer,
+        stock_ml,
+        water_ml: round_to(input.gel_ml - stock_ml, 3),
+        // C1V1 = C2V2: 0.5 µg/mL from 10 mg/mL is 0.05 µL of stock per mL of gel
+        etbr_ul: round_to(input.gel_ml * ETBR_WORKING_UG_ML / (ETBR_STOCK_MG_ML * 1000.0) * 1000.0, 2),
+        electrode_cm: input.electrode_cm,
+        volts_low: round_to(input.electrode_cm * 1.0, 2),
+        volts_high: round_to(input.electrode_cm * 5.0, 2),
+        warnings,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -412,5 +610,115 @@ mod tests {
         let mut r5 = base.clone();
         r5.ratio = 5.0;
         assert!((ligation_setup(&r5).unwrap().insert_ng - 150.0).abs() < 1e-9);
+    }
+
+    fn gel(min_bp: u32, max_bp: u32, gel_ml: f64, buffer: GelBuffer) -> AgaroseGelInput {
+        AgaroseGelInput { min_bp, max_bp, gel_ml, buffer, electrode_cm: 20.0 }
+    }
+
+    #[test]
+    fn agarose_gel_for_a_typical_mini_gel() {
+        // 500 bp to 3 kb: 0.9 % agarose resolves 0.5–7 kb; a 50 mL gel of 1× TAE
+        let r = agarose_gel(&gel(500, 3000, 50.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.percent, 0.9);
+        assert_eq!(r.range_bp, (500, 7000));
+        assert!(r.covered);
+        assert_eq!(r.agarose_g, 0.45);
+        assert_eq!(r.stock_ml, 1.0);
+        assert_eq!(r.water_ml, 49.0);
+        assert_eq!(r.etbr_ul, 2.5);
+        assert_eq!((r.volts_low, r.volts_high), (20.0, 100.0));
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        // the gel volume is the buffer volume: stock + water
+        let r = agarose_gel(&gel(500, 3000, 30.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.agarose_g, 0.27);
+        assert!((r.stock_ml + r.water_ml - 30.0).abs() < 1e-9);
+        assert_eq!(r.stock_ml, 0.6);
+        assert_eq!(r.water_ml, 29.4);
+        assert_eq!(r.etbr_ul, 1.5);
+        // a longer electrode spacing needs more volts for the same V/cm
+        let mut wide = gel(500, 3000, 50.0, GelBuffer::Tae);
+        wide.electrode_cm = 30.0;
+        let r = agarose_gel(&wide).unwrap();
+        assert_eq!((r.volts_low, r.volts_high), (30.0, 150.0));
+    }
+
+    #[test]
+    fn agarose_percentage_follows_the_resolution_table() {
+        // the lowest percentage that covers both sizes wins: 1–5 kb is inside 0.6 % (1–20 kb)
+        assert_eq!(AGAROSE_TABLE[pick_agarose(500, 3000)].0, 0.9);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(1000, 5000)].0, 0.6);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(1000, 15000)].0, 0.6);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(1000, 20000)].0, 0.6);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(4000, 8000)].0, 0.6);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(400, 6000)].0, 1.2);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(200, 800)].0, 1.5);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(100, 500)].0, 2.0);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(100, 2000)].0, 2.0);
+        assert_eq!(AGAROSE_TABLE[pick_agarose(8000, 40000)].0, 0.3);
+        // exact table boundaries are covered
+        let r = agarose_gel(&gel(100, 2000, 50.0, GelBuffer::Tae)).unwrap();
+        assert!(r.covered && r.warnings.is_empty(), "{:?}", r.warnings);
+        let r = agarose_gel(&gel(5000, 60_000, 50.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.percent, 0.3);
+        assert!(r.covered);
+        assert_eq!(r.warnings, vec![GelWarning::Fragile], "0.3 % is fragile, but 60 kb is still in range");
+        // no single percentage covers 150 bp to 2.5 kb: 2.0 % (0.1–2 kb) misses by the least
+        let r = agarose_gel(&gel(150, 2500, 50.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.percent, 2.0);
+        assert_eq!(r.range_bp, (100, 2000));
+        assert!(!r.covered);
+        assert_eq!(r.warnings, vec![GelWarning::NotCovered]);
+        // beyond the table: over 60 kb needs PFGE, under 100 bp a polyacrylamide gel
+        let r = agarose_gel(&gel(5000, 100_000, 50.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.percent, 0.3);
+        assert!(r.warnings.contains(&GelWarning::AboveRange));
+        assert!(!r.warnings.contains(&GelWarning::NotCovered));
+        let r = agarose_gel(&gel(50, 300, 50.0, GelBuffer::Tae)).unwrap();
+        assert_eq!(r.percent, 2.0);
+        assert!(r.warnings.contains(&GelWarning::BelowRange));
+        assert!(!r.warnings.contains(&GelWarning::NotCovered));
+    }
+
+    #[test]
+    fn gel_buffers_dilute_from_their_stocks_and_tbe_warns_about_ligation() {
+        assert_eq!(GelBuffer::ALL.map(|b| b.dilution()), [50.0, 10.0, 10.0]);
+        assert!(GelBuffer::Tae.stock_recipe().contains("242 g Tris"));
+        assert!(GelBuffer::Tbe.stock_recipe().contains("27.5 g boric acid"));
+        assert!(GelBuffer::Tpe.stock_recipe().contains("15.5 mL 85% phosphoric acid"));
+        // 5× TBE is diluted 10-fold to the 0.5× working solution: 50 mL of gel take 5 mL of stock
+        let r = agarose_gel(&gel(500, 3000, 50.0, GelBuffer::Tbe)).unwrap();
+        assert_eq!(r.buffer, GelBuffer::Tbe);
+        assert_eq!(r.stock_ml, 5.0);
+        assert_eq!(r.water_ml, 45.0);
+        assert_eq!(r.etbr_ul, 2.5);
+        assert_eq!(r.warnings, vec![GelWarning::Borate]);
+        // 10× TPE is diluted 10-fold to 1× as well
+        let r = agarose_gel(&gel(500, 3000, 50.0, GelBuffer::Tpe)).unwrap();
+        assert_eq!((r.stock_ml, r.water_ml), (5.0, 45.0));
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        // a 0.6 % TBE gel for 1.5–15 kb fragments carries only the borate warning
+        let r = agarose_gel(&gel(1500, 15000, 100.0, GelBuffer::Tbe)).unwrap();
+        assert_eq!(r.percent, 0.6);
+        assert!(r.covered);
+        assert_eq!((r.agarose_g, r.stock_ml, r.water_ml, r.etbr_ul), (0.6, 10.0, 90.0, 5.0));
+        assert_eq!(r.warnings, vec![GelWarning::Borate]);
+        // a 0.3 % TBE gel is fragile as well as borate-buffered
+        let r = agarose_gel(&gel(20_000, 40_000, 100.0, GelBuffer::Tbe)).unwrap();
+        assert_eq!(r.percent, 0.3);
+        assert_eq!(r.warnings, vec![GelWarning::Fragile, GelWarning::Borate]);
+    }
+
+    #[test]
+    fn agarose_gel_rejects_bad_input() {
+        let bad = |f: &dyn Fn(&mut AgaroseGelInput)| { let mut i = gel(500, 3000, 50.0, GelBuffer::Tae); f(&mut i); agarose_gel(&i).unwrap_err() };
+        assert_eq!(bad(&|i| i.min_bp = 0), "Enter the fragment sizes in bp.");
+        assert_eq!(bad(&|i| i.max_bp = 0), "Enter the fragment sizes in bp.");
+        assert_eq!(bad(&|i| i.min_bp = 4000), "The largest fragment must be at least as long as the smallest.");
+        assert_eq!(bad(&|i| i.gel_ml = 2.0), "Enter a gel volume between 5 and 5000 mL.");
+        assert_eq!(bad(&|i| i.gel_ml = f64::NAN), "Enter a gel volume between 5 and 5000 mL.");
+        assert_eq!(bad(&|i| i.gel_ml = 9000.0), "Enter a gel volume between 5 and 5000 mL.");
+        assert_eq!(bad(&|i| i.electrode_cm = 0.0), "Enter an electrode spacing between 1 and 200 cm.");
+        assert_eq!(bad(&|i| i.electrode_cm = f64::INFINITY), "Enter an electrode spacing between 1 and 200 cm.");
     }
 }

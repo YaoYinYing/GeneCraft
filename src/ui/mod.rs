@@ -237,7 +237,7 @@ pub enum Action {
     SyncSnapGeneData(std::path::PathBuf),
     OpenGatewayDialog,
     OpenRevTransDialog,
-    /// Open the Reaction Setup dialog (PCR master mix and ligation recipes).
+    /// Open the Reaction Setup dialog (PCR master mix, ligation and agarose gel recipes).
     OpenRecipeDialog,
     OpenPropsDialog,
     OpenCrisprDialog,

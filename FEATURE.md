@@ -207,7 +207,7 @@ project-format contract.
   ligation product with features and primers carried over.
 - **PCR** – pick a template and primers, check annealing and product size, add 5′ tails, save
   edited primers back to the document.
-- **Reaction Setup (bench recipes)** – **Actions → Reaction Setup (PCR Master Mix, Ligation)…**
+- **Reaction Setup (bench recipes)** – **Actions → Reaction Setup (PCR Master Mix, Ligation, Agarose Gel)…**
   (`--dialog recipe`) turns the in-silico design into pipetting volumes. The **PCR master mix**
   tab takes the reaction volume (20, 25 or 50 µL), the number of reactions and an overage and
   lists every component per reaction and in total: 10× PCR buffer, dNTP mix (0.2 mM each),
@@ -219,7 +219,18 @@ project-format contract.
   8:1) and the stock concentrations: insert ng = vector ng × ratio × insert bp / vector bp,
   pmol (pmol = ng × 1000 / (bp × 660)), the µL of vector, insert, 10× ligase buffer, ligase and
   water to volume, a dilution hint when a DNA volume is below 1 µL, and a warning when the DNA
-  overfills the reaction.
+  overfills the reaction. The **Agarose gel** tab casts and runs a horizontal gel from the
+  smallest and largest fragment, the gel volume, the buffer (TAE 1×, TBE 0.5× or TPE 1×) and
+  the electrode spacing: it recommends the agarose percentage from the standard low-EEO
+  resolution table (Sambrook & Russell, Table 5-5: 0.3 % for 5–60 kb, 0.6 % for
+  1–20 kb, 0.7 % for 0.8–10 kb, 0.9 % for 0.5–7 kb, 1.2 % for 0.4–6 kb, 1.5 % for 0.2–3 kb,
+  2.0 % for 0.1–2 kb) and lists the agarose to weigh, the stock and water to make the volume
+  (50× TAE, 5× TBE or 10× TPE diluted from the one-litre stock recipes), ethidium bromide
+  (0.5 µg/mL final from a 10 mg/mL stock, added at 55 °C), the 1–5 V/cm running voltage for the
+  electrode spacing, 6× loading buffer (0.2 volumes), dye fronts, loading limits and the stock
+  recipes, with warnings when no single percentage resolves both fragment sizes, when fragments
+  are over 60 kb (PFGE) or under 100 bp (polyacrylamide), for a fragile gel below 0.5 %, and
+  for borate in TBE that inhibits ligation and glass-bead purification.
 - **Golden Gate assembly** – simulate a BsaI-type assembly from compatible fragments.
 - **Gibson assembly (homology cloning, In-Fusion / NEBuilder style)** – pick a circular or linear
   vector backbone and one or more inserts that share short homology arms (15–40 bp by default,

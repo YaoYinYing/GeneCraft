@@ -1,8 +1,9 @@
-//! Reaction Setup dialog: bench recipes for the PCR master mix and the ligation reaction.
+//! Reaction Setup dialog: bench recipes for the PCR master mix, the ligation reaction and an
+//! agarose gel.
 //!
 //! The numbers come from the pure [`genecraft::recipe`] module; this dialog only edits the
-//! inputs (volumes, reaction count, overage, DNA lengths and concentrations) and lays the recipe
-//! out as a pipetting table.
+//! inputs (volumes, reaction count, overage, DNA lengths and concentrations, fragment sizes and
+//! gel volume) and lays the recipe out as a pipetting table.
 
 use super::dialogs::{field_label, modal, status_box};
 use super::theme;
@@ -10,7 +11,7 @@ use super::Action;
 use eframe::egui::{self, RichText, Stroke, Ui};
 use genecraft::i18n::{t, tf};
 use genecraft::model::DnaDoc;
-use genecraft::recipe::{self, LigationInput, LigationRecipe, PcrMix};
+use genecraft::recipe::{self, AgaroseGelInput, AgaroseGelRecipe, GelBuffer, GelWarning, LigationInput, LigationRecipe, PcrMix};
 use genecraft::sequtil::fmt_int;
 
 /// Reaction volumes offered on the PCR tab, µL.
@@ -22,6 +23,7 @@ pub const RATIOS: [f64; 4] = [1.0, 3.0, 5.0, 8.0];
 pub enum RecipeTab {
     Pcr,
     Ligation,
+    AgaroseGel,
 }
 
 pub struct RecipeState {
@@ -36,6 +38,12 @@ pub struct RecipeState {
     pub vec_stock: String,
     pub ins_stock: String,
     pub lig_vol: String,
+    /// Agarose gel tab: fragment sizes to resolve, gel volume, buffer and electrode spacing.
+    pub min_bp: String,
+    pub max_bp: String,
+    pub gel_ml: String,
+    pub gel_buffer: GelBuffer,
+    pub electrode_cm: String,
 }
 
 impl RecipeState {
@@ -53,6 +61,11 @@ impl RecipeState {
             vec_stock: "50".to_string(),
             ins_stock: "50".to_string(),
             lig_vol: "20".to_string(),
+            min_bp: "500".to_string(),
+            max_bp: "3000".to_string(),
+            gel_ml: "50".to_string(),
+            gel_buffer: GelBuffer::Tae,
+            electrode_cm: "20".to_string(),
         }
     }
 
@@ -88,6 +101,18 @@ impl RecipeState {
         };
         recipe::ligation_setup(&input).map_err(|e| t(e).to_string())
     }
+
+    /// The agarose gel recipe for the entered parameters (error text already translated).
+    pub fn agarose_gel(&self) -> Result<AgaroseGelRecipe, String> {
+        let input = AgaroseGelInput {
+            min_bp: parse_u32(&self.min_bp),
+            max_bp: parse_u32(&self.max_bp),
+            gel_ml: parse_num(&self.gel_ml),
+            buffer: self.gel_buffer,
+            electrode_cm: parse_num(&self.electrode_cm),
+        };
+        recipe::agarose_gel(&input).map_err(|e| t(e).to_string())
+    }
 }
 
 fn parse_num(s: &str) -> f64 {
@@ -96,6 +121,10 @@ fn parse_num(s: &str) -> f64 {
 
 fn parse_bp(s: &str) -> usize {
     s.trim().replace(',', "").parse::<usize>().unwrap_or(0)
+}
+
+fn parse_u32(s: &str) -> u32 {
+    s.trim().replace(',', "").parse::<u32>().unwrap_or(0)
 }
 
 /// A DNA amount or concentration: at most two decimals, no trailing zeros.
@@ -284,6 +313,144 @@ fn ligation_tab(ui: &mut Ui, st: &mut RecipeState) {
     }
 }
 
+/// An amber warning line with the same icon the PCR diagnostics use.
+fn warning_row(ui: &mut Ui, text: &str) {
+    ui.add_space(4.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        let (ir, _) = ui.allocate_exact_size(egui::Vec2::splat(13.0), egui::Sense::hover());
+        super::icons::paint(ui.painter(), egui::Rect::from_center_size(ir.center(), egui::Vec2::splat(13.0)), super::icons::Icon::Warning, theme::AMBER());
+        ui.add(egui::Label::new(RichText::new(text).size(11.0).color(theme::AMBER())).wrap());
+    });
+}
+
+/// Translates a gel warning; `pct` is the recommended percentage and `range` its resolution range.
+fn gel_warning_text(w: GelWarning, r: &AgaroseGelRecipe, pct: &str) -> String {
+    let lo = fmt_int(r.range_bp.0 as usize);
+    let hi = fmt_int(r.range_bp.1 as usize);
+    match w {
+        GelWarning::NotCovered => tf(
+            "No single agarose percentage resolves both fragment sizes: {} % resolves {}–{} bp — run two gels, or accept poor resolution at one end.",
+            &[pct, &lo, &hi],
+        ),
+        GelWarning::AboveRange => t("Fragments longer than about 60 kb do not separate in standard agarose gels — use pulsed-field gel electrophoresis.").to_string(),
+        GelWarning::BelowRange => t("Fragments shorter than about 100 bp are better resolved on polyacrylamide gels.").to_string(),
+        GelWarning::Fragile => tf(
+            "A {} % agarose gel is fragile: pour it on a supporting 1 % agarose gel without wells, or handle it with care.",
+            &[pct],
+        ),
+        GelWarning::Borate => t("Borate in TBE inhibits ligation and glass-bead DNA purification — use TAE when fragments will be recovered from the gel or ligated.").to_string(),
+    }
+}
+
+fn agarose_tab(ui: &mut Ui, st: &mut RecipeState) {
+    ui.add(
+        egui::Label::new(
+            RichText::new(t(
+                "Cast and run a horizontal agarose gel: the agarose percentage for the fragment sizes (Sambrook & Russell, Table 5-5), the gel mix, ethidium bromide, loading buffer and running voltage.",
+            ))
+            .size(11.5)
+            .color(theme::TEXT_MUTED()),
+        )
+        .wrap(),
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        field_label(ui, t("Smallest band (bp)"));
+        theme::text_edit(ui, &mut st.min_bp, "500", 56.0);
+        field_label(ui, t("Largest band (bp)"));
+        theme::text_edit(ui, &mut st.max_bp, "3000", 56.0);
+        ui.add_space(10.0);
+        field_label(ui, t("Gel volume (mL)"));
+        theme::text_edit(ui, &mut st.gel_ml, "50", 46.0);
+        ui.add_space(10.0);
+        field_label(ui, t("Buffer"));
+        egui::ComboBox::from_id_salt("recipe_gel_buffer")
+            .width(110.0)
+            .selected_text(RichText::new(t(st.gel_buffer.name())).size(12.0))
+            .show_ui(ui, |ui| {
+                for b in GelBuffer::ALL {
+                    ui.selectable_value(&mut st.gel_buffer, b, RichText::new(t(b.name())).size(12.0));
+                }
+            });
+    });
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        field_label(ui, t("Electrode spacing (cm)"));
+        theme::text_edit(ui, &mut st.electrode_cm, "20", 46.0);
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(t("Gel 3–5 mm thick: a 7 × 10 cm tray takes about 20–35 mL, a 15 × 15 cm tray about 70–110 mL."))
+                    .size(11.0)
+                    .color(theme::TEXT_FAINT()),
+            )
+            .wrap(),
+        );
+    });
+    ui.add_space(8.0);
+    match st.agarose_gel() {
+        Ok(r) => {
+            let pct = format!("{:.1}", r.percent);
+            let range_lo = fmt_int(r.range_bp.0 as usize);
+            let range_hi = fmt_int(r.range_bp.1 as usize);
+            egui::Grid::new("recipe_gel_grid").num_columns(3).spacing([26.0, 4.0]).show(ui, |ui| {
+                header(ui, &[&t("Component"), &t("Amount"), &t("Notes")]);
+                let row = |ui: &mut Ui, name: String, amount: String, note: String| {
+                    ui.label(RichText::new(name).size(12.0).color(theme::TEXT()));
+                    ui.label(RichText::new(amount).monospace().size(12.0).color(theme::TEXT()));
+                    ui.label(RichText::new(note).size(11.0).color(theme::TEXT_MUTED()));
+                    ui.end_row();
+                };
+                row(
+                    ui,
+                    t("Agarose powder").to_string(),
+                    format!("{} g", recipe::fmt_ul(r.agarose_g)),
+                    tf("{} % (w/v) · resolves {}–{} bp", &[&pct, &range_lo, &range_hi]),
+                );
+                row(
+                    ui,
+                    t(r.buffer.stock_name()).to_string(),
+                    format!("{} mL", recipe::fmt_ul(r.stock_ml)),
+                    tf("diluted to {} mL with water (1× working buffer)", &[&recipe::fmt_ul(r.gel_ml)]),
+                );
+                row(ui, t("Water").to_string(), format!("{} mL", recipe::fmt_ul(r.water_ml)), String::new());
+                row(
+                    ui,
+                    t("Ethidium bromide (10 mg/mL)").to_string(),
+                    format!("{} µL", recipe::fmt_ul(r.etbr_ul)),
+                    tf("{} µg/mL final · add at 55 °C", &[&recipe::fmt_ul(recipe::ETBR_WORKING_UG_ML)]),
+                );
+            });
+            ui.add_space(8.0);
+            let mut lines = vec![
+                t("Heat the agarose suspension until no translucent specks remain (use a flask at least twice the buffer volume), cool to 55 °C, add the ethidium bromide, pour a 3–5 mm thick gel and let it set for 30–45 min at room temperature.").to_string(),
+                t("Cover the set gel with 1× running buffer to a depth of about 1 mm; use the same batch of buffer in the tank and in the gel.").to_string(),
+                tf(
+                    "Run at 1–5 V/cm measured between the electrodes: {}–{} V at {} cm spacing ({} V = 5 V/cm).",
+                    &[&recipe::fmt_ul(r.volts_low), &recipe::fmt_ul(r.volts_high), &recipe::fmt_ul(r.electrode_cm), &recipe::fmt_ul(r.volts_high)],
+                ),
+            ];
+            if parse_u32(&st.max_bp) > 2000 {
+                lines.push(t("For fragments over 2 kb stay near the low end of the 1–5 V/cm range — high voltage makes large fragments trail and smear.").to_string());
+            }
+            lines.push(tf(
+                "Add 0.2 volumes of 6× loading buffer to each sample ({} µL per {} µL sample); a 1.5 × 0.5 × 0.15 cm slot holds about 40 µL.",
+                &["2", "10"],
+            ));
+            lines.push(t("Load size standards on both sides of the gel; do not load more than 500 ng of DNA in a 0.5-cm-wide band.").to_string());
+            lines.push(t("Bromophenol blue migrates with about 300 bp and xylene cyanol with about 4 kb linear double-stranded DNA in 0.5× TBE (0.5–1.4 % gels).").to_string());
+            lines.push(t("Ethidium bromide shows about 2–10 ng per band; SYBR Gold detects as little as 20 pg and is added after the run, not to the molten gel.").to_string());
+            lines.push(t(r.buffer.stock_recipe()).to_string());
+            status_box(ui, true, t("Agarose Gel Recipe"), &lines);
+            for w in &r.warnings {
+                warning_row(ui, &gel_warning_text(*w, &r, &pct));
+            }
+        }
+        Err(e) => status_box(ui, false, t("Agarose Gel Recipe"), &[e]),
+    }
+}
+
 pub fn recipe_dialog(ctx: &egui::Context, st: &mut RecipeState, _actions: &mut Vec<Action>) -> bool {
     let mut closed = false;
     let (_, xclosed) = modal(ctx, "recipe_dialog", t("Reaction Setup"), 720.0, |ui| {
@@ -294,11 +461,15 @@ pub fn recipe_dialog(ctx: &egui::Context, st: &mut RecipeState, _actions: &mut V
             if tab_button(ui, t("Ligation"), st.tab == RecipeTab::Ligation) {
                 st.tab = RecipeTab::Ligation;
             }
+            if tab_button(ui, t("Agarose gel"), st.tab == RecipeTab::AgaroseGel) {
+                st.tab = RecipeTab::AgaroseGel;
+            }
         });
         ui.add_space(8.0);
         match st.tab {
             RecipeTab::Pcr => pcr_tab(ui, st),
             RecipeTab::Ligation => ligation_tab(ui, st),
+            RecipeTab::AgaroseGel => agarose_tab(ui, st),
         }
         ui.add_space(10.0);
         theme::hline(ui, theme::BORDER_SOFT());
@@ -484,5 +655,116 @@ mod tests {
         st.vec_bp = "five thousand".into();
         let all = texts(&frame(&ctx, &mut st).shapes);
         assert!(all.iter().any(|t| t == "Enter the vector length in bp."), "{:?}", all);
+    }
+
+    #[test]
+    fn state_computes_the_agarose_gel_recipe_from_the_fields() {
+        let mut st = RecipeState::new(None);
+        assert_eq!((st.min_bp.as_str(), st.max_bp.as_str(), st.gel_ml.as_str()), ("500", "3000", "50"));
+        let g = st.agarose_gel().unwrap();
+        assert_eq!(g.percent, 0.9);
+        assert_eq!(g.range_bp, (500, 7000));
+        assert_eq!((g.agarose_g, g.stock_ml, g.water_ml, g.etbr_ul), (0.45, 1.0, 49.0, 2.5));
+        assert_eq!((g.volts_low, g.volts_high), (20.0, 100.0));
+        assert!(g.warnings.is_empty());
+        // TBE is diluted from its 5× stock and raises the borate warning
+        st.gel_buffer = GelBuffer::Tbe;
+        let g = st.agarose_gel().unwrap();
+        assert_eq!((g.stock_ml, g.water_ml), (5.0, 45.0));
+        assert_eq!(g.warnings, vec![GelWarning::Borate]);
+        // comma-separated sizes and a larger gel
+        st.gel_buffer = GelBuffer::Tae;
+        st.min_bp = "1,000".into();
+        st.max_bp = "15,000".into();
+        st.gel_ml = "100".into();
+        let g = st.agarose_gel().unwrap();
+        assert_eq!(g.percent, 0.6);
+        assert_eq!(g.agarose_g, 0.6);
+        assert_eq!(g.etbr_ul, 5.0);
+        // bad entries are reported
+        st.gel_ml = "0".into();
+        assert!(st.agarose_gel().unwrap_err().contains("gel volume"));
+        st.gel_ml = "50".into();
+        st.min_bp = "".into();
+        assert!(st.agarose_gel().unwrap_err().contains("fragment sizes"));
+        st.min_bp = "500".into();
+        st.max_bp = "100".into();
+        assert!(st.agarose_gel().unwrap_err().contains("largest fragment"));
+        st.max_bp = "3000".into();
+        st.electrode_cm = "0".into();
+        assert!(st.agarose_gel().unwrap_err().contains("electrode spacing"));
+    }
+
+    fn click_tab(ctx: &egui::Context, st: &mut RecipeState, label: &str) {
+        let _ = frame(ctx, st);
+        let out = frame(ctx, st);
+        let pos = text_center(&out.shapes, label).unwrap_or_else(|| panic!("the {} tab is drawn", label));
+        let _ = frame_ev(ctx, st, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+        let _ = frame_ev(ctx, st, vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+    }
+
+    #[test]
+    fn a_click_on_the_agarose_gel_tab_shows_the_gel_recipe() {
+        let ctx = test_ctx();
+        let mut st = RecipeState::new(None);
+        click_tab(&ctx, &mut st, "Agarose gel");
+        assert_eq!(st.tab, RecipeTab::AgaroseGel);
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        // the gel mix for 500 bp – 3 kb in a 50 mL TAE gel: 0.9 % agarose, 1 mL 50× TAE + 49 mL water, 2.5 µL EtBr
+        for want in ["Agarose powder", "50× TAE stock", "Water", "Ethidium bromide (10 mg/mL)", "Amount", "Notes", "Electrode spacing (cm)", "Gel volume (mL)", "Smallest band (bp)", "Largest band (bp)"] {
+            assert!(all.iter().any(|t| t == want), "{} in {:?}", want, all);
+        }
+        for amt in ["0.45 g", "1 mL", "49 mL", "2.5 µL"] {
+            assert!(all.iter().any(|t| t == amt), "{} in {:?}", amt, all);
+        }
+        assert!(all.iter().any(|t| t == "0.9 % (w/v) · resolves 500–7,000 bp"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "diluted to 50 mL with water (1× working buffer)"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "0.5 µg/mL final · add at 55 °C"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Run at 1–5 V/cm measured between the electrodes: 20–100 V at 20 cm spacing (100 V = 5 V/cm)."), "{:?}", all);
+        assert!(all.iter().any(|t| t.starts_with("For fragments over 2 kb stay near the low end")), "3 kb fragments: {:?}", all);
+        assert!(all.iter().any(|t| t.starts_with("Add 0.2 volumes of 6× loading buffer to each sample (2 µL per 10 µL sample)")), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Bromophenol blue migrates with about 300 bp and xylene cyanol with about 4 kb linear double-stranded DNA in 0.5× TBE (0.5–1.4 % gels)."), "{:?}", all);
+        assert!(all.iter().any(|t| t.starts_with("50× TAE (1 L): 242 g Tris base, 57.1 mL glacial acetic acid, 100 mL 0.5 M EDTA (pH 8.0)")), "{:?}", all);
+        assert!(!all.iter().any(|t| t.starts_with("Borate in TBE")), "TAE does not raise the borate warning: {:?}", all);
+        // TBE: the 5× stock and the borate warning
+        st.gel_buffer = GelBuffer::Tbe;
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        assert!(all.iter().any(|t| t == "5× TBE stock"), "{:?}", all);
+        for amt in ["5 mL", "45 mL", "2.5 µL"] {
+            assert!(all.iter().any(|t| t == amt), "{} in {:?}", amt, all);
+        }
+        assert!(
+            all.iter().any(|t| t == "Borate in TBE inhibits ligation and glass-bead DNA purification — use TAE when fragments will be recovered from the gel or ligated."),
+            "{:?}",
+            all
+        );
+        assert!(all.iter().any(|t| t.starts_with("5× TBE (1 L): 54 g Tris base, 27.5 g boric acid")), "{:?}", all);
+        // small fragments: no >2 kb note, 1.5 % agarose for 200–800 bp, 1.2 % for 400–6000 bp
+        st.gel_buffer = GelBuffer::Tae;
+        st.min_bp = "200".into();
+        st.max_bp = "800".into();
+        st.gel_ml = "30".into();
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        assert!(all.iter().any(|t| t == "1.5 % (w/v) · resolves 200–3,000 bp"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "0.45 g"), "1.5 % × 30 mL: {:?}", all);
+        assert!(all.iter().any(|t| t == "0.6 mL"), "30 mL / 50: {:?}", all);
+        assert!(all.iter().any(|t| t == "29.4 mL"), "{:?}", all);
+        assert!(!all.iter().any(|t| t.starts_with("For fragments over 2 kb")), "{:?}", all);
+        // a range no single gel covers, and fragments outside the table
+        st.min_bp = "150".into();
+        st.max_bp = "2500".into();
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        assert!(all.iter().any(|t| t == "2.0 % (w/v) · resolves 100–2,000 bp"), "{:?}", all);
+        assert!(all.iter().any(|t| t.starts_with("No single agarose percentage resolves both fragment sizes: 2.0 % resolves 100–2,000 bp")), "{:?}", all);
+        st.min_bp = "20000".into();
+        st.max_bp = "40000".into();
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        assert!(all.iter().any(|t| t == "0.3 % (w/v) · resolves 5,000–60,000 bp"), "{:?}", all);
+        assert!(all.iter().any(|t| t.starts_with("A 0.3 % agarose gel is fragile: pour it on a supporting 1 % agarose gel without wells")), "{:?}", all);
+        // a bad entry is reported instead of a recipe
+        st.min_bp = "50000".into();
+        st.max_bp = "1000".into();
+        let all = texts(&frame(&ctx, &mut st).shapes);
+        assert!(all.iter().any(|t| t == "The largest fragment must be at least as long as the smallest."), "{:?}", all);
     }
 }
