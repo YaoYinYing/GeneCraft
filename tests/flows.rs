@@ -444,7 +444,7 @@ fn gel_topology_export_newdoc_flow() {
     let orig = v.seq.clone();
     let cx = ctx();
     let mut app = App::headless(vec![v]);
-    app.apply(Action::GelSimulate(vec!["EcoRI".into(), "BamHI".into(), "HindIII".into()]), &cx);
+    app.apply(Action::GelSimulate(vec!["EcoRI".into(), "BamHI".into(), "HindIII".into()], genecraft::ladders::BUILTIN_NAME.to_string()), &cx);
     assert!(app.docs[0].gel.is_some());
     assert_eq!(app.docs[0].view_tab, ViewTab::Gel);
     let gel = app.docs[0].gel.clone().unwrap();
@@ -2835,4 +2835,60 @@ fn hybridization_calculator_action_opens_the_probe_dialog_and_prefills_the_selec
     assert_eq!(st.seq, want);
     let r = st.eval().unwrap();
     assert_eq!(r.length, 20);
+}
+
+#[test]
+fn oligo_calculator_and_media_dialogs_open_and_use_the_selection_and_ladders() {
+    use genecraft::ui::dialogs::Dialog;
+    let cx = ctx();
+    // Oligo Calculator: empty state, then a pasted 20-mer
+    let mut app = App::headless(vec![]);
+    app.apply(Action::OpenOligoDialog, &cx);
+    let st = match &mut app.dialog {
+        Dialog::Oligo(st) => st,
+        _ => panic!("the Oligo Calculator should be open"),
+    };
+    assert_eq!(st.eval().unwrap_err(), "Enter an oligo sequence.");
+    st.seq = "acgt acgt acgt acgt acgt".into();
+    let r = st.eval().unwrap();
+    assert_eq!((r.length, r.gc_pct), (20, 50.0));
+    assert!((r.mw - 6179.0).abs() < 1e-9);
+    assert!((r.resuspend_ul - 250.0).abs() < 1e-9);
+    // the selected region of the open document prefills the oligo
+    let mut doc = pbad30();
+    doc.selection = Some((10, 30));
+    let mut app = App::headless(vec![doc]);
+    app.apply(Action::OpenOligoDialog, &cx);
+    let st = match &mut app.dialog {
+        Dialog::Oligo(st) => st,
+        _ => panic!("the Oligo Calculator should be open"),
+    };
+    assert_eq!(st.seq.len(), 20);
+    // Media & Antibiotics: the LB recipe scales with the volume
+    let mut app = App::headless(vec![]);
+    app.apply(Action::OpenMediaDialog, &cx);
+    let st = match &mut app.dialog {
+        Dialog::Media(st) => st,
+        _ => panic!("Media & Antibiotics should be open"),
+    };
+    assert_eq!(st.recipe().unwrap().len(), 3);
+    st.volume = "500".into();
+    assert_eq!(st.recipe().unwrap()[0].amount, 5.0);
+    // a user ladder drives the agarose gel simulation
+    let mut app = App::headless(vec![pbad30()]);
+    let mut path = std::env::temp_dir();
+    path.push(format!("genecraft_flow_ladders_{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    app.reagents.ladders.path = path.clone();
+    app.reagents.ladders.add("100 bp Ladder", "1500 1000 500 100").unwrap();
+    app.apply(Action::GelSimulate(vec!["EcoRI".into()], "100 bp Ladder".into()), &cx);
+    let gel = app.docs[0].gel.as_ref().expect("gel simulated");
+    assert_eq!(gel.lanes[0].name, "100 bp Ladder");
+    assert!(gel.lanes[0].is_ladder);
+    assert_eq!(gel.lanes[0].bands.iter().map(|b| b.size).collect::<Vec<_>>(), vec![1500, 1000, 500, 100]);
+    // an unknown ladder name falls back to the built-in 1 kb ladder
+    app.apply(Action::GelSimulate(vec!["EcoRI".into()], "does not exist".into()), &cx);
+    let gel = app.docs[0].gel.as_ref().expect("gel simulated");
+    assert_eq!(gel.lanes[0].name, "1 kb Ladder");
+    let _ = std::fs::remove_file(&path);
 }

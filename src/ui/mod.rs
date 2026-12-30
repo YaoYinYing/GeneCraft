@@ -24,6 +24,8 @@ pub mod gateway_dialog;
 pub mod revtrans_dialog;
 pub mod recipe_dialog;
 pub mod probe_dialog;
+pub mod oligo_dialog;
+pub mod media_dialog;
 pub mod props_dialog;
 pub mod crispr_dialog;
 pub mod primer_db_dialog;
@@ -201,7 +203,8 @@ pub enum Action {
     Zoom(f32),
     ResetZoom,
     OpenGelDialog,
-    GelSimulate(Vec<String>),
+    /// Simulate an agarose gel: the enzymes to digest with and the ladder name to show.
+    GelSimulate(Vec<String>, String),
     // cloning
     OpenCloningDialog,
     OpenPcrDialog,
@@ -242,6 +245,10 @@ pub enum Action {
     OpenRecipeDialog,
     /// Open the Hybridization Calculator (probe Tm, hybridization and wash temperatures).
     OpenProbeDialog,
+    /// Open the Oligo Calculator (molecular mass, pmol per µg, resuspension volume).
+    OpenOligoDialog,
+    /// Open the Media & Antibiotics bench reference.
+    OpenMediaDialog,
     OpenPropsDialog,
     OpenCrisprDialog,
     OpenPrimerDbDialog,

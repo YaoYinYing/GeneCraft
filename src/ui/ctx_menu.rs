@@ -147,7 +147,7 @@ pub fn enzyme_menu(ui: &mut egui::Ui, doc: &mut DnaDoc, name: &str, rows: &[Enzy
     ui.separator();
     if n_sites > 0 {
         if theme::menu_item(ui, &tf("Simulate Gel with {}", &[&short(name, 16)])) {
-            actions.push(Action::GelSimulate(vec![name.to_string()]));
+            actions.push(Action::GelSimulate(vec![name.to_string()], genecraft::ladders::BUILTIN_NAME.to_string()));
         }
         if let Some(pos) = row.and_then(|r| r.sites.first()).map(|s| s.pos) {
             if theme::menu_item(ui, tr("Go to First Site in Sequence")) {
@@ -183,7 +183,7 @@ pub fn map_display_menu(ui: &mut egui::Ui, doc: &mut DnaDoc, actions: &mut Vec<A
     if !doc.selected_enzymes.is_empty() {
         ui.separator();
         if theme::menu_item(ui, tr("Simulate Gel with Highlighted Enzymes")) {
-            actions.push(Action::GelSimulate(doc.selected_enzymes.clone()));
+            actions.push(Action::GelSimulate(doc.selected_enzymes.clone(), genecraft::ladders::BUILTIN_NAME.to_string()));
         }
     }
     ui.separator();

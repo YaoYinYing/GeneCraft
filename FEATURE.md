@@ -242,6 +242,19 @@ project-format contract.
   lists the length, G+C content, Tm, the hybridization temperature (Tm − 12 to Tm − 5 °C), the
   stringent wash temperature (Tm − 5 °C) and amber warnings when the entered values fall
   outside the stated limits of the chosen equation.
+- **Oligo Calculator** – **Actions → Oligo Calculator…** (`--dialog oligo`) gives the molecular
+  mass, yield conversion and resuspension volume of an oligonucleotide. Paste the sequence (the
+  selected region of the open document prefills it), the amount in nmol and the target
+  concentration in µM: the table lists the length, G+C content, molecular mass
+  (313·A + 304·T + 289·C + 329·G Da), pmol per µg (10⁶ / Mr; Appendix 6, Table A6-13), the mass
+  of the entered amount and the volume of water or TE to add for the target concentration.
+- **Media & Antibiotics** – **Actions → Media & Antibiotics…** (`--dialog media`) is a bench
+  reference from Appendix 2. The **Media** tab scales the liquid media for *E. coli* (LB, 2× YT,
+  SOB, SOC, Terrific Broth, NZCYM, NZYM, NZM, M9 minimal, GYT) to the entered volume and adds
+  agar for plates (15 g/L) or top agar (7 g/L) when chosen; the **Antibiotics** tab lists the
+  stock solutions and the stringent / relaxed working concentrations of Table A2-1 (ampicillin,
+  carbenicillin, chloramphenicol, kanamycin, streptomycin, tetracycline) with the filter and
+  Mg²⁺ notes.
 - **Golden Gate assembly** – simulate a BsaI-type assembly from compatible fragments.
 - **Gibson assembly (homology cloning, In-Fusion / NEBuilder style)** – pick a circular or linear
   vector backbone and one or more inserts that share short homology arms (15–40 bp by default,
@@ -263,7 +276,10 @@ project-format contract.
   reported byproduct, features from the backbone and the insert are carried over, the new attL or
   attB sites are annotated, the product keeps the vector origin, and a live diagram shows the
   layout and each recombination event.
-- **Agarose gel simulation** – compare digests or PCR products side by side.
+- **Agarose gel simulation** – compare digests or PCR products side by side. The gel dialog
+  picks the ladder lane: the built-in 1 kb ladder or the user's own ladders registered in
+  **Tools → Reagent Library… → Ladders** (name and band sizes in bp, stored in
+  `my_ladders.json`).
 - **Auto Primer Design (assembly and mutagenesis)** – **Actions → Auto Primer Design (Assembly /
   Mutagenesis)…** (`--dialog primerdesign`) is an end-to-end primer and protocol pipeline.
   The **Assembly** tab takes a vector and one or more inserts (fragments from open documents or

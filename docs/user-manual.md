@@ -37,7 +37,7 @@ OPTIONS:
                               primers, history, gel or trace
     --dialog <NAME>           Open a dialog at startup (for example cloning, pcr, gg,
                               gibson, gateway, detect, gel, feature, primer, align, orf,
-                              codon, revtrans, recipe, probe, props, props_protein, crispr, primerdb, online,
+                              codon, revtrans, recipe, probe, oligo, media, props, props_protein, crispr, primerdb, online,
                               mapexport, primerdesign, order, proteintools, proteingel (sds, native),
                               blastp, blastn, swissmodel, download, fold, mol, assemble, portal,
                               upgrade, newdoc, about, prefs, reagents; adding _run to
@@ -102,6 +102,8 @@ genecraft --dialog proteingel third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --dialog revtrans third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --dialog recipe third_party/biosamples/formats/genbank/pBAD30.gb
 genecraft --dialog probe third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog oligo third_party/biosamples/formats/genbank/pBAD30.gb
+genecraft --dialog media
 genecraft --lang ja --dialog gibson vector.gb insert.fasta
 genecraft --dialog assemble_run read_fwd.scf read_rev.scf
 genecraft --dialog gateway_run donor.gb attB_pcr.gb

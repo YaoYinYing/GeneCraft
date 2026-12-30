@@ -275,7 +275,7 @@ impl App {
                     if t == ViewTab::Gel && doc.gel.is_none() {
                         // convenience for --view gel: simulate a gel with the highlighted enzymes
                         let enz = doc.selected_enzymes.clone();
-                        doc.gel = Some(genecraft::cloning::simulate_gel(doc, &enz));
+                        doc.gel = Some(genecraft::cloning::simulate_gel(doc, &enz, &genecraft::ladders::Ladder::builtin()));
                     }
                 }
             }
@@ -418,6 +418,8 @@ impl App {
             "probe" | "hybrid" | "hybridization" | "hybridisation" | "probe_tm" | "hybridization_calculator" => {
                 Dialog::Probe(Box::new(super::probe_dialog::ProbeState::new("")))
             }
+            "oligo" | "oligocalc" | "oligo_calculator" | "oligo_calc" => Dialog::Oligo(Box::new(super::oligo_dialog::OligoState::new(""))),
+            "media" | "antibiotics" | "media_antibiotics" | "media_antibiotic" => Dialog::Media(Box::new(super::media_dialog::MediaState::new())),
             "props" | "properties" | "sequence_properties" | "seqprops" | "props_dna" => match self.docs.get(ai) {
                 Some(doc) => Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna)),
                 None => Dialog::None,
@@ -1199,134 +1201,154 @@ impl App {
 
     fn actions_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         let has_doc = !self.docs.is_empty();
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Restriction and Insertion Cloning: Insert Fragment…"))).clicked() {
-            actions.push(Action::OpenCloningDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("PCR…"))).clicked() {
-            actions.push(Action::OpenPcrDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation, Agarose Gel)…")).clicked() {
-            actions.push(Action::OpenRecipeDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Hybridization Calculator…")).clicked() {
-            actions.push(Action::OpenProbeDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Golden Gate Assembly…"))).clicked() {
-            actions.push(Action::OpenGgDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Gibson Assembly (Homology Cloning)…"))).clicked() {
-            actions.push(Action::OpenGibsonDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Auto Primer Design (Assembly / Mutagenesis)…"))).clicked() {
-            actions.push(Action::OpenPrimerDesignDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Primer Order Sheet (XLSX)…")).clicked() {
-            actions.push(Action::OpenOrderDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Gateway Cloning (BP / LR Recombination)…"))).clicked() {
-            actions.push(Action::OpenGatewayDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Align Sequences…"))).clicked() {
-            actions.push(Action::OpenAlignDialog);
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Find ORFs (Open Reading Frames)…"))).clicked() {
-            actions.push(Action::OpenOrfDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Codon Usage Table…"))).clicked() {
-            actions.push(Action::OpenCodonDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Sequence Properties…"))).clicked() {
-            actions.push(Action::OpenPropsDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("CRISPR Guide Design…"))).clicked() {
-            actions.push(Action::OpenCrisprDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Protein Properties & Motif Search…"))).clicked() {
-            actions.push(Action::OpenProteinToolsDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Primer Database…")).clicked() {
-            actions.push(Action::OpenPrimerDbDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Reagent Library…")).clicked() {
-            actions.push(Action::OpenReagentLibraryDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Online Tools (BLAST, SWISS-MODEL, Downloads)…")).clicked() {
-            actions.push(Action::OpenOnlineDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Reverse Translate (Protein → DNA)…")).clicked() {
-            actions.push(Action::OpenRevTransDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Predict RNA Secondary Structure…"))).clicked() {
-            actions.push(Action::OpenFoldDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Molecule Viewer (Fold → 3D Structure)…"))).clicked() {
-            if let Some(doc) = self.active_ref() {
-                let st = super::molview::MolViewState::from_sequence(doc.display_name().as_str(), &doc.seq);
-                actions.push(Action::OpenMolView(Box::new(st)));
+        // The Actions menu is a short hub of submenus (the full lists live in the Tools and
+        // Cloning menus of the toolbar).
+        ui.menu_button(tr("Cloning & Assembly"), |ui| {
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Restriction and Insertion Cloning: Insert Fragment…"))).clicked() {
+                actions.push(Action::OpenCloningDialog);
                 ui.close_menu();
             }
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Assemble Contigs (Merge Reads)…"))).clicked() {
-            actions.push(Action::OpenAssembleDialog);
-            ui.close_menu();
-        }
-        ui.separator();
-        let circular = self.active_ref().map(|d| d.is_circular()).unwrap_or(false);
-        if ui.add_enabled(has_doc && circular, egui::Button::new(tr("Linearize…"))).clicked() {
-            actions.push(Action::LinearizeDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(if circular { tr("Change Topology to Linear") } else { tr("Change Topology to Circular") })).clicked() {
-            actions.push(Action::ToggleTopology);
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Detect Common Features…"))).clicked() {
-            actions.push(Action::OpenDetect);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Simulate Agarose Gel…"))).clicked() {
-            actions.push(Action::OpenGelDialog);
-            ui.close_menu();
-        }
-        if ui.add_enabled(has_doc, egui::Button::new(tr("Simulate Protein Gel (SDS-PAGE / Native PAGE)…"))).clicked() {
-            actions.push(Action::OpenProteinGelDialog);
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui.button(tr("Biosamples…")).clicked() {
-            actions.push(Action::OpenBiosamplesDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("SnapGene Sync…")).clicked() {
-            actions.push(Action::OpenSnapGeneSyncDialog);
-            ui.close_menu();
-        }
-        if ui.button(tr("Team Web Portal…")).clicked() {
-            actions.push(Action::OpenPortalDialog);
-            ui.close_menu();
-        }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("PCR…"))).clicked() {
+                actions.push(Action::OpenPcrDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Golden Gate Assembly…"))).clicked() {
+                actions.push(Action::OpenGgDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Gibson Assembly (Homology Cloning)…"))).clicked() {
+                actions.push(Action::OpenGibsonDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Gateway Cloning (BP / LR Recombination)…"))).clicked() {
+                actions.push(Action::OpenGatewayDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Auto Primer Design (Assembly / Mutagenesis)…"))).clicked() {
+                actions.push(Action::OpenPrimerDesignDialog);
+                ui.close_menu();
+            }
+        });
+        ui.menu_button(tr("Primers & Recipes"), |ui| {
+            if ui.button(tr("Primer Order Sheet (XLSX)…")).clicked() {
+                actions.push(Action::OpenOrderDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Primer Database…")).clicked() {
+                actions.push(Action::OpenPrimerDbDialog);
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui.button(tr("Reaction Setup (PCR Master Mix, Ligation, Agarose Gel)…")).clicked() {
+                actions.push(Action::OpenRecipeDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Hybridization Calculator…")).clicked() {
+                actions.push(Action::OpenProbeDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Oligo Calculator…")).clicked() {
+                actions.push(Action::OpenOligoDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Media & Antibiotics…")).clicked() {
+                actions.push(Action::OpenMediaDialog);
+                ui.close_menu();
+            }
+        });
+        ui.menu_button(tr("Analysis"), |ui| {
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Align Sequences…"))).clicked() {
+                actions.push(Action::OpenAlignDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Find ORFs (Open Reading Frames)…"))).clicked() {
+                actions.push(Action::OpenOrfDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Codon Usage Table…"))).clicked() {
+                actions.push(Action::OpenCodonDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Sequence Properties…"))).clicked() {
+                actions.push(Action::OpenPropsDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("CRISPR Guide Design…"))).clicked() {
+                actions.push(Action::OpenCrisprDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Protein Properties & Motif Search…"))).clicked() {
+                actions.push(Action::OpenProteinToolsDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Predict RNA Secondary Structure…"))).clicked() {
+                actions.push(Action::OpenFoldDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Molecule Viewer (Fold → 3D Structure)…"))).clicked() {
+                if let Some(doc) = self.active_ref() {
+                    let st = super::molview::MolViewState::from_sequence(doc.display_name().as_str(), &doc.seq);
+                    actions.push(Action::OpenMolView(Box::new(st)));
+                    ui.close_menu();
+                }
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Assemble Contigs (Merge Reads)…"))).clicked() {
+                actions.push(Action::OpenAssembleDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Reverse Translate (Protein → DNA)…")).clicked() {
+                actions.push(Action::OpenRevTransDialog);
+                ui.close_menu();
+            }
+        });
+        ui.menu_button(tr("Gels & Features"), |ui| {
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Detect Common Features…"))).clicked() {
+                actions.push(Action::OpenDetect);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Simulate Agarose Gel…"))).clicked() {
+                actions.push(Action::OpenGelDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(tr("Simulate Protein Gel (SDS-PAGE / Native PAGE)…"))).clicked() {
+                actions.push(Action::OpenProteinGelDialog);
+                ui.close_menu();
+            }
+        });
+        ui.menu_button(tr("Document"), |ui| {
+            let circular = self.active_ref().map(|d| d.is_circular()).unwrap_or(false);
+            if ui.add_enabled(has_doc && circular, egui::Button::new(tr("Linearize…"))).clicked() {
+                actions.push(Action::LinearizeDialog);
+                ui.close_menu();
+            }
+            if ui.add_enabled(has_doc, egui::Button::new(if circular { tr("Change Topology to Linear") } else { tr("Change Topology to Circular") })).clicked() {
+                actions.push(Action::ToggleTopology);
+                ui.close_menu();
+            }
+        });
+        ui.menu_button(tr("Project & Data"), |ui| {
+            if ui.button(tr("Biosamples…")).clicked() {
+                actions.push(Action::OpenBiosamplesDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("SnapGene Sync…")).clicked() {
+                actions.push(Action::OpenSnapGeneSyncDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Team Web Portal…")).clicked() {
+                actions.push(Action::OpenPortalDialog);
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui.button(tr("Reagent Library…")).clicked() {
+                actions.push(Action::OpenReagentLibraryDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Online Tools (BLAST, SWISS-MODEL, Downloads)…")).clicked() {
+                actions.push(Action::OpenOnlineDialog);
+                ui.close_menu();
+            }
+        });
     }
 
     fn help_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
@@ -1691,6 +1713,14 @@ impl App {
                                 actions.push(Action::OpenProbeDialog);
                                 ui.close_menu();
                             }
+                            if ui.button(tr("Oligo Calculator…")).clicked() {
+                                actions.push(Action::OpenOligoDialog);
+                                ui.close_menu();
+                            }
+                            if ui.button(tr("Media & Antibiotics…")).clicked() {
+                                actions.push(Action::OpenMediaDialog);
+                                ui.close_menu();
+                            }
                             if ui.add_enabled(en, egui::Button::new(tr("CRISPR Guide Design…"))).clicked() {
                                 actions.push(Action::OpenCrisprDialog);
                                 ui.close_menu();
@@ -1704,7 +1734,7 @@ impl App {
                                 actions.push(Action::LinearizeDialog);
                                 ui.close_menu();
                             }
-                            if ui.add_enabled(en, egui::Button::new("Change Topology (Circular ↔ Linear)")).clicked() {
+                            if ui.add_enabled(en, egui::Button::new(tr("Change Topology (Circular ↔ Linear)"))).clicked() {
                                 actions.push(Action::ToggleTopology);
                                 ui.close_menu();
                             }
@@ -1716,7 +1746,7 @@ impl App {
                         });
                         ui.menu_button(tr("Cloning"), |ui| {
                             let en = !self.docs.is_empty();
-                            if ui.add_enabled(en, egui::Button::new("Restriction Cloning: Insert Fragment…")).clicked() {
+                            if ui.add_enabled(en, egui::Button::new(tr("Restriction Cloning: Insert Fragment…"))).clicked() {
                                 actions.push(Action::OpenCloningDialog);
                                 ui.close_menu();
                             }
@@ -2144,6 +2174,8 @@ impl App {
             Dialog::RevTrans(st) => super::revtrans_dialog::revtrans_dialog(ctx, st, &mut dacts),
             Dialog::Recipe(st) => super::recipe_dialog::recipe_dialog(ctx, st, &mut dacts),
             Dialog::Probe(st) => super::probe_dialog::probe_dialog(ctx, st, &mut dacts),
+            Dialog::Oligo(st) => super::oligo_dialog::oligo_dialog(ctx, st, &mut dacts),
+            Dialog::Media(st) => super::media_dialog::media_dialog(ctx, st, &mut dacts),
             Dialog::Props(st) => match self.docs.get(ai) {
                 Some(doc) => super::props_dialog::props_dialog(ctx, st, doc, &mut dacts),
                 None => false,
@@ -2163,7 +2195,7 @@ impl App {
             Dialog::Online(st) => super::online_dialog::online_dialog(ctx, st, self.docs.get(ai), &mut dacts),
             Dialog::MapExport(st) => super::map_export_dialog::map_export_dialog(ctx, st, self.docs.get(ai), &mut dacts),
             Dialog::Gel(st) => match self.docs.get(ai) {
-                Some(doc) => cloning_dialogs::gel_dialog(ctx, st, doc, &mut dacts),
+                Some(doc) => cloning_dialogs::gel_dialog(ctx, st, doc, &self.reagents.ladders, &mut dacts),
                 None => false,
             },
             Dialog::Align(st) => super::align_dialog::align_dialog(ctx, st, &self.docs, &mut dacts),

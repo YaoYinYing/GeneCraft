@@ -86,6 +86,9 @@ src/
   codon_opt.rs       codon optimization: synonymous swaps to remove restriction sites and homopolymer runs, CAI
   recipe.rs          bench reaction recipes: PCR master mix, ligation and agarose gel volumes, pmol/ng conversion
   probe.rs           DNA oligonucleotide probe Tm: Bolton–McCarthy/Baldino, guessmer and Wallace equations, hybridization and wash temperatures
+  oligo.rs           oligonucleotide molecular mass, pmol per µg and resuspension volume
+  media.rs           bench media (Appendix 2) scaled by volume and antibiotic working concentrations (Table A2-1)
+  ladders.rs         DNA ladders for the agarose gel simulation: built-in 1 kb ladder and the user's my_ladders.json
   props.rs           sequence properties: base/amino-acid composition, MW, extinction, Tm, pI, charge
   crispr.rs          CRISPR guide design: PAM scanning on both strands, heuristic score, off-target count
   primer_db.rs       personal primer database: primers.tsv storage, search, binding sites on a sequence
@@ -142,6 +145,8 @@ src/
     revtrans_dialog.rs  Reverse Translation (back-translation) dialog: preferred-codon tables or document codon usage, codon optimization
     recipe_dialog.rs Reaction Setup dialog: PCR master mix, ligation and agarose gel bench recipes
     probe_dialog.rs  Hybridization Calculator dialog: DNA probe Tm, hybridization and wash temperatures
+    oligo_dialog.rs  Oligo Calculator dialog: molecular mass, pmol per µg, resuspension volume
+    media_dialog.rs  Media & Antibiotics dialog: scaled E. coli media recipes and Table A2-1 antibiotics
     seq_view.rs      sequence view: bases, rulers, translations, restriction sites, feature and primer bands
     snapgene_sync_dialog.rs  SnapGene Sync dialog: scan a SnapGene folder, list new / changed / up-to-date files and import them
     tables.rs        tabular views: Enzymes, Features, Primers, History, Gel

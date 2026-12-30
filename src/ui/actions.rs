@@ -1126,14 +1126,15 @@ impl App {
                     self.dialog = Dialog::Gel(st);
                 }
             }
-            Action::GelSimulate(enzymes_used) => {
+            Action::GelSimulate(enzymes_used, ladder_name) => {
+                let ladder = self.reagents.ladders.find(&ladder_name);
                 let Some(doc) = self.active_mut() else { return };
                 if enzymes_used.is_empty() {
                     self.set_status("Choose at least one enzyme", 0);
                     return;
                 }
                 doc.selected_enzymes = enzymes_used.clone();
-                let gel = cloning::simulate_gel(doc, &enzymes_used);
+                let gel = cloning::simulate_gel(doc, &enzymes_used, &ladder);
                 let lanes = gel.lanes.len();
                 doc.gel = Some(gel);
                 doc.view_tab = ViewTab::Gel;
@@ -1454,6 +1455,19 @@ impl App {
                 });
                 let st = super::probe_dialog::ProbeState::new(sel.as_deref().unwrap_or(""));
                 self.dialog = Dialog::Probe(Box::new(st));
+            }
+            Action::OpenOligoDialog => {
+                // the selected region, when there is one, is the oligo
+                let sel = self.active_ref().and_then(|doc| {
+                    let (s, e) = doc.selection?;
+                    let (s, e) = (s.min(doc.len()), e.min(doc.len()));
+                    (e > s).then(|| String::from_utf8_lossy(&doc.seq[s..e]).to_ascii_uppercase())
+                });
+                let st = super::oligo_dialog::OligoState::new(sel.as_deref().unwrap_or(""));
+                self.dialog = Dialog::Oligo(Box::new(st));
+            }
+            Action::OpenMediaDialog => {
+                self.dialog = Dialog::Media(Box::new(super::media_dialog::MediaState::new()));
             }
             Action::OpenPropsDialog => {
                 if let Some(doc) = self.active_ref() {

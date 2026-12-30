@@ -9,6 +9,7 @@ use super::theme;
 use super::Action;
 use eframe::egui::{self, Align, Color32, Layout, RichText, ScrollArea, Sense, Stroke, Ui, Vec2};
 use genecraft::i18n::{t as tr, tf};
+use genecraft::ladders::{Ladder, LadderStore};
 use genecraft::reagents::{self, Category, Hit, Package, PersonalLibrary, Product, Registry, SnapshotStore, SourceRef};
 use std::path::PathBuf;
 
@@ -19,15 +20,17 @@ pub enum ReagentTab {
     Catalog,
     MyReagents,
     Snapshots,
+    Ladders,
 }
 
 impl ReagentTab {
-    pub const ALL: [ReagentTab; 3] = [ReagentTab::Catalog, ReagentTab::MyReagents, ReagentTab::Snapshots];
+    pub const ALL: [ReagentTab; 4] = [ReagentTab::Catalog, ReagentTab::MyReagents, ReagentTab::Snapshots, ReagentTab::Ladders];
     pub fn label(self) -> &'static str {
         match self {
             ReagentTab::Catalog => "Catalog",
             ReagentTab::MyReagents => "My Reagents",
             ReagentTab::Snapshots => "Project snapshots",
+            ReagentTab::Ladders => "Ladders",
         }
     }
 }
@@ -88,6 +91,10 @@ pub struct ReagentState {
     pub snap_overrides: String,
     pub refresh_preview: Option<(String, Vec<String>)>,
     pub confirm_remove_snap: Option<String>,
+    // Ladders tab (user DNA ladders for the agarose gel simulation)
+    pub ladders: LadderStore,
+    pub ladder_name: String,
+    pub ladder_bands: String,
     // Status line at the bottom of the dialog
     pub message: String,
     pub message_err: bool,
@@ -127,7 +134,9 @@ impl ReagentState {
         let local_dir = Some(genecraft::settings::config_dir().join("reagents").join("packages"));
         let registry = Registry::installed(local_dir.as_deref());
         let personal = PersonalLibrary::load(PersonalLibrary::default_path());
-        Self::with_parts(registry, local_dir, None, personal)
+        let mut st = Self::with_parts(registry, local_dir, None, personal);
+        st.ladders = LadderStore::load(LadderStore::default_path());
+        st
     }
 
     /// State that does not read or write the user's folders at start (headless apps, tests).
@@ -168,6 +177,9 @@ impl ReagentState {
             snap_overrides: String::new(),
             refresh_preview: None,
             confirm_remove_snap: None,
+            ladders: LadderStore::empty(),
+            ladder_name: String::new(),
+            ladder_bands: String::new(),
             message: String::new(),
             message_err: false,
         }
@@ -1003,6 +1015,7 @@ pub fn reagent_dialog(ctx: &egui::Context, st: &mut ReagentState, actions: &mut 
             ReagentTab::Catalog => catalog_tab(ui, st, actions),
             ReagentTab::MyReagents => my_reagents_tab(ui, st, actions),
             ReagentTab::Snapshots => snapshots_tab(ui, st, actions),
+            ReagentTab::Ladders => ladders_tab(ui, st),
         }
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
@@ -1821,6 +1834,78 @@ fn snapshots_tab(ui: &mut Ui, st: &mut ReagentState, actions: &mut Vec<Action>) 
     }
 }
 
+/// Ladders tab: the built-in 1 kb ladder and the user's own DNA ladders (`my_ladders.json`),
+/// offered by Simulate Agarose Gel.
+fn ladders_tab(ui: &mut Ui, st: &mut ReagentState) {
+    let builtin = Ladder::builtin();
+    let bands_text = |sizes: &[usize]| sizes.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+    ui.label(RichText::new(tr("DNA ladders offered by Simulate Agarose Gel.")).size(11.5).color(theme::TEXT_MUTED()));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("{}  ·  {}", builtin.name, tf("{} bands", &[&builtin.sizes.len().to_string()]))).size(12.0).color(theme::TEXT()));
+        ui.label(RichText::new(tr("(built-in)")).size(11.0).color(theme::TEXT_FAINT()));
+    });
+    ui.add(egui::Label::new(RichText::new(bands_text(&builtin.sizes)).size(10.5).color(theme::TEXT_FAINT())).wrap());
+    ui.add_space(8.0);
+    if st.ladders.load_failed {
+        let msg = tf("The ladder file could not be loaded: {}", &[st.ladders.error.as_deref().unwrap_or("")]);
+        ui.add(egui::Label::new(RichText::new(msg).size(11.5).color(theme::AMBER())).wrap());
+        return;
+    }
+    let mut remove_idx: Option<usize> = None;
+    for (i, l) in st.ladders.custom.iter().enumerate() {
+        egui::Frame::NONE
+            .fill(theme::BG_SOFT())
+            .stroke(Stroke::new(1.0_f32, theme::BORDER_SOFT()))
+            .corner_radius(6)
+            .inner_margin(egui::Margin::symmetric(8, 5))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&l.name).font(theme::bold(12.0)).color(theme::TEXT()));
+                    ui.label(RichText::new(tf("{} bands", &[&l.sizes.len().to_string()])).size(11.0).color(theme::TEXT_MUTED()));
+                    theme::right_row(ui, |ui| {
+                        if theme::soft_button(ui, tr("Remove")).clicked() {
+                            remove_idx = Some(i);
+                        }
+                    });
+                });
+                ui.add(egui::Label::new(RichText::new(bands_text(&l.sizes)).size(10.5).color(theme::TEXT_MUTED())).wrap());
+            });
+        ui.add_space(4.0);
+    }
+    if let Some(i) = remove_idx {
+        let name = st.ladders.custom[i].name.clone();
+        if st.ladders.remove(i) {
+            st.set_message(tf("Ladder “{}” removed", &[&name]), false);
+        } else {
+            st.set_message(tr("The ladder file could not be saved."), true);
+        }
+    }
+    ui.add_space(6.0);
+    let mut add_clicked = false;
+    ui.horizontal(|ui| {
+        field_label(ui, tr("Name"));
+        theme::text_edit(ui, &mut st.ladder_name, "100 bp Ladder", 150.0);
+        ui.add_space(8.0);
+        field_label(ui, tr("Bands (bp)"));
+        theme::text_edit(ui, &mut st.ladder_bands, "1500, 1000, 900, 800…", 250.0);
+        ui.add_space(8.0);
+        add_clicked = theme::soft_button(ui, tr("Add")).clicked();
+    });
+    if add_clicked {
+        match st.ladders.add(&st.ladder_name, &st.ladder_bands) {
+            Ok(()) => {
+                let name = st.ladder_name.trim().to_string();
+                st.ladder_name.clear();
+                st.ladder_bands.clear();
+                st.set_message(tf("Ladder “{}” saved", &[&name]), false);
+            }
+            Err(e) => st.set_message(tr(e), true),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2510,6 +2595,55 @@ mod tests {
         st.set_provider("acme-lab", true);
         assert_eq!(st.saved_providers, Some(vec!["acme-lab".to_string()]), "toggling an uninstalled provider does nothing");
         assert!(st.effective().is_empty(), "and does not enable it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_ladders_tab_registers_and_removes_a_user_ladder() {
+        let ctx = test_ctx();
+        let dir = temp_dir("ladders");
+        let mut st = state_with_personal(&dir);
+        st.ladders = LadderStore::load(dir.join("my_ladders.json"));
+        st.tab = ReagentTab::Ladders;
+        let mut actions: Vec<Action> = Vec::new();
+        let size = Vec2::new(1100.0, 820.0);
+        let _ = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size);
+        let out = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0;
+        let all = texts(&out.shapes);
+        // the built-in ladder and the add form
+        for want in ["Ladders", "DNA ladders offered by Simulate Agarose Gel.", "(built-in)", "Name", "Bands (bp)", "Add"] {
+            assert!(all.iter().any(|t| t == want), "{} in {:?}", want, all);
+        }
+        assert!(all.iter().any(|t| t.contains("1 kb Ladder") && t.contains("13 bands")), "{:?}", all);
+        // register a ladder: the list shows it and the file holds it
+        st.ladder_name = "100 bp Ladder".into();
+        st.ladder_bands = "1500, 1000, 900, 800, 700, 500, 400, 300, 200, 100".into();
+        let out = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0;
+        let r = text_rect(&out.shapes, "Add").expect("the Add button is drawn");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        let all = texts(&frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0.shapes);
+        assert!(all.iter().any(|t| t == "100 bp Ladder"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "10 bands"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "Ladder “100 bp Ladder” saved"), "{:?}", all);
+        assert_eq!(st.ladders.custom.len(), 1);
+        assert!(dir.join("my_ladders.json").exists());
+        assert_eq!(st.ladder_name, "", "the form is cleared after saving");
+        // a bad entry reports the reason and adds nothing
+        st.ladder_name = "Broken".into();
+        st.ladder_bands = "1000".into();
+        let out = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0;
+        let r = text_rect(&out.shapes, "Add").expect("the Add button is drawn");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        let all = texts(&frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0.shapes);
+        assert!(all.iter().any(|t| t == "Enter at least two different band sizes in bp."), "{:?}", all);
+        assert_eq!(st.ladders.custom.len(), 1);
+        // remove the ladder again
+        let out = frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0;
+        let r = text_rect(&out.shapes, "Remove").expect("the Remove button is drawn");
+        let _ = click_at(&ctx, r.center(), &mut st, &mut actions, size);
+        let all = texts(&frame_dialog(&ctx, &mut st, &mut actions, Vec::new(), size).0.shapes);
+        assert!(st.ladders.custom.is_empty(), "removed: {:?}", all);
+        assert!(all.iter().any(|t| t == "Ladder “100 bp Ladder” removed"), "{:?}", all);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

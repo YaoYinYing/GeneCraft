@@ -32,6 +32,8 @@ pub enum Dialog {
     RevTrans(super::revtrans_dialog::RevTransState),
     Recipe(Box<super::recipe_dialog::RecipeState>),
     Probe(Box<super::probe_dialog::ProbeState>),
+    Oligo(Box<super::oligo_dialog::OligoState>),
+    Media(Box<super::media_dialog::MediaState>),
     Props(super::props_dialog::PropsState),
     Crispr(super::crispr_dialog::CrisprState),
     PrimerDb(Box<super::primer_db_dialog::PrimerDbState>),

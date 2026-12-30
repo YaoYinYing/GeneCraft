@@ -54,7 +54,7 @@ diagnostics; a local package that failed validation is listed as not loaded with
 
 ### Tools → Reagent Library
 
-Opens the `reagents` dialog (`genecraft --dialog reagents`). It has three sections:
+Opens the `reagents` dialog (`genecraft --dialog reagents`). It has four sections:
 
 1. **Catalog** — searches the enabled providers by product name, alias, brand, catalog number and
    package SKU, filters by category (enzyme, buffer, master mix, kit, reagent) and groups results
@@ -77,6 +77,11 @@ Opens the `reagents` dialog (`genecraft --dialog reagents`). It has three sectio
    differences between the recorded copy and the installed product; only **Apply refresh**
    replaces the recorded copy (and does so only after the preview), while **Keep recorded copy**
    leaves it untouched. User notes and overrides are always kept.
+4. **Ladders** — the DNA ladders offered by **Simulate Agarose Gel**. The built-in 1 kb ladder is
+   always listed; register your own with a name and band sizes in bp (separated by spaces or
+   commas). The ladders are stored in `my_ladders.json` in the configuration folder and loaded
+   like My Reagents; a list that cannot be read is reported and blocks edits until it is fixed,
+   so a damaged file is never overwritten.
 
 When every provider is disabled the Catalog section shows an empty state that explains how to
 enable providers or use My Reagents. The interface is translated into English, Simplified Chinese

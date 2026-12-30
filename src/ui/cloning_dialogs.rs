@@ -1,6 +1,6 @@
 //! Cloning simulation dialogs: restriction cloning, PCR, Golden Gate assembly and gel setup.
 
-use genecraft::i18n::t as tr;
+use genecraft::i18n::{t as tr, tf};
 use super::dialogs::{field_label, modal, status_box};
 use super::theme;
 use super::{Action, PrimerDraft, ProductData};
@@ -1672,6 +1672,8 @@ pub fn gg_dialog(ctx: &egui::Context, st: &mut GgState, actions: &mut Vec<Action
 
 pub struct GelDialogState {
     pub options: Vec<(String, bool)>,
+    /// Ladder lane to draw: the built-in 1 kb ladder or one of the user's ladders.
+    pub ladder: String,
 }
 
 impl GelDialogState {
@@ -1705,11 +1707,11 @@ impl GelDialogState {
                 o.1 = true;
             }
         }
-        GelDialogState { options }
+        GelDialogState { options, ladder: genecraft::ladders::BUILTIN_NAME.to_string() }
     }
 }
 
-pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ladders: &genecraft::ladders::LadderStore, actions: &mut Vec<Action>) -> bool {
     let mut closed = false;
     let mut run = false;
     let selected: Vec<String> = st.options.iter().filter(|(_, s)| *s).map(|(n, _)| n.clone()).collect();
@@ -1717,7 +1719,7 @@ pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ac
         ui.add(
             egui::Label::new(
                 egui::RichText::new(format!(
-                    "Choose the enzymes to digest {} with. Each enzyme produces a lane; an undigested lane and a 1 kb ladder are always included.",
+                    "Choose the enzymes to digest {} with. Each enzyme produces a lane; an undigested lane and the selected ladder are included.",
                     doc.display_name()
                 ))
                 .size(12.0)
@@ -1725,6 +1727,19 @@ pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ac
             )
             .wrap(),
         );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            field_label(ui, tr("Ladder"));
+            egui::ComboBox::from_id_salt("gel_dialog_ladder")
+                .width(240.0)
+                .selected_text(egui::RichText::new(st.ladder.clone()).size(12.0))
+                .show_ui(ui, |ui| {
+                    for l in ladders.all() {
+                        ui.selectable_value(&mut st.ladder, l.name.clone(), egui::RichText::new(l.name).size(12.0));
+                    }
+                });
+            ui.label(egui::RichText::new(tf("{} bands", &[&ladders.find(&st.ladder).sizes.len().to_string()])).size(11.0).color(theme::TEXT_FAINT()));
+        });
         ui.add_space(8.0);
         field_label(ui, "Restriction enzymes (unique cutters)");
         egui::Frame::NONE.fill(theme::BG_SOFT()).stroke(Stroke::new(1.0, theme::BORDER_SOFT())).corner_radius(7).show(ui, |ui| {
@@ -1770,7 +1785,7 @@ pub fn gel_dialog(ctx: &egui::Context, st: &mut GelDialogState, doc: &DnaDoc, ac
         closed = true;
     }
     if run && !closed {
-        actions.push(Action::GelSimulate(selected));
+        actions.push(Action::GelSimulate(selected, st.ladder.clone()));
         closed = true;
     }
     !closed
@@ -1940,5 +1955,77 @@ mod tests {
         assert!(rp.strong(), "{:?}", rp);
         let expect_rp = format!("Reverse primer hairpin: {} — a stable stem can compete with template binding.", rp.text());
         assert!(all.iter().any(|t| t == &expect_rp), "reverse hairpin warning: {:?}", all.iter().filter(|t| t.contains("hairpin")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_gel_dialog_offers_the_user_ladders_and_runs_with_the_chosen_one() {
+        let ctx = test_ctx();
+        let doc = crate::test_fixtures::pbad30();
+        let rows = enzymes::analyze_all(&doc.seq, doc.is_circular());
+        let mut st = GelDialogState::new(&doc, &rows);
+        assert_eq!(st.ladder, genecraft::ladders::BUILTIN_NAME);
+        // a user ladder saved in a temporary file
+        let mut path = std::env::temp_dir();
+        path.push(format!("genecraft_gel_ladder_{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut ladders = genecraft::ladders::LadderStore::empty();
+        ladders.path = path.clone();
+        ladders.add("100 bp Ladder", "1500 1000 500 100").unwrap();
+        st.ladder = "100 bp Ladder".to_string();
+        for o in st.options.iter_mut() {
+            o.1 = false;
+        }
+        for o in st.options.iter_mut().take(2) {
+            o.1 = true;
+        }
+        let mut actions: Vec<Action> = Vec::new();
+        let frame_ev = |ctx: &egui::Context, st: &mut GelDialogState, actions: &mut Vec<Action>, events: Vec<egui::Event>| -> egui::FullOutput {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
+            ctx.run(input, |ctx| {
+                let _ = gel_dialog(ctx, st, &doc, &ladders, actions);
+            })
+        };
+        let _ = frame_ev(&ctx, &mut st, &mut actions, Vec::new());
+        let out = frame_ev(&ctx, &mut st, &mut actions, Vec::new());
+        let all = texts(&out.shapes);
+        // the ladder combo shows the chosen user ladder and its band count
+        assert!(all.iter().any(|t| t == "Ladder"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "100 bp Ladder"), "{:?}", all);
+        assert!(all.iter().any(|t| t == "4 bands"), "{:?}", all);
+        // click the "Simulate Gel (2)" button: the action carries the chosen ladder name
+        fn rect_of(shapes: &[egui::epaint::ClippedShape], starts: &str) -> Option<egui::Rect> {
+            fn walk(shape: &egui::Shape, starts: &str, out: &mut Option<egui::Rect>) {
+                match shape {
+                    egui::Shape::Text(ts) => {
+                        if ts.galley.text().starts_with(starts) {
+                            *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                        }
+                    }
+                    egui::Shape::Vec(v) => {
+                        for s in v {
+                            walk(s, starts, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut out = None;
+            for cs in shapes {
+                walk(&cs.shape, starts, &mut out);
+            }
+            out
+        }
+        let r = rect_of(&out.shapes, "Simulate Gel").unwrap_or_else(|| panic!("the Simulate Gel button is drawn: {:?}", texts(&out.shapes)));
+        let pos = r.center();
+        let _ = frame_ev(&ctx, &mut st, &mut actions, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+        let _ = frame_ev(&ctx, &mut st, &mut actions, vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+        let sim = actions.iter().find_map(|a| match a {
+            Action::GelSimulate(enz, ladder) => Some((enz.clone(), ladder.clone())),
+            _ => None,
+        });
+        let (enz, ladder) = sim.expect("a GelSimulate action is pushed");
+        assert_eq!(enz.len(), 2);
+        assert_eq!(ladder, "100 bp Ladder");
+        let _ = std::fs::remove_file(&path);
     }
 }

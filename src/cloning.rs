@@ -1480,18 +1480,13 @@ fn golden_gate_diagnostics(
 // Agarose gel simulation
 // ---------------------------------------------------------------------------
 
-/// Standard 1 kb DNA ladder band sizes (bp).
-pub const LADDER_1KB: &[usize] = &[10000, 8000, 6000, 5000, 4000, 3000, 2500, 2000, 1500, 1000, 750, 500, 250];
-
-/// Simulate an agarose gel with an undigested lane plus one digest lane per enzyme.
-pub fn simulate_gel(doc: &DnaDoc, enzymes_used: &[String]) -> GelState {
+/// Simulate an agarose gel with the chosen ladder lane, an undigested lane plus one digest
+/// lane per enzyme.
+pub fn simulate_gel(doc: &DnaDoc, enzymes_used: &[String], ladder: &crate::ladders::Ladder) -> GelState {
     let mut lanes: Vec<GelLane> = Vec::new();
     lanes.push(GelLane {
-        name: "1 kb Ladder".to_string(),
-        bands: LADDER_1KB
-            .iter()
-            .map(|&s| GelBand { size: s, label: format!("{}", s) })
-            .collect(),
+        name: ladder.name.clone(),
+        bands: ladder.sizes.iter().map(|&s| GelBand { size: s, label: format!("{}", s) }).collect(),
         is_ladder: true,
         color: egui::Color32::from_rgb(0x55, 0x55, 0x55),
     });
