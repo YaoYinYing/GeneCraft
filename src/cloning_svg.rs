@@ -93,6 +93,26 @@ fn ellipsize(s: &str, max_w: f32, size: f32, bold: bool) -> String {
     out
 }
 
+/// Like [`ellipsize`] for monospace text (0.6 em per character).
+fn ellipsize_mono(s: &str, max_w: f32, size: f32) -> String {
+    if estimate_width(s, size, true, false) <= max_w {
+        return s.to_string();
+    }
+    let mut out = String::new();
+    let budget = (max_w - size * 0.6).max(0.0);
+    let mut w = 0.0;
+    for ch in s.chars() {
+        let cw = estimate_width(&ch.to_string(), size, true, false);
+        if w + cw > budget {
+            break;
+        }
+        w += cw;
+        out.push(ch);
+    }
+    out.push('…');
+    out
+}
+
 // ---------------------------------------------------------------------
 // Diagram builder
 // ---------------------------------------------------------------------
@@ -114,15 +134,18 @@ fn method_arrow_label(p: &CloningProcess) -> String {
     }
 }
 
-const COL_A_X: f32 = 14.0;
-const COL_A_W: f32 = 190.0;
-const COL_B_X: f32 = 246.0;
-const COL_B_W: f32 = 206.0;
-const COL_C_CX: f32 = 669.0;
-const COL_C_W: f32 = 150.0;
-const Y_TOP: f32 = 62.0;
-const ROW_H: f32 = 78.0;
-const ROW_BOX_OFFSET: f32 = 37.0;
+const COL_A_X: f32 = 16.0;
+const COL_A_W: f32 = 236.0;
+const COL_B_X: f32 = 284.0;
+const COL_B_W: f32 = 196.0;
+const COL_C_CX: f32 = 660.0;
+const COL_C_W: f32 = 200.0;
+const Y_TOP: f32 = 74.0;
+const ROW_H: f32 = 88.0;
+const ROW_BOX_OFFSET: f32 = 44.0;
+/// Accent used by the step-number badges.
+const ACCENT: Rgb = Rgb(37, 99, 235);
+const ACCENT_SOFT: Rgb = Rgb(224, 231, 255);
 
 fn arc_points(cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> Vec<(f32, f32)> {
     // angles in degrees, clockwise on screen (y down) from -90° (top)
@@ -141,21 +164,32 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
     let n = p.fragments.len();
     let mut shapes: Vec<Shape> = Vec::new();
     let rows_h = ROW_H * n.max(1) as f32;
-    let body_h = rows_h.max(118.0);
+    // room for the product ring and its two label lines under it
+    let body_h = rows_h.max(170.0);
     let blocks_top = Y_TOP + (body_h - rows_h) / 2.0;
     let cy_row = |i: usize| blocks_top + ROW_H * i as f32 + ROW_BOX_OFFSET;
     let cy_mid = Y_TOP + body_h / 2.0;
     let mut y_after = Y_TOP + body_h;
     let _ = &mut y_after;
 
-    // ---- header ----
-    let title = ellipsize(&p.product_name, 430.0, 15.0, true);
-    shapes.push(Shape::Text { x: 14.0, y: 24.0, text: title, size: 15.0, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
-    shapes.push(Shape::Text { x: DIAGRAM_W - 14.0, y: 24.0, text: ellipsize(&method_label(p), 280.0, 11.0, false), size: 11.0, bold: false, mono: false, anchor: Anchor::End, fill: MUTED });
-    shapes.push(Shape::Text { x: COL_A_X, y: 48.0, text: "1 · PCR".to_string(), size: 10.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUTED });
-    shapes.push(Shape::Text { x: COL_B_X, y: 48.0, text: format!("2 · {}", t("Amplicons")), size: 10.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUTED });
-    shapes.push(Shape::Text { x: COL_C_CX - COL_C_W / 2.0, y: 48.0, text: format!("3 · {}", t("Product")), size: 10.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUTED });
-    shapes.push(Shape::Poly { pts: vec![(14.0, 55.0), (DIAGRAM_W - 14.0, 55.0)], closed: false, fill: None, stroke: Some((RULE, 1.0)) });
+    // ---- header: product title and a method pill on the right ----
+    let title = ellipsize(&p.product_name, 470.0, 16.5, true);
+    shapes.push(Shape::Text { x: COL_A_X, y: 28.0, text: title, size: 16.5, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
+    let mlabel = ellipsize(&method_label(p), 270.0, 10.5, true);
+    let mw = estimate_width(&mlabel, 10.5, false, true) + 20.0;
+    shapes.push(Shape::Rect { x: DIAGRAM_W - COL_A_X - mw, y: 12.5, w: mw, h: 21.0, rx: 10.5, fill: Some(CARD), stroke: Some((BORDER, 1.0)) });
+    shapes.push(Shape::Text { x: DIAGRAM_W - COL_A_X - mw / 2.0, y: 27.0, text: mlabel, size: 10.5, bold: true, mono: false, anchor: Anchor::Middle, fill: MUTED });
+
+    // ---- step headers: numbered badges over the three columns ----
+    let step_header = |shapes: &mut Vec<Shape>, x: f32, num: &str, label: &str| {
+        shapes.push(Shape::Circle { cx: x + 9.0, cy: 54.5, r: 8.5, fill: Some(ACCENT_SOFT), stroke: None });
+        shapes.push(Shape::Text { x: x + 9.0, y: 58.0, text: num.to_string(), size: 10.0, bold: true, mono: false, anchor: Anchor::Middle, fill: ACCENT });
+        shapes.push(Shape::Text { x: x + 23.0, y: 58.0, text: label.to_string(), size: 10.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUTED });
+    };
+    step_header(&mut shapes, COL_A_X, "1", "PCR");
+    step_header(&mut shapes, COL_B_X, "2", t("Amplicons"));
+    step_header(&mut shapes, COL_C_CX - COL_C_W / 2.0, "3", t("Product"));
+    shapes.push(Shape::Poly { pts: vec![(COL_A_X, 68.0), (DIAGRAM_W - COL_A_X, 68.0)], closed: false, fill: None, stroke: Some((RULE, 1.0)) });
 
     if n == 0 {
         shapes.push(Shape::Text { x: DIAGRAM_W / 2.0, y: cy_mid + 4.0, text: t("No fragments to draw.").to_string(), size: 11.5, bold: false, mono: false, anchor: Anchor::Middle, fill: MUTED });
@@ -171,34 +205,37 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
         let j_end = JUNCTION_COLS[i % JUNCTION_COLS.len()];
 
         // ---- template card ----
-        shapes.push(Shape::Rect { x: COL_A_X, y: cy - 32.0, w: COL_A_W, h: 64.0, rx: 8.0, fill: Some(CARD), stroke: Some((BORDER, 1.0)) });
+        shapes.push(Shape::Rect { x: COL_A_X, y: cy - 38.0, w: COL_A_W, h: 76.0, rx: 10.0, fill: Some(CARD), stroke: Some((BORDER, 1.0)) });
         if f.template_circular {
-            shapes.push(Shape::Circle { cx: COL_A_X + 25.0, cy, r: 12.0, fill: None, stroke: Some((frag_col, 3.0)) });
+            shapes.push(Shape::Circle { cx: COL_A_X + 27.0, cy, r: 13.0, fill: None, stroke: Some((frag_col, 3.0)) });
         } else {
-            shapes.push(Shape::Rect { x: COL_A_X + 12.0, y: cy - 5.0, w: 26.0, h: 10.0, rx: 4.0, fill: Some(frag_col), stroke: None });
+            shapes.push(Shape::Rect { x: COL_A_X + 13.0, y: cy - 5.0, w: 28.0, h: 10.0, rx: 5.0, fill: Some(frag_col), stroke: None });
         }
-        let tx = COL_A_X + 46.0;
-        let tw = COL_A_W - 52.0;
-        shapes.push(Shape::Text { x: tx, y: cy - 11.0, text: ellipsize(&f.label, tw, 12.0, true), size: 12.0, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
-        shapes.push(Shape::Text { x: tx, y: cy + 4.0, text: ellipsize(&tf("{} bp template", &[&f.length.to_string()]), tw, 9.5, false), size: 9.5, bold: false, mono: false, anchor: Anchor::Start, fill: MUTED });
-        if !f.forward.is_empty() || !f.reverse.is_empty() {
-            let pr = format!("F {} · R {}", f.forward, f.reverse);
-            shapes.push(Shape::Text { x: tx, y: cy + 18.0, text: ellipsize(&pr, tw, 8.0, false), size: 8.0, bold: false, mono: true, anchor: Anchor::Start, fill: MUTED });
+        let tx = COL_A_X + 50.0;
+        let tw = COL_A_W - 58.0;
+        shapes.push(Shape::Text { x: tx, y: cy - 20.0, text: ellipsize(&f.label, tw, 12.5, true), size: 12.5, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
+        shapes.push(Shape::Text { x: tx, y: cy - 4.0, text: ellipsize(&tf("{} bp template", &[&f.length.to_string()]), tw, 9.5, false), size: 9.5, bold: false, mono: false, anchor: Anchor::Start, fill: MUTED });
+        // one line per primer so the names stay readable
+        if !f.forward.is_empty() {
+            shapes.push(Shape::Text { x: tx, y: cy + 10.5, text: ellipsize_mono(&format!("F {}", f.forward), tw, 8.5), size: 8.5, bold: false, mono: true, anchor: Anchor::Start, fill: MUTED });
+        }
+        if !f.reverse.is_empty() {
+            shapes.push(Shape::Text { x: tx, y: cy + 24.5, text: ellipsize_mono(&format!("R {}", f.reverse), tw, 8.5), size: 8.5, bold: false, mono: true, anchor: Anchor::Start, fill: MUTED });
         }
 
         // ---- PCR arrow ----
-        shapes.push(Shape::Poly { pts: vec![(COL_A_X + COL_A_W + 2.0, cy), (COL_B_X - 9.0, cy)], closed: false, fill: None, stroke: Some((MUTED, 1.5)) });
-        shapes.push(Shape::Poly { pts: vec![(COL_B_X - 1.0, cy), (COL_B_X - 10.0, cy - 4.5), (COL_B_X - 10.0, cy + 4.5)], closed: true, fill: Some(MUTED), stroke: None });
+        shapes.push(Shape::Poly { pts: vec![(COL_A_X + COL_A_W + 3.0, cy), (COL_B_X - 11.0, cy)], closed: false, fill: None, stroke: Some((MUTED, 1.6)) });
+        shapes.push(Shape::Poly { pts: vec![(COL_B_X - 1.0, cy), (COL_B_X - 11.0, cy - 5.0), (COL_B_X - 11.0, cy + 5.0)], closed: true, fill: Some(MUTED), stroke: None });
 
         // ---- amplicon bar ----
         let bx = COL_B_X;
         let bw = COL_B_W;
-        let cap_w = |o: &str| if o.chars().count() > 4 { 34.0 } else { 24.0 };
+        let cap_w = |o: &str| if o.chars().count() > 4 { 36.0 } else { 26.0 };
         let cw_s = cap_w(&f.start_overlap);
         let cw_e = cap_w(&f.end_overlap);
-        shapes.push(Shape::Rect { x: bx, y: cy - 8.0, w: bw, h: 16.0, rx: 5.0, fill: Some(tint(frag_col, 0.72)), stroke: Some((frag_col, 1.0)) });
+        shapes.push(Shape::Rect { x: bx, y: cy - 9.0, w: bw, h: 18.0, rx: 5.0, fill: Some(tint(frag_col, 0.72)), stroke: Some((frag_col, 1.0)) });
         let cap = |x: f32, w: f32, col: Rgb, ov: &str| -> Vec<Shape> {
-            let mut v = vec![Shape::Rect { x, y: cy - 9.0, w, h: 18.0, rx: 5.0, fill: Some(col), stroke: None }];
+            let mut v = vec![Shape::Rect { x, y: cy - 10.0, w, h: 20.0, rx: 5.0, fill: Some(col), stroke: None }];
             let label = if ov.is_empty() {
                 String::new()
             } else if ov.chars().count() <= 4 {
@@ -217,9 +254,9 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
         shapes.extend(cap(bx + bw - cw_e, cw_e, j_end, &f.end_overlap));
 
         let len_txt = tf("{} bp", &[&f.amplicon_len.to_string()]);
-        let lbl = ellipsize(&f.label, bw - 52.0, 11.5, true);
-        shapes.push(Shape::Text { x: bx, y: cy - 16.0, text: lbl, size: 11.5, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
-        shapes.push(Shape::Text { x: bx + bw, y: cy - 16.0, text: len_txt, size: 9.5, bold: false, mono: false, anchor: Anchor::End, fill: MUTED });
+        let lbl = ellipsize(&f.label, bw - 62.0, 12.0, true);
+        shapes.push(Shape::Text { x: bx, y: cy - 18.0, text: lbl, size: 12.0, bold: true, mono: false, anchor: Anchor::Start, fill: INK });
+        shapes.push(Shape::Text { x: bx + bw, y: cy - 18.0, text: len_txt, size: 9.5, bold: false, mono: false, anchor: Anchor::End, fill: MUTED });
         if let Some((mlabel, cod)) = &f.mutation {
             // the mutated bases are marked in red on the bar (in the overhang cap for a Golden
             // Gate mutagenesis fragment, near the 5' end for a whole-plasmid amplicon)
@@ -228,37 +265,57 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
             } else {
                 bx + cw_s + (bw - cw_s - cw_e) * 0.16
             };
-            shapes.push(Shape::Poly { pts: vec![(x, cy - 11.0), (x + 4.5, cy - 6.5), (x, cy - 2.0), (x - 4.5, cy - 6.5)], closed: true, fill: Some(MUT_COL), stroke: Some((WHITE, 1.0)) });
+            shapes.push(Shape::Poly { pts: vec![(x, cy - 12.0), (x + 5.0, cy - 7.0), (x, cy -2.0), (x - 5.0, cy - 7.0)], closed: true, fill: Some(MUT_COL), stroke: Some((WHITE, 1.0)) });
             let mtxt = ellipsize(&format!("{} · {}", mlabel, cod), bw - 4.0, 9.5, true);
-            shapes.push(Shape::Text { x: bx, y: cy + 24.0, text: mtxt, size: 9.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUT_COL });
+            shapes.push(Shape::Text { x: bx, y: cy + 25.0, text: mtxt, size: 9.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUT_COL });
         } else {
-            shapes.push(Shape::Text { x: bx, y: cy + 24.0, text: ellipsize(&f.template, bw, 9.0, false), size: 9.0, bold: false, mono: false, anchor: Anchor::Start, fill: MUTED });
+            shapes.push(Shape::Text { x: bx, y: cy + 25.0, text: ellipsize(&f.template, bw, 9.0, false), size: 9.0, bold: false, mono: false, anchor: Anchor::Start, fill: MUTED });
         }
     }
 
-    // ---- assembly arrow (column B → product) ----
-    let ax0 = COL_B_X + COL_B_W + 6.0;
-    let ax1 = COL_C_CX - COL_C_W / 2.0 - 10.0;
+    // ---- assembly arrow (column B → product) with the method in a pill above it ----
+    let ax0 = COL_B_X + COL_B_W + 8.0;
+    let ax1 = COL_C_CX - 48.0 - 14.0;
     let amid = (ax0 + ax1) / 2.0;
-    shapes.push(Shape::Poly { pts: vec![(ax0, cy_mid), (ax1 - 9.0, cy_mid)], closed: false, fill: None, stroke: Some((INK, 2.0)) });
-    shapes.push(Shape::Poly { pts: vec![(ax1, cy_mid), (ax1 - 10.0, cy_mid - 5.5), (ax1 - 10.0, cy_mid + 5.5)], closed: true, fill: Some(INK), stroke: None });
+    shapes.push(Shape::Poly { pts: vec![(ax0, cy_mid), (ax1 - 11.0, cy_mid)], closed: false, fill: None, stroke: Some((INK, 2.2)) });
+    shapes.push(Shape::Poly { pts: vec![(ax1, cy_mid), (ax1 - 12.0, cy_mid - 6.5), (ax1 - 12.0, cy_mid + 6.5)], closed: true, fill: Some(INK), stroke: None });
     let alabel = method_arrow_label(p);
-    let max_w = 124.0;
-    let lines: Vec<String> = if estimate_width(&alabel, 10.0, false, true) <= max_w {
-        vec![alabel]
-    } else if let Some(sp) = alabel.find(' ') {
-        vec![alabel[..sp].to_string(), alabel[sp + 1..].to_string()]
+    let max_w = 126.0;
+    let lines: Vec<String> = if estimate_width(&alabel, 9.5, false, true) <= max_w {
+        vec![alabel.clone()]
     } else {
-        vec![ellipsize(&alabel, max_w, 10.0, true)]
+        // two lines: split at the space that keeps both halves inside the pill
+        let mut best: Option<(f32, Vec<String>)> = None;
+        for (ix, ch) in alabel.char_indices() {
+            if ch == ' ' {
+                let a = alabel[..ix].to_string();
+                let b = alabel[ix + 1..].to_string();
+                let wa = estimate_width(&a, 9.5, false, true);
+                let wb = estimate_width(&b, 9.5, false, true);
+                if wa <= max_w && wb <= max_w && best.as_ref().map(|(c, _)| wa.max(wb) < *c).unwrap_or(true) {
+                    best = Some((wa.max(wb), vec![a, b]));
+                }
+            }
+        }
+        match best {
+            Some((_, v)) => v,
+            None => match alabel.find(' ') {
+                Some(sp) => vec![ellipsize(&alabel[..sp], max_w, 9.5, true), ellipsize(&alabel[sp + 1..], max_w, 9.5, true)],
+                None => vec![ellipsize(&alabel, max_w, 9.5, true)],
+            },
+        }
     };
+    let lw = lines.iter().map(|l| estimate_width(l, 9.5, false, true)).fold(0.0f32, f32::max) + 18.0;
+    let lh = 14.5 * lines.len() as f32 + 9.0;
+    let pill_top = cy_mid - 13.0 - lh;
+    shapes.push(Shape::Rect { x: amid - lw / 2.0, y: pill_top, w: lw, h: lh, rx: 8.0, fill: Some(WHITE), stroke: Some((INK, 1.0)) });
     for (k, line) in lines.iter().enumerate() {
-        let y = cy_mid - 9.0 - 11.0 * (lines.len() - 1 - k) as f32;
-        shapes.push(Shape::Text { x: amid, y, text: line.clone(), size: 10.0, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
+        shapes.push(Shape::Text { x: amid, y: pill_top + 14.5 + 14.0 * k as f32, text: line.clone(), size: 9.5, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
     }
 
     // ---- product ----
-    let r_out = 46.0;
-    let r_in = 27.0;
+    let r_out = 48.0;
+    let r_in = 29.0;
     if p.circular {
         let mut a = -90.0f32;
         let mut starts: Vec<f32> = Vec::new();
@@ -280,10 +337,10 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
             let (s, c) = (ang.sin(), ang.cos());
             let col = JUNCTION_COLS[((i + n - 1) % n) % JUNCTION_COLS.len()];
             shapes.push(Shape::Poly {
-                pts: vec![(COL_C_CX + (r_in - 5.0) * c, cy_mid + (r_in - 5.0) * s), (COL_C_CX + (r_out + 4.0) * c, cy_mid + (r_out + 4.0) * s)],
+                pts: vec![(COL_C_CX + (r_in - 5.0) * c, cy_mid + (r_in - 5.0) * s), (COL_C_CX + (r_out + 5.0) * c, cy_mid + (r_out + 5.0) * s)],
                 closed: false,
                 fill: None,
-                stroke: Some((col, 3.5)),
+                stroke: Some((col, 4.0)),
             });
         }
         // the mutation: a red tick along the product ring
@@ -297,29 +354,28 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
                     pts: vec![(COL_C_CX + (r_in - 5.0) * c, cy_mid + (r_in - 5.0) * s), (COL_C_CX + (r_out + 5.0) * c, cy_mid + (r_out + 5.0) * s)],
                     closed: false,
                     fill: None,
-                    stroke: Some((MUT_COL, 4.0)),
+                    stroke: Some((MUT_COL, 4.5)),
                 });
             }
         }
-        let pname = ellipsize(&p.product_name, COL_C_W, 11.5, true);
-        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + r_out + 18.0, text: pname, size: 11.5, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
-        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + r_out + 33.0, text: tf("{} bp · circular", &[&p.product_len.to_string()]), size: 9.5, bold: false, mono: false, anchor: Anchor::Middle, fill: MUTED });
+        let pname = ellipsize(&p.product_name, COL_C_W, 12.0, true);
+        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + r_out + 21.0, text: pname, size: 12.0, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
+        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + r_out + 37.0, text: tf("{} bp · circular", &[&p.product_len.to_string()]), size: 9.5, bold: false, mono: false, anchor: Anchor::Middle, fill: MUTED });
     } else {
-        let bw = COL_C_W - 10.0;
+        let bw = COL_C_W - 16.0;
         let bx = COL_C_CX - bw / 2.0;
         let mut x = bx;
         for (i, f) in p.fragments.iter().enumerate() {
             let w = (bw * f.length as f32 / total_len as f32).max(2.0);
-            shapes.push(Shape::Rect { x, y: cy_mid - 7.0, w, h: 14.0, rx: 2.0, fill: Some(FRAG_COLS[i % FRAG_COLS.len()]), stroke: Some((WHITE, 1.0)) });
+            shapes.push(Shape::Rect { x, y: cy_mid - 8.0, w, h: 16.0, rx: 3.0, fill: Some(FRAG_COLS[i % FRAG_COLS.len()]), stroke: Some((WHITE, 1.0)) });
             x += w;
         }
-        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + 26.0, text: ellipsize(&p.product_name, COL_C_W, 11.5, true), size: 11.5, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
-        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + 41.0, text: tf("{} bp · linear", &[&p.product_len.to_string()]), size: 9.5, bold: false, mono: false, anchor: Anchor::Middle, fill: MUTED });
+        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + 28.0, text: ellipsize(&p.product_name, COL_C_W, 12.0, true), size: 12.0, bold: true, mono: false, anchor: Anchor::Middle, fill: INK });
+        shapes.push(Shape::Text { x: COL_C_CX, y: cy_mid + 44.0, text: tf("{} bp · linear", &[&p.product_len.to_string()]), size: 9.5, bold: false, mono: false, anchor: Anchor::Middle, fill: MUTED });
     }
 
-    // ---- legend: junctions (one per fragment boundary, in the junction colour) and mutations ----
-    let mut y = Y_TOP + body_h + 8.0;
-    let mut legend_rows = 0usize;
+    // ---- legend card: junctions (in the junction colour) and mutations ----
+    let mut rows: Vec<(Rgb, String, bool)> = Vec::new();
     for i in 0..n {
         let from = &p.fragments[i].label;
         let to = &p.fragments[(i + 1) % n].label;
@@ -334,22 +390,48 @@ pub fn process_diagram(p: &CloningProcess) -> Diagram {
             format!("{} bp ({}{})", c, head, "…")
         };
         let col = JUNCTION_COLS[i % JUNCTION_COLS.len()];
-        shapes.push(Shape::Rect { x: 14.0, y: y - 8.5, w: 10.0, h: 10.0, rx: 2.0, fill: Some(col), stroke: None });
-        let text = if ovd.is_empty() { tf("Junction {} → {}", &[from, to]) } else { tf("Junction {} → {}: {}", &[from, to, &ovd]) };
-        shapes.push(Shape::Text { x: 30.0, y, text: ellipsize(&text, DIAGRAM_W - 44.0, 9.5, false), size: 9.5, bold: false, mono: false, anchor: Anchor::Start, fill: INK });
-        y += 15.0;
-        legend_rows += 1;
+        let text = if from == to {
+            // one fragment closing on itself (whole-plasmid inverse PCR): the ends anneal to each other
+            if ovd.is_empty() {
+                tf("Circularisation of {}", &[from])
+            } else {
+                tf("Circularisation overlap: {}", &[&ovd])
+            }
+        } else if ovd.is_empty() {
+            tf("Junction {} → {}", &[from, to])
+        } else {
+            tf("Junction {} → {}: {}", &[from, to, &ovd])
+        };
+        rows.push((col, text, false));
     }
     for f in &p.fragments {
         if let Some((mlabel, cod)) = &f.mutation {
-            shapes.push(Shape::Rect { x: 14.0, y: y - 8.5, w: 10.0, h: 10.0, rx: 2.0, fill: Some(MUT_COL), stroke: None });
-            let text = ellipsize(&tf("Mutation {} ({})", &[mlabel, cod]), DIAGRAM_W - 44.0, 9.5, true);
-            shapes.push(Shape::Text { x: 30.0, y, text, size: 9.5, bold: true, mono: false, anchor: Anchor::Start, fill: MUT_COL });
-            y += 15.0;
-            legend_rows += 1;
+            rows.push((MUT_COL, tf("Mutation {} ({})", &[mlabel, cod]), true));
         }
     }
-    let height = if legend_rows > 0 { y + 8.0 } else { Y_TOP + body_h + 16.0 };
+    let mut height = Y_TOP + body_h + 14.0;
+    if !rows.is_empty() {
+        let top = Y_TOP + body_h + 12.0;
+        let box_w = DIAGRAM_W - 2.0 * COL_A_X;
+        let h = rows.len() as f32 * 16.0 + 10.0;
+        shapes.push(Shape::Rect { x: COL_A_X, y: top, w: box_w, h, rx: 8.0, fill: Some(CARD), stroke: Some((BORDER, 1.0)) });
+        let mut y = top + 16.5;
+        for (col, text, bold) in &rows {
+            shapes.push(Shape::Rect { x: COL_A_X + 10.0, y: y - 8.5, w: 10.0, h: 10.0, rx: 2.0, fill: Some(*col), stroke: None });
+            shapes.push(Shape::Text {
+                x: COL_A_X + 26.0,
+                y,
+                text: ellipsize(text, box_w - 38.0, 9.5, *bold),
+                size: 9.5,
+                bold: *bold,
+                mono: false,
+                anchor: Anchor::Start,
+                fill: if *bold { MUT_COL } else { INK },
+            });
+            y += 16.0;
+        }
+        height = top + h + 12.0;
+    }
     let title = format!("{} — {}", p.product_name, method_label(p));
     Diagram { width: DIAGRAM_W, height, title, shapes }
 }
@@ -1051,11 +1133,13 @@ mod tests {
         assert!(svg.starts_with("<?xml") && svg.contains("<svg xmlns=\"http://www.w3.org/2000/svg\""));
         assert!(svg.contains("viewBox=\"0 0 760 "));
         assert!(svg.contains("pUC19 backbone") && svg.contains("GFP insert"));
-        assert!(svg.contains("F pUC19_F · R pUC19_R") && svg.contains("F GFP_F · R GFP_R"), "primer names on the card");
+        // each primer on its own line of the template card
+        assert!(svg.contains("F pUC19_F") && svg.contains("R pUC19_R") && svg.contains("F GFP_F") && svg.contains("R GFP_R"), "primer names on the card");
         assert!(svg.contains("2686 bp") && svg.contains("720 bp") && svg.contains("3406 bp"));
         assert!(svg.contains("Gibson assembly"));
-        assert!(svg.contains("2 · Amplicons") && svg.contains("3 · Product"));
-        assert!(svg.contains("PCR"));
+        // numbered step badges with their labels
+        assert!(svg.contains(">Amplicons<") && svg.contains(">Product<"));
+        assert!(svg.contains(">PCR<"));
         assert!(svg.contains("<polygon") && svg.contains("<rect") && svg.contains("<circle") && svg.contains("<polyline"));
         // junction legend: the 25 bp arms are shown by length and start
         assert!(svg.contains("Junction pUC19 backbone → GFP insert"), "{}", svg);

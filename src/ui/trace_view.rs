@@ -1,10 +1,12 @@
 //! Trace view: chromatogram of a Sanger sequencing read (SCF or ABI file) with called bases,
-//! confidence bars, a position ruler, hover read-out and click/drag base selection.
+//! confidence bars coloured on a high-contrast scale (green high → red low, legend in the
+//! header), a position ruler, hover read-out and click/drag base selection.
 
 use super::icons::{self, Icon};
 use super::theme;
 use super::Action;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use genecraft::i18n::t;
 use genecraft::model::DnaDoc;
 use genecraft::trace::{self, TraceData};
 
@@ -26,6 +28,31 @@ pub fn dye_color(k: usize) -> Color32 {
 
 pub fn base_color(b: u8) -> Color32 {
     trace::channel_of(b).map(dye_color).unwrap_or(theme::TEXT_MUTED())
+}
+
+/// Colour of a per-base confidence bar for confidence `q` (0..1): dark green at ≥ 85 %,
+/// yellow-green at 70–85 %, amber at 50–70 % and red below 50 %, so high and low confidence
+/// stand apart at a glance.
+pub fn confidence_color(q: f32) -> Color32 {
+    if q >= 0.85 {
+        theme::lit(0x15, 0x80, 0x3d)
+    } else if q >= 0.70 {
+        theme::lit(0x65, 0xa3, 0x0d)
+    } else if q >= 0.50 {
+        theme::lit(0xd9, 0x77, 0x06)
+    } else {
+        theme::lit(0xdc, 0x26, 0x26)
+    }
+}
+
+/// The four legend entries of the confidence colour scale: swatch colour and label.
+pub fn confidence_bands() -> [(Color32, &'static str); 4] {
+    [
+        (confidence_color(0.90), "≥85%"),
+        (confidence_color(0.75), "70–85%"),
+        (confidence_color(0.55), "50–70%"),
+        (confidence_color(0.30), "<50%"),
+    ]
 }
 
 fn effective_span(doc: &DnaDoc, trace: &TraceData) -> f32 {
@@ -118,12 +145,6 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
             ui.label(egui::RichText::new("Sanger Sequencing Trace").font(theme::bold(14.0)).color(theme::TEXT()));
             if compact {
                 ui.label(egui::RichText::new(format!("{} bp", n)).size(11.5).color(theme::TEXT_MUTED()));
-            } else {
-                ui.label(
-                    egui::RichText::new(format!("{} bp · {} samples · {:.1} samples/base", n, trace.samples, trace.avg_spacing()))
-                        .size(11.5)
-                        .color(theme::TEXT_MUTED()),
-                );
             }
             ui.add_space(6.0);
             for k in 0..4 {
@@ -145,6 +166,24 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
                 }
             });
         });
+        if !compact {
+            // second header line: the confidence colour legend (green high → red low) and the read stats
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(t("Confidence")).size(10.5).color(theme::TEXT_MUTED()));
+                for (col, lab) in confidence_bands() {
+                    let (sw, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                    ui.painter().rect_filled(sw, 2.0, col);
+                    ui.label(egui::RichText::new(lab).size(10.0).color(theme::TEXT_MUTED()));
+                }
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new(format!("{} bp · {} samples · {:.1} samples/base", n, trace.samples, trace.avg_spacing()))
+                        .size(10.5)
+                        .color(theme::TEXT_FAINT()),
+                );
+            });
+        }
     });
     theme::hline(ui, theme::BORDER());
     if let Some(z) = zoom_cmd {
@@ -323,13 +362,16 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, actions: &mut Vec<Action>) {
         if xc < chart.left() - 2.0 || xc > chart.right() + 2.0 {
             continue;
         }
-        // confidence bar
+        // confidence bar, coloured by the confidence scale (green high → red low)
         let q = trace.quality.get(i).copied().unwrap_or(0) as f32 / 100.0;
         let bw = (px_per_base * 0.42).clamp(1.5, 5.0);
         let bh = (q * (q_bottom - q_top - 1.0)).max(1.0);
         let bc = base_color(trace.bases[i]);
         let bar = Rect::from_min_max(Pos2::new(xc - bw * 0.5, q_bottom - bh), Pos2::new(xc + bw * 0.5, q_bottom));
-        p.rect_filled(bar, 1.0, if sel.map(|(a, b)| i >= a && i < b).unwrap_or(false) { bc } else { bc.gamma_multiply(0.55) });
+        p.rect_filled(bar, 1.0, confidence_color(q));
+        if sel.map(|(a, b)| i >= a && i < b).unwrap_or(false) {
+            p.rect_stroke(Rect::from_min_max(Pos2::new(xc - bw * 0.5 - 1.0, q_top - 1.0), Pos2::new(xc + bw * 0.5 + 1.0, q_bottom + 1.0)), 2.0, Stroke::new(1.0, theme::ACCENT()), StrokeKind::Inside);
+        }
         // base letter
         if letter_every == 1 || i % letter_every == 0 {
             let font = if sel.map(|(a, b)| i >= a && i < b).unwrap_or(false) { theme::mono_bold(13.0) } else { theme::mono_bold(12.5) };
@@ -585,5 +627,65 @@ mod tests {
         assert!(tot > 60, "{tot} called bases in the window");
         let frac = ok as f32 / tot as f32;
         assert!(frac > 0.85, "the called channel is on top under {ok}/{tot} letters ({frac:.2})");
+    }
+
+    #[test]
+    fn confidence_colours_form_a_high_contrast_scale_and_are_drawn_on_the_bars() {
+        // thresholds: green ≥ 85 %, yellow-green 70–85 %, amber 50–70 %, red < 50 %
+        let hi = confidence_color(0.95);
+        let good = confidence_color(0.75);
+        let mid = confidence_color(0.55);
+        let low = confidence_color(0.30);
+        assert!(hi.g() as i32 > hi.r() as i32 + 40, "high confidence is green: {:?}", hi);
+        assert!(low.r() as i32 > low.g() as i32 + 80, "low confidence is red: {:?}", low);
+        let dist = |a: Color32, b: Color32| -> f32 {
+            (((a.r() as f32 - b.r() as f32).powi(2) + (a.g() as f32 - b.g() as f32).powi(2) + (a.b() as f32 - b.b() as f32).powi(2)) as f32).sqrt()
+        };
+        assert!(dist(hi, low) > 200.0, "high vs low contrast: {}", dist(hi, low));
+        assert!(dist(hi, good) > 80.0 && dist(good, mid) > 60.0 && dist(mid, low) > 80.0, "adjacent bands differ: {} {} {}", dist(hi, good), dist(good, mid), dist(mid, low));
+        assert_eq!(confidence_color(0.85), hi, "the boundary belongs to the higher band");
+        assert_eq!(confidence_color(0.849), good);
+        assert_eq!(confidence_color(0.70), good);
+        assert_eq!(confidence_color(0.50), mid);
+        // the bars of a trace with mixed confidences are filled with the band colours
+        let mut trace = uneven_trace(b"ACGTACGT", &[12, 12, 12, 12, 12, 12, 12]);
+        trace.quality = vec![98, 80, 60, 30, 98, 80, 60, 30];
+        let mut doc = trace_doc(trace);
+        let ctx = test_ctx();
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 860.0))), ..Default::default() };
+        let mut actions: Vec<Action> = Vec::new();
+        let mut fills: Vec<Color32> = Vec::new();
+        let mut texts: Vec<String> = Vec::new();
+        for _ in 0..3 {
+            let out = ctx.run(input.clone(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    show(ui, &mut doc, &mut actions);
+                });
+            });
+            fills.clear();
+            texts.clear();
+            fn walk(shape: &egui::Shape, fills: &mut Vec<Color32>, texts: &mut Vec<String>) {
+                match shape {
+                    egui::Shape::Rect(rs) => fills.push(rs.fill),
+                    egui::Shape::Text(ts) => texts.push(ts.galley.text().to_string()),
+                    egui::Shape::Vec(v) => {
+                        for s in v {
+                            walk(s, fills, texts);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for cs in &out.shapes {
+                walk(&cs.shape, &mut fills, &mut texts);
+            }
+        }
+        for (col, name) in [(confidence_color(0.98), "high"), (confidence_color(0.80), "good"), (confidence_color(0.60), "mid"), (confidence_color(0.30), "low")] {
+            assert!(fills.iter().any(|c| *c == col), "the {} confidence colour is used on the bars: {:?}", name, col);
+        }
+        // the colour legend sits in the header strip
+        for want in ["Confidence", "≥85%", "70–85%", "50–70%", "<50%"] {
+            assert!(texts.iter().any(|l| l == want), "{} in {:?}", want, texts);
+        }
     }
 }

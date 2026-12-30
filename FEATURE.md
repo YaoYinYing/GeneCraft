@@ -106,7 +106,7 @@ project-format contract.
   sites.
 - **History** – an annotated, timestamped history graph of the edits made to a document.
 - **Gel** – in-app agarose gel simulation of one or more digests.
-- **Trace** – four-dye Sanger chromatogram viewer for `.scf` and ABI `.ab1`/`.fsa` files with base calls, quality bars,
+- **Trace** – four-dye Sanger chromatogram viewer for `.scf` and ABI `.ab1`/`.fsa` files with base calls, confidence bars coloured on a high-contrast green → red scale (green ≥ 85 %, yellow-green 70–85 %, amber 50–70 %, red below 50 %; the legend sits in the header strip),
   hover read-out, zooming, panning and selection.
 
 
@@ -311,8 +311,10 @@ project-format contract.
   red right in the primer sequences (with a legend), and the key parameters — product size,
   enzyme, annealing temperature, extension time and cycles — are emphasised. **Export PDF…** and
   **Export Word (.docx)…** write the complete protocol — primers, PCR programmes, workflow,
-  validation results and a cloning-process diagram (templates, primers, amplicons, junctions,
-  mutation positions and the assembled product) — with the key parameters and the annealing /
+  validation results and a cloning-process diagram (templates with each primer on its own line,
+  amplicons, junctions, mutation positions and the assembled product; numbered step badges,
+  the method in a pill, a junction/mutation legend card and a circularisation-overlap label for
+  whole-plasmid inverse PCR) — with the key parameters and the annealing /
   extension / cycle conditions highlighted in yellow; **Export SVG…** saves the cloning-process
   diagram as a standalone vector image. The designed output, protocol text, report headings and
   printed documents follow the interface language (English, Japanese, Simplified Chinese).
