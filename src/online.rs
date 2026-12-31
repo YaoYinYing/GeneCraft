@@ -758,6 +758,10 @@ pub enum DownloadSource {
     NcbiNucleotide,
     NcbiProtein,
     UniProt,
+    /// RCSB PDB structure entry (FASTA of its first polymer chain), from a database search.
+    RcsbPdb,
+    /// Addgene plasmid (GenBank record of its published full sequence), from a database search.
+    Addgene,
 }
 
 pub const DOWNLOAD_SOURCES: &[(DownloadSource, &str)] = &[
@@ -773,19 +777,23 @@ impl DownloadSource {
             DownloadSource::NcbiNucleotide => "ncbi_nucleotide",
             DownloadSource::NcbiProtein => "ncbi_protein",
             DownloadSource::UniProt => "uniprot",
+            DownloadSource::RcsbPdb => "rcsb_pdb",
+            DownloadSource::Addgene => "addgene",
         }
     }
     pub fn from_code(code: &str) -> DownloadSource {
         match code {
             "ncbi_nucleotide" => DownloadSource::NcbiNucleotide,
             "ncbi_protein" => DownloadSource::NcbiProtein,
+            "rcsb_pdb" | "rcsb" | "pdb" => DownloadSource::RcsbPdb,
+            "addgene" => DownloadSource::Addgene,
             _ => DownloadSource::UniProt,
         }
     }
     /// Residue unit of the records this source returns ("bp" or "aa").
     pub fn unit(self) -> &'static str {
         match self {
-            DownloadSource::NcbiNucleotide => "bp",
+            DownloadSource::NcbiNucleotide | DownloadSource::Addgene => "bp",
             _ => "aa",
         }
     }
@@ -797,6 +805,8 @@ pub fn download_url(source: DownloadSource, accession: &str) -> String {
         DownloadSource::NcbiNucleotide => efetch_url(accession, false),
         DownloadSource::NcbiProtein => efetch_url(accession, true),
         DownloadSource::UniProt => uniprot_fasta_url(accession),
+        DownloadSource::RcsbPdb => rcsb_fasta_url(accession),
+        DownloadSource::Addgene => addgene_sequences_url(accession),
     }
 }
 
@@ -813,7 +823,7 @@ pub fn parse_accessions(text: &str) -> Vec<String> {
 /// record, or the sequence letters of a FASTA record (header lines skipped).
 pub fn record_length(source: DownloadSource, text: &str) -> usize {
     match source {
-        DownloadSource::NcbiNucleotide => {
+        DownloadSource::NcbiNucleotide | DownloadSource::Addgene => {
             let start = text.find("\nORIGIN").map(|i| i + 7).or_else(|| text.find("ORIGIN").map(|i| i + 6));
             match start {
                 Some(i) => {
@@ -853,6 +863,11 @@ pub fn shorten_remote_error(text: &str) -> String {
 /// Download the record text of `accession`; checks that the body really is a sequence record
 /// (a FASTA header or a GenBank LOCUS line) so error messages are not mistaken for sequences.
 pub fn download_record(runner: &dyn Runner, source: DownloadSource, accession: &str) -> Result<String, String> {
+    match source {
+        DownloadSource::RcsbPdb => return rcsb_download_record(runner, accession),
+        DownloadSource::Addgene => return addgene_download_record(runner, accession),
+        _ => {}
+    }
     let url = download_url(source, accession);
     let body = curl_get(runner, &url, 90)?;
     let t = body.trim_start();
@@ -871,6 +886,7 @@ pub fn download_record(runner: &dyn Runner, source: DownloadSource, accession: &
                 Err(shorten_remote_error(&body))
             }
         }
+        DownloadSource::RcsbPdb | DownloadSource::Addgene => unreachable!("handled above"),
     }
 }
 
@@ -915,6 +931,411 @@ pub fn protein_fasta_doc(text: &str, filename: &str) -> Result<crate::model::Dna
         doc.notes.description = rest;
     }
     Ok(doc)
+}
+
+// ---------------------------------------------------------------------
+// Database search: UniProt, RCSB PDB and Addgene
+// ---------------------------------------------------------------------
+
+/// Database searched from the Online Tools dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchDb {
+    UniProt,
+    RcsbPdb,
+    Addgene,
+}
+
+pub const SEARCH_DBS: &[(SearchDb, &str)] = &[
+    (SearchDb::UniProt, "UniProt (proteins)"),
+    (SearchDb::RcsbPdb, "RCSB PDB (structures)"),
+    (SearchDb::Addgene, "Addgene (plasmids)"),
+];
+
+impl SearchDb {
+    /// Stable short name used in actions and tests.
+    pub fn code(self) -> &'static str {
+        match self {
+            SearchDb::UniProt => "uniprot",
+            SearchDb::RcsbPdb => "rcsb_pdb",
+            SearchDb::Addgene => "addgene",
+        }
+    }
+    pub fn from_code(code: &str) -> SearchDb {
+        match code {
+            "rcsb_pdb" | "rcsb" | "pdb" => SearchDb::RcsbPdb,
+            "addgene" => SearchDb::Addgene,
+            _ => SearchDb::UniProt,
+        }
+    }
+    /// The download source used to open a hit as a document.
+    pub fn download_source(self) -> DownloadSource {
+        match self {
+            SearchDb::UniProt => DownloadSource::UniProt,
+            SearchDb::RcsbPdb => DownloadSource::RcsbPdb,
+            SearchDb::Addgene => DownloadSource::Addgene,
+        }
+    }
+}
+
+/// One search hit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchHit {
+    /// Accession / PDB id / Addgene plasmid number: what to fetch to open it as a document.
+    pub id: String,
+    /// Protein name, structure title or plasmid name.
+    pub title: String,
+    /// Organism and length, chain count, or purpose and depositor.
+    pub detail: String,
+}
+
+/// A page of search hits, plus how many hits the database reported in total.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchResults {
+    pub hits: Vec<SearchHit>,
+    pub total: Option<usize>,
+}
+
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// ---- UniProt (REST search API, TSV) ----
+
+/// UniProtKB search: accession, protein name, organism and length of the first `size` hits.
+pub fn uniprot_search_url(query: &str, size: usize) -> String {
+    format!(
+        "https://rest.uniprot.org/uniprotkb/search?query={}&format=tsv&fields=accession,id,protein_name,organism_name,length&size={}",
+        encode_component(query),
+        size
+    )
+}
+
+/// Parse the TSV of a UniProtKB search answer (header row + `accession, entry name, protein
+/// name, organism, length`).
+pub fn parse_uniprot_search(text: &str) -> Vec<SearchHit> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        let id = f[0].trim();
+        if id.is_empty() {
+            continue;
+        }
+        let title = one_line(f[2]);
+        let detail = format!("{} · {} aa", one_line(f[3]), f[4].trim());
+        out.push(SearchHit { id: id.to_string(), title: if title.is_empty() { f[1].trim().to_string() } else { title }, detail });
+    }
+    out
+}
+
+// ---- RCSB PDB (search API + GraphQL data API + FASTA) ----
+
+pub const RCSB_SEARCH_URL: &str = "https://search.rcsb.org/rcsbsearch/v2/query";
+pub const RCSB_GRAPHQL_URL: &str = "https://data.rcsb.org/graphql";
+
+/// FASTA of a PDB entry (one record per polymer chain).
+pub fn rcsb_fasta_url(id: &str) -> String {
+    format!("https://www.rcsb.org/fasta/entry/{}", id)
+}
+
+/// JSON body of a full-text PDB search for the first `rows` entries.
+pub fn rcsb_search_payload(query: &str, rows: usize) -> String {
+    use crate::json::{to_json, Json};
+    to_json(&Json::Obj(vec![
+        (
+            "query".into(),
+            Json::Obj(vec![
+                ("type".into(), Json::Str("terminal".into())),
+                ("service".into(), Json::Str("full_text".into())),
+                ("parameters".into(), Json::Obj(vec![("value".into(), Json::Str(query.into()))])),
+            ]),
+        ),
+        ("return_type".into(), Json::Str("entry".into())),
+        (
+            "request_options".into(),
+            Json::Obj(vec![("paginate".into(), Json::Obj(vec![("start".into(), Json::Num(0.0)), ("rows".into(), Json::Num(rows as f64))]))]),
+        ),
+    ]))
+}
+
+/// JSON body of the GraphQL query that asks for the titles and chain counts of `ids`.
+pub fn rcsb_graphql_payload(ids: &[String]) -> String {
+    use crate::json::{to_json, Json};
+    let list: Vec<String> = ids.iter().map(|id| format!("\"{}\"", id.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())).collect();
+    let q = format!("{{entries(entry_ids:[{}]){{rcsb_id struct{{title}} rcsb_entry_info{{polymer_entity_count}}}}}}", list.join(","));
+    to_json(&Json::Obj(vec![("query".into(), Json::Str(q))]))
+}
+
+/// Parse the search answer: the ordered entry ids and the total hit count. The API answers an
+/// empty body (HTTP 204) when nothing matched.
+pub fn parse_rcsb_search(text: &str) -> Result<(Vec<String>, Option<usize>), String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Ok((Vec::new(), Some(0)));
+    }
+    let v = crate::json::parse_json(t).map_err(|_| shorten_remote_error(t))?;
+    let total = v.get("total_count").and_then(|x| x.as_u64()).map(|x| x as usize);
+    let mut ids = Vec::new();
+    if let Some(arr) = v.get("result_set").and_then(|x| x.as_arr()) {
+        for item in arr {
+            if let Some(id) = item.get("identifier").and_then(|x| x.as_str()) {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    Ok((ids, total))
+}
+
+/// Parse the GraphQL answer into `(id, title, polymer chain count)`.
+pub fn parse_rcsb_graphql(text: &str) -> Vec<(String, String, usize)> {
+    let mut out = Vec::new();
+    if let Ok(v) = crate::json::parse_json(text.trim()) {
+        if let Some(arr) = v.get("data").and_then(|d| d.get("entries")).and_then(|e| e.as_arr()) {
+            for e in arr {
+                let id = e.get("rcsb_id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let title = e.get("struct").and_then(|s| s.get("title")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let chains = e.get("rcsb_entry_info").and_then(|s| s.get("polymer_entity_count")).and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                if !id.is_empty() {
+                    out.push((id, title, chains));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn curl_post_json(runner: &dyn Runner, url: &str, body: &str) -> Result<String, String> {
+    let args: Vec<String> = vec![
+        "-sS".to_string(),
+        "-L".to_string(),
+        "-m".to_string(),
+        "60".to_string(),
+        "-A".to_string(),
+        user_agent(),
+        "-H".to_string(),
+        "Content-Type: application/json".to_string(),
+        "--data-raw".to_string(),
+        body.to_string(),
+        url.to_string(),
+    ];
+    let out = runner.run("curl", &args)?;
+    if out.status != 0 {
+        return Err(describe_curl_error(out.status, &out.stderr));
+    }
+    Ok(out.stdout)
+}
+
+/// Fine-grained structure search: `query` is a free-text term (PDB id, name, keyword).
+/// Two calls: the search API returns the top entries, the GraphQL data API their titles.
+pub fn rcsb_search(runner: &dyn Runner, query: &str, rows: usize) -> Result<SearchResults, String> {
+    let body = curl_post_json(runner, RCSB_SEARCH_URL, &rcsb_search_payload(query, rows))?;
+    let (ids, total) = parse_rcsb_search(&body)?;
+    if ids.is_empty() {
+        return Ok(SearchResults { hits: Vec::new(), total: total.or(Some(0)) });
+    }
+    let info = curl_post_json(runner, RCSB_GRAPHQL_URL, &rcsb_graphql_payload(&ids)).map(|g| parse_rcsb_graphql(&g)).unwrap_or_default();
+    let hits = ids
+        .iter()
+        .map(|id| {
+            let (title, chains) = info.iter().find(|(i, _, _)| i.eq_ignore_ascii_case(id)).map(|(_, t, c)| (t.clone(), *c)).unwrap_or_default();
+            SearchHit { id: id.clone(), title: if title.is_empty() { id.clone() } else { title }, detail: format!("structure · {} chain(s)", chains) }
+        })
+        .collect();
+    Ok(SearchResults { hits, total: total.or(Some(ids.len())) })
+}
+
+/// Download the FASTA of a PDB entry (first polymer chain) and check that it is a FASTA record.
+pub fn rcsb_download_record(runner: &dyn Runner, id: &str) -> Result<String, String> {
+    let id: String = id.trim().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_uppercase();
+    if id.len() != 4 {
+        return Err(format!("{:?} is not a 4-character PDB id.", id));
+    }
+    let body = curl_get(runner, &rcsb_fasta_url(&id), 60)?;
+    if body.trim_start().starts_with('>') {
+        Ok(body)
+    } else {
+        Err(shorten_remote_error(&body))
+    }
+}
+
+// ---- Addgene (search page + file-collection API) ----
+
+pub fn addgene_search_url(query: &str) -> String {
+    format!("https://www.addgene.org/search/catalog/plasmids/?q={}", encode_component(query))
+}
+
+pub fn addgene_sequences_url(id: &str) -> String {
+    format!("https://www.addgene.org/{}/sequences/", id)
+}
+
+/// JSON of the sequence files of one Addgene sequence object (holds `genbankUrl`).
+pub fn addgene_file_collection_url(seq_id: &str) -> String {
+    format!("https://www.addgene.org/api/get-sequence-file-collection/{}/", seq_id)
+}
+
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+/// Value of a labelled field of an Addgene search result: `<span class="field-label">LABEL</span>`
+/// followed by `<div class="col-sm-9 col-md-10">value</div>`.
+fn addgene_field(item: &str, label: &str) -> Option<String> {
+    let marker = format!(">{}</span>", label);
+    let i = item.find(&marker)?;
+    let rest = &item[i + marker.len()..];
+    let j = rest.find("col-sm-9 col-md-10")?;
+    let after = &rest[j..];
+    let start = after.find('>')? + 1;
+    let end = after[start..].find("</div>")? + start;
+    let text = one_line(&strip_tags(&after[start..end]));
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+/// Parse an Addgene plasmid search page: one hit per `<div id="Plasmids-NNN" class="search-result-item">`
+/// (plasmid number, name, purpose and depositor), and the reported number of results.
+pub fn parse_addgene_search(html: &str) -> SearchResults {
+    let mut total = None;
+    if let Some(i) = html.find(" results for") {
+        let digits: String = html[..i].chars().rev().take_while(|c| c.is_ascii_digit() || *c == ',').collect::<String>().chars().rev().collect();
+        let clean: String = digits.chars().filter(|c| c.is_ascii_digit()).collect();
+        if let Ok(n) = clean.parse::<usize>() {
+            total = Some(n);
+        }
+    }
+    let mut hits = Vec::new();
+    let marks: Vec<usize> = html.match_indices("class=\"search-result-item\"").map(|(i, _)| i).collect();
+    for (k, &m) in marks.iter().enumerate() {
+        let end = marks.get(k + 1).copied().unwrap_or(html.len());
+        let body = &html[m..end];
+        let head_key = "<div id=\"";
+        let head_start = match html[..m].rfind(head_key) {
+            Some(h) => h + head_key.len(),
+            None => continue,
+        };
+        let raw_id = html[head_start..m].trim().trim_end_matches('"').trim();
+        let id = match raw_id.strip_prefix("Plasmids-") {
+            Some(s) if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) => s.to_string(),
+            _ => continue,
+        };
+        let link = format!("<a href=\"/{}/\">", id);
+        let title = body
+            .find(&link)
+            .and_then(|i| {
+                let after = &body[i + link.len()..];
+                after.find("</a>").map(|e| one_line(&strip_tags(&after[..e])))
+            })
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| format!("#{}", id));
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(p) = addgene_field(body, "Purpose") {
+            parts.push(p);
+        }
+        if let Some(d) = addgene_field(body, "Depositor") {
+            parts.push(format!("deposited by {}", d));
+        }
+        hits.push(SearchHit { id, title, detail: parts.join(" · ") });
+    }
+    SearchResults { hits, total }
+}
+
+/// Sequence object id of the first sequence on a plasmid's `/sequences/` page
+/// (`id="sequence-avatar-513020"`).
+pub fn parse_addgene_sequence_id(html: &str) -> Option<String> {
+    let key = "id=\"sequence-avatar-";
+    let i = html.find(key)?;
+    let rest = &html[i + key.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        Some(digits)
+    }
+}
+
+/// `genbankUrl` from the file-collection API answer.
+pub fn parse_addgene_collection(text: &str) -> Result<String, String> {
+    let v = crate::json::parse_json(text.trim()).map_err(|_| shorten_remote_error(text))?;
+    let url = v.get("genbankUrl").and_then(|x| x.as_str()).unwrap_or("");
+    if url.starts_with("https://") {
+        Ok(url.to_string())
+    } else {
+        Err(shorten_remote_error(text))
+    }
+}
+
+/// Download the GenBank record of an Addgene plasmid by its plasmid number: the sequences page
+/// names the first sequence object, the file-collection API gives its GenBank link and the link
+/// is fetched.
+pub fn addgene_download_record(runner: &dyn Runner, plasmid: &str) -> Result<String, String> {
+    let id: String = plasmid.trim().trim_start_matches('#').chars().filter(|c| c.is_ascii_digit()).collect();
+    if id.is_empty() {
+        return Err(format!("{:?} is not an Addgene plasmid number.", plasmid));
+    }
+    let page = curl_get(runner, &addgene_sequences_url(&id), 60)?;
+    let Some(seq_id) = parse_addgene_sequence_id(&page) else {
+        return Err(format!("Addgene plasmid #{} has no sequence published.", id));
+    };
+    let coll = curl_get(runner, &addgene_file_collection_url(&seq_id), 60)?;
+    let url = parse_addgene_collection(&coll)?;
+    let body = curl_get(runner, &url, 90)?;
+    if body.contains("LOCUS") {
+        Ok(body)
+    } else if body.trim() == "Not Found" {
+        Err(format!("Addgene's file server answered Not Found for the GenBank file of plasmid #{}.", id))
+    } else {
+        Err(shorten_remote_error(&body))
+    }
+}
+
+/// Run a database search: `rows` hits at most.
+pub fn search(runner: &dyn Runner, db: SearchDb, query: &str, rows: usize) -> Result<SearchResults, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Err("Type a search term.".to_string());
+    }
+    match db {
+        SearchDb::UniProt => {
+            let body = curl_get(runner, &uniprot_search_url(q, rows), 60)?;
+            if !body.starts_with("Entry\t") {
+                return Err(shorten_remote_error(&body));
+            }
+            Ok(SearchResults { hits: parse_uniprot_search(&body), total: None })
+        }
+        SearchDb::RcsbPdb => rcsb_search(runner, q, rows),
+        SearchDb::Addgene => {
+            let page = curl_get(runner, &addgene_search_url(q), 60)?;
+            if !page.contains("search-result-item") && !page.contains("results for") {
+                return Err(shorten_remote_error(&page));
+            }
+            Ok(parse_addgene_search(&page))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1685,4 +2106,140 @@ QBlastInfoEnd
         assert!(!e.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn uniprot_rcsb_and_addgene_answer_parsers() {
+        // UniProt TSV: header + one row per hit
+        let tsv = "Entry\tEntry Name\tProtein names\tOrganism\tLength\nP42212\tGFP_AEQVI\tGreen fluorescent protein\tAequorea victoria (Water jellyfish)\t238\nQ8W4P9\tTT9_ARATH\tProtein TRANSPARENT TESTA 9\tArabidopsis thaliana\t837\n";
+        let hits = parse_uniprot_search(tsv);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].id, "P42212");
+        assert_eq!(hits[0].title, "Green fluorescent protein");
+        assert_eq!(hits[0].detail, "Aequorea victoria (Water jellyfish) · 238 aa");
+        assert!(parse_uniprot_search("Entry\tEntry Name\tProtein names\tOrganism\tLength\n").is_empty());
+        assert!(uniprot_search_url("green fluorescent", 25).contains("query=green%20fluorescent"));
+        assert!(uniprot_search_url("x", 25).contains("format=tsv"));
+
+        // RCSB: the request bodies are valid JSON with the expected fields
+        let body = rcsb_search_payload("green fluorescent protein", 5);
+        let v = crate::json::parse_json(&body).unwrap();
+        assert_eq!(v.get("query").and_then(|q| q.get("parameters")).and_then(|p| p.get("value")).and_then(|x| x.as_str()), Some("green fluorescent protein"));
+        assert_eq!(v.get("return_type").and_then(|x| x.as_str()), Some("entry"));
+        assert_eq!(v.get("request_options").and_then(|r| r.get("paginate")).and_then(|p| p.get("rows")).and_then(|x| x.as_u64()), Some(5));
+        let g = rcsb_graphql_payload(&["1B9C".to_string(), "2RH7".to_string()]);
+        let gv = crate::json::parse_json(&g).unwrap();
+        let q = gv.get("query").and_then(|x| x.as_str()).unwrap();
+        assert!(q.contains("entry_ids:[\"1B9C\",\"2RH7\"]") && q.contains("struct{title}"), "{}", q);
+        // RCSB: search answer (ids in order, total count), empty answer = no hits
+        let sj = r#"{"query_id":"q","result_type":"entry","total_count":1506,"result_set":[{"identifier":"1B9C","score":1.0},{"identifier":"2RH7","score":0.9}]}"#;
+        let (ids, total) = parse_rcsb_search(sj).unwrap();
+        assert_eq!(ids, vec!["1B9C", "2RH7"]);
+        assert_eq!(total, Some(1506));
+        assert_eq!(parse_rcsb_search("").unwrap(), (Vec::new(), Some(0)));
+        let gj = r#"{"data":{"entries":[{"rcsb_id":"1B9C","struct":{"title":"Green Fluorescent Protein Mutant"},"rcsb_entry_info":{"polymer_entity_count":1}}]}}"#;
+        let info = parse_rcsb_graphql(gj);
+        assert_eq!(info, vec![("1B9C".to_string(), "Green Fluorescent Protein Mutant".to_string(), 1)]);
+
+        // Addgene search page
+        let item = |id: &str, name: &str, purpose: &str, dep: &str| {
+            format!(
+                "<div id=\"Plasmids-{id}\" class=\"search-result-item\"><h2><span><a href=\"/{id}/\">{name}</a></span></h2>\
+                 <div class=\"row\"><div class=\"col-sm-3 field\"><span class=\"field-label\">Purpose</span></div><div class=\"col-sm-9 col-md-10\">{purpose}</div></div>\
+                 <div class=\"row\"><div class=\"col-sm-3 field\"><span class=\"field-label\">Depositor</span></div><div class=\"col-sm-9 col-md-10\"><a href = \"/X/\" >{dep}</a></div></div></div>"
+            )
+        };
+        let html = format!(
+            "<h1>Plasmids:\n 24,380 results for \"<span>EGFP</span>\"</h1><ol>{}{}</ol>",
+            item("13031", "pcDNA3-EGFP", "Mammalian expression vector for cloning your gene fused to EGFP", "Doug Golenbock"),
+            item("14430", "pEGFP-N1 &amp; co", "Empty backbone &quot;test&quot;", "Someone"),
+        );
+        let res = parse_addgene_search(&html);
+        assert_eq!(res.total, Some(24380));
+        assert_eq!(res.hits.len(), 2);
+        assert_eq!(res.hits[0].id, "13031");
+        assert_eq!(res.hits[0].title, "pcDNA3-EGFP");
+        assert_eq!(res.hits[0].detail, "Mammalian expression vector for cloning your gene fused to EGFP · deposited by Doug Golenbock");
+        assert_eq!(res.hits[1].title, "pEGFP-N1 & co", "HTML entities are decoded");
+        assert!(res.hits[1].detail.starts_with("Empty backbone \"test\""));
+        // sequence object id and the file-collection answer
+        assert_eq!(parse_addgene_sequence_id("<a id=\"sequence-avatar-513020\" href=\"/browse/sequence/513020/\">"), Some("513020".to_string()));
+        assert_eq!(parse_addgene_sequence_id("<p>no sequence</p>"), None);
+        assert_eq!(parse_addgene_collection("{\"inProgress\":false,\"genbankUrl\":\"https://sequences.addgene.org/x.gbk\"}").unwrap(), "https://sequences.addgene.org/x.gbk");
+        assert!(parse_addgene_collection("{\"inProgress\":true}").is_err());
+    }
+
+    #[test]
+    fn rcsb_and_addgene_downloads_go_through_curl() {
+        // RCSB: the entry FASTA is validated
+        let runner = MockRunner::new(vec![ok(">1B9C_1|Chains A|GFP\nASKGEELFTG\n")]);
+        let fasta = rcsb_download_record(&runner, "1b9c").unwrap();
+        assert!(fasta.starts_with(">1B9C_1"));
+        assert!(runner.calls()[0].last().unwrap().ends_with("/fasta/entry/1B9C"), "{:?}", runner.calls()[0]);
+        assert!(rcsb_download_record(&MockRunner::new(vec![]), "12").unwrap_err().contains("4-character"));
+        let runner = MockRunner::new(vec![ok("<html>error page</html>")]);
+        assert!(rcsb_download_record(&runner, "1B9C").is_err());
+
+        // Addgene: sequences page → file-collection API → GenBank link
+        let seq_page = "<div id=\"sequence-avatar-513020\"><a href=\"/browse/sequence/513020/\">Analyze</a></div>";
+        let runner = MockRunner::new(vec![
+            ok(seq_page),
+            ok("{\"seqObjectId\":\"513020\",\"inProgress\":false,\"genbankUrl\":\"https://sequences.addgene.org/x.gbk\"}"),
+            ok("LOCUS       SYNTHETIC                5000 bp    DNA     circular SYN 01-JAN-2020\nORIGIN\n"),
+        ]);
+        let gb = addgene_download_record(&runner, "#13031").unwrap();
+        assert!(gb.contains("LOCUS"));
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0].last().unwrap(), "https://www.addgene.org/13031/sequences/");
+        assert_eq!(calls[1].last().unwrap(), "https://www.addgene.org/api/get-sequence-file-collection/513020/");
+        assert_eq!(calls[2].last().unwrap(), "https://sequences.addgene.org/x.gbk");
+        // the CDN answering Not Found is reported as such
+        let runner = MockRunner::new(vec![
+            ok(seq_page),
+            ok("{\"genbankUrl\":\"https://sequences.addgene.org/x.gbk\"}"),
+            ok("Not Found"),
+        ]);
+        let e = addgene_download_record(&runner, "13031").unwrap_err();
+        assert!(e.contains("Not Found") && e.contains("13031"), "{}", e);
+        // a plasmid without a published sequence
+        let runner = MockRunner::new(vec![ok("<p>no sequence</p>")]);
+        assert!(addgene_download_record(&runner, "13031").unwrap_err().contains("no sequence"));
+    }
+
+    #[test]
+    fn search_dispatches_to_each_database() {
+        // UniProt: one GET with the TSV query
+        let runner = MockRunner::new(vec![ok("Entry\tEntry Name\tProtein names\tOrganism\tLength\nP42212\tGFP_AEQVI\tGreen fluorescent protein\tAequorea victoria\t238\n")]);
+        let res = search(&runner, SearchDb::UniProt, "gfp", 5).unwrap();
+        assert_eq!(res.hits.len(), 1);
+        assert!(runner.calls()[0].last().unwrap().contains("rest.uniprot.org/uniprotkb/search"));
+        // RCSB: search POST then GraphQL POST
+        let runner = MockRunner::new(vec![
+            ok("{\"total_count\":2,\"result_set\":[{\"identifier\":\"1B9C\"},{\"identifier\":\"2RH7\"}]}"),
+            ok("{\"data\":{\"entries\":[{\"rcsb_id\":\"1B9C\",\"struct\":{\"title\":\"GFP\"},\"rcsb_entry_info\":{\"polymer_entity_count\":2}},{\"rcsb_id\":\"2RH7\",\"struct\":{\"title\":\"Renilla GFP\"},\"rcsb_entry_info\":{\"polymer_entity_count\":1}}]}}"),
+        ]);
+        let res = search(&runner, SearchDb::RcsbPdb, "gfp", 5).unwrap();
+        assert_eq!(res.total, Some(2));
+        assert_eq!(res.hits[0].title, "GFP");
+        assert_eq!(res.hits[0].detail, "structure · 2 chain(s)");
+        assert_eq!(res.hits[1].id, "2RH7");
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].contains(&"--data-raw".to_string()) && calls[0].last().unwrap() == RCSB_SEARCH_URL);
+        assert_eq!(calls[1].last().unwrap(), RCSB_GRAPHQL_URL);
+        // RCSB with no hits: the empty search answer stops after one call
+        let runner = MockRunner::new(vec![ok("")]);
+        let res = search(&runner, SearchDb::RcsbPdb, "zzzzzz", 5).unwrap();
+        assert!(res.hits.is_empty());
+        assert_eq!(runner.calls().len(), 1);
+        // Addgene: one GET of the search page
+        let runner = MockRunner::new(vec![ok("<h1>Plasmids: 1 results for \"x\"</h1><div id=\"Plasmids-7\" class=\"search-result-item\"><a href=\"/7/\">pX</a></div>")]);
+        let res = search(&runner, SearchDb::Addgene, "x", 20).unwrap();
+        assert_eq!(res.hits[0].id, "7");
+        assert_eq!(res.total, Some(1));
+        // an empty query never reaches the network
+        let runner = MockRunner::new(vec![]);
+        assert!(search(&runner, SearchDb::UniProt, "   ", 5).is_err());
+        assert!(runner.calls().is_empty());
+    }
+
 }

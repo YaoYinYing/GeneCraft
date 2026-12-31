@@ -1174,9 +1174,9 @@ impl App {
             }
             Action::OpenDownloaded { accession, source, text } => {
                 let src = genecraft::online::DownloadSource::from_code(&source);
-                let nucleotide = src == genecraft::online::DownloadSource::NcbiNucleotide;
-                let filename = if nucleotide { format!("{}.gb", accession) } else { format!("{}.fasta", accession) };
-                let parsed = if nucleotide {
+                let genbank = matches!(src, genecraft::online::DownloadSource::NcbiNucleotide | genecraft::online::DownloadSource::Addgene);
+                let filename = if genbank { format!("{}.gb", accession) } else { format!("{}.fasta", accession) };
+                let parsed = if genbank {
                     io_seq::read_any(text.as_bytes(), &filename)
                 } else {
                     genecraft::online::protein_fasta_doc(&text, &filename)
@@ -1192,6 +1192,8 @@ impl App {
                             genecraft::online::DownloadSource::NcbiNucleotide => "NCBI Nucleotide",
                             genecraft::online::DownloadSource::NcbiProtein => "NCBI Protein",
                             genecraft::online::DownloadSource::UniProt => "UniProt",
+                            genecraft::online::DownloadSource::RcsbPdb => "RCSB PDB",
+                            genecraft::online::DownloadSource::Addgene => "Addgene",
                         };
                         let details = format!("Downloaded {} from {} ({} {})", accession, origin, sequtil::fmt_int(len), src.unit());
                         d.push_history(None, "Downloaded sequence", &details, HistoryKind::File);

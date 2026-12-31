@@ -94,7 +94,7 @@ src/
   props.rs           sequence properties: base/amino-acid composition, MW, extinction, Tm, pI, charge
   crispr.rs          CRISPR guide design: PAM scanning on both strands, heuristic score, off-target count
   primer_db.rs       personal primer database: primers.tsv storage, search, binding sites on a sequence
-  online.rs          online tools: NCBI BLAST URL API (submit, status, XML report), ColabFold MMseqs2 MSA server client (ticket, status, a3m), SWISS-MODEL links, NCBI/UniProt downloads
+  online.rs          online tools: NCBI BLAST URL API (submit, status, XML report), ColabFold MMseqs2 MSA server client (ticket, status, a3m), database search (UniProt REST, RCSB PDB search + GraphQL, Addgene pages), SWISS-MODEL links, NCBI/UniProt/RCSB/Addgene downloads
   phylo.rs           phylogeny: pairwise p-distance, Neighbor-Joining, Newick export and tree layout
   pssm.rs            position-specific scoring matrices (log-odds, information content) from an alignment
   settings.rs        user settings file and per-OS config/cache folders
@@ -102,7 +102,7 @@ src/
   reagents.rs        reagent catalog packages (schema, validation), provider selection, My Reagents, project snapshots
   rnafold.rs         RNA secondary structure prediction
   structure3d.rs     folding pipeline: dot-bracket → coarse-grained 3D model → PDB writer/parser
-  assemble.rs        contig assembly (greedy overlap–layout–consensus)
+  assemble.rs        contig assembly (greedy overlap–layout–consensus) and read trimming (ignored heads/tails, low-confidence trim)
   upgrade.rs         self-upgrade: GitHub release check, asset choice, download and install plans
   portal.rs          team web portal HTTP server
   mutations.rs       feature-aware mutation detection (c. and p. labels against the annotated baseline)

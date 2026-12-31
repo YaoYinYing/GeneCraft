@@ -448,7 +448,12 @@ project-format contract.
   plasmid and its regions) with a greedy overlap–layout–consensus assembler. Choose the reads, minimum overlap and
   minimum identity; reads are oriented forward or reverse-complemented as needed, mismatches in
   overlaps are counted, and the result shows a read layout track, per-join identity and the
-  colour-coded consensus, which can be copied or opened as a new linear document.
+  colour-coded consensus, which can be copied or opened as a new linear document. Every ticked
+  read has **Ignore start** / **Ignore end** fields: bases skipped before assembly (low-quality
+  heads and tails, vector or primer sequence, …) with a live kept-length read-out. Trace reads
+  also show a small confidence strip on the trace view's green → red scale with the ignored ends
+  veiled, and **Trim low confidence (< Q*N*)** sets both fields to the first and last base at or
+  above the chosen quality threshold; the product's history notes the ignored bases per read.
 - **Online Tools** – **Actions → Online Tools (BLAST, SWISS-MODEL, Downloads)…** (`--dialog online`;
   `--dialog blastp`, `--dialog swissmodel` and `--dialog download` open the other tabs) brings the
   web services a cloning project usually needs into one dialog. **NCBI BLAST** submits nucleotide
@@ -467,8 +472,16 @@ project-format contract.
   history entry; several accessions can be downloaded at once. Requests go through the system
   `curl` program, like the self-upgrade; sequences are sent to NCBI (BLAST, downloads) over the
   internet, and reach SWISS-MODEL, UniProt BLAST or AlphaFold only when you paste them there in
-  your browser. The Phylogeny & PSSM dialog's MSA Search sends the query protein to the public
-  ColabFold MMseqs2 server at `api.colabfold.com` the same way.
+  your browser. **Database Search** (`--dialog uniprot`, `--dialog rcsb`, `--dialog addgene`,
+  `--dialog databases`) searches three more resources and opens a hit as a new document with
+  **Open as New Document**: **UniProt** (REST search: accession, protein name, organism and
+  length; opens the FASTA record), **RCSB PDB** (full-text structure search, titles and chain
+  counts from the data API; opens the FASTA of the entry's first polymer chain) and **Addgene**
+  (plasmid catalog search: number, name, purpose and depositor; opens the GenBank record of the
+  published full sequence through Addgene's file-collection API). The queries are sent to the
+  chosen database over the internet through `curl`. The Phylogeny & PSSM dialog's MSA Search
+  sends the query protein to the public ColabFold MMseqs2 server at `api.colabfold.com` the same
+  way.
 - **Self-upgrade** – **Help → Check for Updates…** asks GitHub Releases for the latest version,
   compares it with the running build, shows the release notes and downloads the package for your
   platform. On Linux it installs the `.deb` through `pkexec dpkg -i` (or shows the exact

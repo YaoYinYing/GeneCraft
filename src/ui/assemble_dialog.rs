@@ -1,7 +1,7 @@
 //! Contig assembly dialog: merge overlapping sequencing reads (for example Sanger
 //! trace documents) into consensus contigs, and open a consensus as a new document.
 
-use genecraft::i18n::t as tr;
+use genecraft::i18n::{t as tr, tf};
 use super::dialogs::modal_icon;
 use super::icons::Icon;
 use super::theme;
@@ -11,10 +11,21 @@ use genecraft::assemble::{self, AssembleOptions, Assembly, Contig};
 use genecraft::model::{DnaDoc, HistoryKind, ViewTab};
 use genecraft::sequtil;
 
+/// Bases ignored at the 5′ head and at the 3′ tail of a read (not given to the assembler).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReadTrim {
+    pub head: usize,
+    pub tail: usize,
+}
+
 pub struct AssembleState {
     /// Open documents offered as reads: (doc id, display name, length, is trace).
     pub docs: Vec<(u64, String, usize, bool)>,
     pub selected: Vec<bool>,
+    /// Per-document trim (same order as `docs`): low-confidence heads/tails, vector, primer, …
+    pub trims: Vec<ReadTrim>,
+    /// Confidence threshold (0–100) used by the low-confidence end trim of trace reads.
+    pub q_threshold: String,
     pub min_overlap: String,
     pub identity: String,
     pub result: Option<Assembly>,
@@ -27,6 +38,8 @@ impl AssembleState {
         let mut st = AssembleState {
             docs: docs.iter().map(|d| (d.doc_id, d.display_name(), d.len(), d.trace.is_some())).collect(),
             selected: vec![false; docs.len()],
+            trims: vec![ReadTrim::default(); docs.len()],
+            q_threshold: "20".to_string(),
             min_overlap: "20".to_string(),
             identity: "90".to_string(),
             result: None,
@@ -87,15 +100,21 @@ impl AssembleState {
             .iter()
             .enumerate()
             .filter(|(i, _)| self.selected.get(*i).copied().unwrap_or(false))
-            .filter_map(|(_, (id, name, _, _))| {
+            .filter_map(|(i, (id, name, _, _))| {
+                let trim = self.trims.get(i).copied().unwrap_or_default();
                 docs.iter()
                     .find(|d| d.doc_id == *id)
-                    .filter(|d| d.len() >= 8)
-                    .map(|d| assemble::Read { name: name.clone(), seq: d.seq.clone() })
+                    .map(|d| assemble::Read { name: name.clone(), seq: assemble::trim_read(&d.seq, trim.head, trim.tail) })
+                    .filter(|r| !r.seq.is_empty())
             })
             .collect();
         if reads.len() < 2 {
-            self.error = "Select at least two documents with reads to assemble.".to_string();
+            let ticked = (0..self.docs.len()).filter(|&i| self.selected.get(i).copied().unwrap_or(false)).count();
+            self.error = if ticked >= 2 {
+                "After trimming, fewer than two reads are left to assemble.".to_string()
+            } else {
+                "Select at least two documents with reads to assemble.".to_string()
+            };
             return false;
         }
         let res = assemble::assemble(&reads, opts);
@@ -121,7 +140,15 @@ impl AssembleState {
             lines.push(format!("Settings: minimum overlap {} nt, minimum identity {:.0} %.", r.options.min_overlap, r.options.min_identity * 100.0));
         }
         for m in &contig.members {
-            lines.push(format!("  {} — {} ({}–{} nt)", m.name, if m.reversed { "reverse complement" } else { "forward" }, m.offset + 1, m.end()));
+            let trim_note = self
+                .docs
+                .iter()
+                .position(|(_, name, _, _)| name == &m.name)
+                .map(|i| self.trims.get(i).copied().unwrap_or_default())
+                .filter(|t| t.head > 0 || t.tail > 0)
+                .map(|t| format!("; ignored {} at the start and {} at the end", t.head, t.tail))
+                .unwrap_or_default();
+            lines.push(format!("  {} — {} ({}–{} nt{})", m.name, if m.reversed { "reverse complement" } else { "forward" }, m.offset + 1, m.end(), trim_note));
         }
         for j in &contig.joins {
             lines.push(format!(
@@ -293,19 +320,60 @@ fn chip(ui: &mut Ui, active: bool, text: &str) -> egui::Response {
     ui.add(btn)
 }
 
+/// Small confidence strip of a trace read: one column per block of bases, coloured on the
+/// trace view's confidence scale (worst base of the block sets the colour), with the ignored
+/// head and tail veiled.
+fn quality_strip(ui: &mut Ui, quality: &[u8], trim: ReadTrim, name: &str) {
+    let w = 74.0f32;
+    let h = 11.0f32;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 2.0, theme::BORDER_SOFT());
+    let n = quality.len();
+    if n > 0 {
+        let cols = w.floor() as usize;
+        for c in 0..cols {
+            let a = c * n / cols;
+            let b = (((c + 1) * n / cols).max(a + 1)).min(n);
+            if a >= b {
+                continue;
+            }
+            let worst = quality[a..b].iter().copied().min().unwrap_or(0);
+            let col = super::trace_view::confidence_color(worst as f32 / 100.0);
+            let x = rect.left() + c as f32 + 0.5;
+            p.line_segment([egui::pos2(x, rect.top() + 1.0), egui::pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, col));
+        }
+        let bg = theme::BG_SOFT();
+        let veil = Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 190);
+        let xh = rect.left() + (trim.head.min(n) as f32 / n as f32) * w;
+        let xt = rect.left() + (n.saturating_sub(trim.tail.min(n)) as f32 / n as f32) * w;
+        if xh > rect.left() + 0.5 {
+            p.rect_filled(egui::Rect::from_min_max(rect.left_top(), egui::pos2(xh, rect.bottom())), 0.0, veil);
+        }
+        if xt < rect.right() - 0.5 {
+            p.rect_filled(egui::Rect::from_min_max(egui::pos2(xt, rect.top()), rect.right_bottom()), 0.0, veil);
+        }
+    }
+    p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::BORDER()), egui::StrokeKind::Inside);
+    let kept = n.saturating_sub(trim.head + trim.tail);
+    resp.on_hover_text(format!("{}: confidence 0–100 per base (green ≥ 85, high ≥ 70, amber ≥ 50, red below) · keeping {} of {} bases", name, kept, n));
+}
+
 /// Modally show the contig assembly dialog.
 pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaDoc], actions: &mut Vec<Action>) -> bool {
     // keep document list in sync with the open documents
     let stale = st.docs.len() != docs.len() || st.docs.iter().zip(docs.iter()).any(|(a, d)| a.0 != d.doc_id || a.2 != d.len());
     if stale {
         // documents changed while the dialog was open: rebuild the list, keeping ticks for known ids
-        let old: Vec<(u64, bool)> = st.docs.iter().zip(st.selected.iter()).map(|(d, s)| (d.0, *s)).collect();
+        let old: Vec<(u64, bool, ReadTrim)> = st.docs.iter().zip(st.selected.iter()).enumerate().map(|(i, (d, s))| (d.0, *s, st.trims.get(i).copied().unwrap_or_default())).collect();
         let mut fresh = AssembleState::new(docs, 0);
-        for (id, s) in old {
+        for (id, s, t) in old {
             if let Some(i) = fresh.docs.iter().position(|d| d.0 == id) {
                 fresh.selected[i] = s;
+                fresh.trims[i] = t;
             }
         }
+        fresh.q_threshold = st.q_threshold.clone();
         fresh.min_overlap = st.min_overlap.clone();
         fresh.identity = st.identity.clone();
         fresh.result = st.result.clone();
@@ -340,18 +408,26 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
             .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
             .corner_radius(7)
             .show(ui, |ui| {
-                ScrollArea::vertical().id_salt("assemble_reads").max_height(112.0).auto_shrink([false, false]).show(ui, |ui| {
+                ScrollArea::vertical().id_salt("assemble_reads").max_height(176.0).auto_shrink([false, false]).show(ui, |ui| {
                     ui.add_space(4.0);
                     for i in 0..st.docs.len() {
                         let (_, name, len, is_trace) = st.docs[i].clone();
+                        let trim0 = st.trims.get(i).copied().unwrap_or_default();
+                        let quality: Option<&[u8]> = docs.get(i).and_then(|d| d.trace.as_ref()).map(|t| t.quality.as_slice());
                         let sel = st.selected.get_mut(i);
+                        let mut ticked = false;
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
-                            if let Some(sel) = sel {
-                                ui.checkbox(sel, RichText::new(&name).size(12.0).color(theme::TEXT()));
+                            if let Some(s) = sel {
+                                ui.checkbox(s, RichText::new(&name).size(12.0).color(theme::TEXT()));
+                                ticked = *s;
                             }
                             theme::right_row(ui, |ui| {
                                 ui.add_space(8.0);
+                                if let Some(q) = quality {
+                                    quality_strip(ui, q, trim0, &name);
+                                    ui.add_space(6.0);
+                                }
                                 ui.label(RichText::new(format!("{} bp", sequtil::fmt_int(len))).font(theme::mono(11.0)).color(theme::TEXT_MUTED()));
                                 if is_trace {
                                     ui.add_space(4.0);
@@ -361,6 +437,55 @@ pub fn assemble_dialog(ctx: &egui::Context, st: &mut AssembleState, docs: &[DnaD
                                 }
                             });
                         });
+                        if ticked {
+                            // ignore bases at the start and at the end of the read (low-confidence
+                            // heads and tails, vector or primer regions, …)
+                            let mut trim = trim0;
+                            let mut changed = false;
+                            let thr: u8 = st.q_threshold.trim().parse::<u8>().unwrap_or(20).min(100);
+                            ui.horizontal(|ui| {
+                                ui.add_space(36.0);
+                                ui.label(RichText::new(tr("Ignore start")).size(11.0).color(theme::TEXT_MUTED()));
+                                if ui.add(egui::DragValue::new(&mut trim.head).range(0..=len).speed(1.0)).changed() {
+                                    changed = true;
+                                }
+                                ui.label(RichText::new("bp").size(11.0).color(theme::TEXT_MUTED()));
+                                ui.add_space(8.0);
+                                ui.label(RichText::new(tr("Ignore end")).size(11.0).color(theme::TEXT_MUTED()));
+                                if ui.add(egui::DragValue::new(&mut trim.tail).range(0..=len).speed(1.0)).changed() {
+                                    changed = true;
+                                }
+                                ui.label(RichText::new("bp").size(11.0).color(theme::TEXT_MUTED()));
+                                if let Some(q) = quality {
+                                    ui.add_space(8.0);
+                                    if ui
+                                        .add(egui::Button::new(RichText::new(tf("Trim low confidence (< Q{})", &[&thr.to_string()])).size(11.0)))
+                                        .on_hover_text("Ignore the leading and trailing bases whose confidence is below the threshold")
+                                        .clicked()
+                                    {
+                                        let (h, t) = assemble::low_quality_trim(q, thr);
+                                        trim = ReadTrim { head: h, tail: t };
+                                        changed = true;
+                                    }
+                                    ui.label(RichText::new("Q").size(11.0).color(theme::TEXT_MUTED()));
+                                    theme::text_edit(ui, &mut st.q_threshold, "20", 34.0);
+                                }
+                                ui.add_space(8.0);
+                                let kept = len.saturating_sub(trim.head + trim.tail);
+                                ui.label(RichText::new(tf("keeps {} bp", &[&sequtil::fmt_int(kept)])).size(11.0).color(theme::TEXT_FAINT()));
+                            });
+                            if changed {
+                                if let Some(slot) = st.trims.get_mut(i) {
+                                    *slot = trim;
+                                }
+                            }
+                        } else if trim0 != ReadTrim::default() {
+                            ui.horizontal(|ui| {
+                                ui.add_space(36.0);
+                                let kept = len.saturating_sub(trim0.head + trim0.tail);
+                                ui.label(RichText::new(tf("keeps {} bp", &[&sequtil::fmt_int(kept)])).size(11.0).color(theme::TEXT_FAINT()));
+                            });
+                        }
                     }
                     ui.add_space(4.0);
                 });
@@ -583,6 +708,135 @@ mod tests {
         assert!(!p.circular);
         assert!(p.history_details.contains("reverse complement"));
         assert!(p.extra_parents.contains(&"COI rev read.scf".to_string()));
+    }
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
+
+    fn trace_doc(id: u64, name: &str, seq: &[u8], quality: &[u8]) -> DnaDoc {
+        let mut d = doc(id, name, seq);
+        let samples = seq.len() * 10;
+        let mut channels: [Vec<f32>; 4] = Default::default();
+        for (k, ch) in channels.iter_mut().enumerate() {
+            *ch = (0..samples).map(|i| if seq.get(i / 10).map(|&b| (b % 4) as usize) == Some(k) { 0.8 } else { 0.05 }).collect();
+        }
+        d.trace = Some(genecraft::trace::TraceData {
+            samples,
+            channels,
+            peaks: (0..seq.len()).map(|i| i * 10 + 5).collect(),
+            bases: seq.to_vec(),
+            quality: quality.to_vec(),
+            clipped_left: 0,
+            clipped_right: 0,
+            version: "ABIF test".to_string(),
+            delta_encoded: false,
+        });
+        d
+    }
+
+    #[test]
+    fn trims_are_applied_to_the_reads_and_noted_in_the_product() {
+        let g = lcg_dna(120, 21);
+        let d1 = doc(7, "read A", &g[0..80]);
+        let mut junk = b"TTTTTTTTTT".to_vec();
+        junk.extend_from_slice(&g[50..120]);
+        let d2 = doc(8, "read B", &junk);
+        let docs = vec![d1, d2];
+        let mut st = AssembleState::new(&docs, 0);
+        assert!(st.run(&docs));
+        assert_eq!(st.result.as_ref().unwrap().contigs.len(), 2, "the junk head blocks the overlap");
+        // ignore the 10 junk bases at the start of read B
+        st.trims[1] = ReadTrim { head: 10, tail: 0 };
+        assert!(st.run(&docs));
+        let c = st.chosen_contig().unwrap().clone();
+        assert_eq!(c.read_count(), 2);
+        assert_eq!(c.seq, g);
+        let p = st.product().unwrap();
+        assert!(p.history_details.contains("ignored 10 at the start and 0 at the end"), "{}", p.history_details);
+        // trimming everything away is reported
+        st.trims[0] = ReadTrim { head: 80, tail: 0 };
+        assert!(!st.run(&docs));
+        assert!(st.error.contains("After trimming"), "{}", st.error);
+    }
+
+    #[test]
+    fn auto_trim_button_uses_the_trace_quality() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let g = lcg_dna(40, 5);
+        let mut qual = [40u8; 40];
+        for q in qual.iter_mut().take(5) {
+            *q = 5;
+        }
+        for q in qual.iter_mut().skip(35) {
+            *q = 2;
+        }
+        let d1 = trace_doc(7, "coi_f.ab1", &g, &qual);
+        let d2 = doc(8, "coi_r.fa", &g[20..40]);
+        let docs = vec![d1, d2];
+        let mut st = AssembleState::new(&docs, 0);
+        st.selected = vec![true, true];
+        st.q_threshold = "20".to_string();
+        assert_eq!(st.trims[0], ReadTrim::default());
+        let mut actions: Vec<Action> = Vec::new();
+        let mut frame = |st: &mut AssembleState, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
+            ctx.run(input, |cx| {
+                assemble_dialog(cx, st, &docs, &mut actions);
+            })
+        };
+        let _ = frame(&mut st, Vec::new());
+        let out = frame(&mut st, Vec::new());
+        let label = tf("Trim low confidence (< Q{})", &["20"]);
+        let pos = text_rect(&out.shapes, &label).expect("auto-trim button for the trace read").center();
+        let pointer = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let _ = frame(&mut st, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = frame(&mut st, vec![pointer(pos, false)]);
+        assert_eq!(st.trims[0], ReadTrim { head: 5, tail: 5 }, "bases 1–5 and 36–40 are below Q20");
+        // the dialog shows the kept length after trimming
+        let out = frame(&mut st, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "keeps 30 bp"), "{:?}", all.iter().filter(|t| t.contains("keeps")).collect::<Vec<_>>());
     }
 
     #[test]

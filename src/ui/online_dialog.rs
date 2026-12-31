@@ -11,7 +11,7 @@ use eframe::egui::{self, Align, Layout, RichText, Sense, Stroke, Ui};
 use genecraft::i18n::{t, tf};
 use genecraft::model::DnaDoc;
 use genecraft::online::{
-    self, BlastOptions, BlastProgress, BlastReport, DownloadSource, QueryKind, DATABASES, DOWNLOAD_SOURCES, PROGRAMS,
+    self, BlastOptions, BlastProgress, BlastReport, DownloadSource, QueryKind, SearchDb, SearchResults, DATABASES, DOWNLOAD_SOURCES, PROGRAMS, SEARCH_DBS,
 };
 use genecraft::sequtil;
 use genecraft::upgrade::SystemRunner;
@@ -31,6 +31,7 @@ pub enum OnlineTab {
     Blast,
     SwissModel,
     Download,
+    Search,
 }
 
 impl OnlineTab {
@@ -38,6 +39,7 @@ impl OnlineTab {
         match s {
             "swissmodel" | "swiss_model" | "swiss" | "model" | "homology_model" => OnlineTab::SwissModel,
             "download" | "downloads" | "fetch" | "download_sequence" | "ncbi_download" => OnlineTab::Download,
+            "search" | "database" | "databases" | "database_search" | "uniprot" | "rcsb" | "rcsb_pdb" | "addgene" => OnlineTab::Search,
             _ => OnlineTab::Blast,
         }
     }
@@ -140,6 +142,80 @@ fn spawn_download_job(source: DownloadSource, accessions: Vec<String>) -> Downlo
     DownloadJob { rx, cancel, total, done: 0, current: String::new() }
 }
 
+/// Most hits a database search asks for.
+pub const SEARCH_ROWS: usize = 20;
+
+/// A database search running on a worker thread. Dropping it ignores the late answer.
+pub struct SearchJob {
+    rx: Receiver<Result<SearchResults, String>>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Drop for SearchJob {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+fn spawn_search_job(db: SearchDb, query: String, rows: usize) -> SearchJob {
+    let (tx, rx) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c2 = cancel.clone();
+    std::thread::spawn(move || {
+        let runner = SystemRunner;
+        let res = online::search(&runner, db, &query, rows);
+        if !c2.load(Ordering::Relaxed) {
+            let _ = tx.send(res);
+        }
+    });
+    SearchJob { rx, cancel }
+}
+
+/// Take the answer of a finished search (or the stop of the worker) into the dialog state.
+fn poll_search(st: &mut OnlineState) {
+    let mut done: Option<Result<SearchResults, String>> = None;
+    let mut clear = false;
+    if let Some(job) = st.search_job.as_ref() {
+        match job.rx.try_recv() {
+            Ok(res) => {
+                done = Some(res);
+                clear = true;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                clear = true;
+                done = Some(Err(t("The search stopped unexpectedly.").to_string()));
+            }
+        }
+    }
+    if clear {
+        st.search_job = None;
+    }
+    if let Some(res) = done {
+        match res {
+            Ok(r) => {
+                st.search_results = Some(r);
+                st.search_error = None;
+            }
+            Err(e) => {
+                st.search_error = Some(e);
+                st.search_results = None;
+            }
+        }
+    }
+}
+
+fn start_search(st: &mut OnlineState) {
+    let q = st.search_query.trim().to_string();
+    if q.is_empty() || st.search_job.is_some() {
+        return;
+    }
+    let db = SEARCH_DBS[st.search_db.min(SEARCH_DBS.len() - 1)].0;
+    st.search_error = None;
+    st.search_results = None;
+    st.search_job = Some(spawn_search_job(db, q, SEARCH_ROWS));
+}
+
 // ---------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------
@@ -178,6 +254,12 @@ pub struct OnlineState {
     pub dl_job: Option<DownloadJob>,
     pub dl_log: Vec<LogLine>,
     pub dl_error: Option<String>,
+    /// index into `SEARCH_DBS`
+    pub search_db: usize,
+    pub search_query: String,
+    pub search_job: Option<SearchJob>,
+    pub search_results: Option<SearchResults>,
+    pub search_error: Option<String>,
 }
 
 impl Default for OnlineState {
@@ -214,6 +296,11 @@ impl OnlineState {
             dl_job: None,
             dl_log: Vec::new(),
             dl_error: None,
+            search_db: 0,
+            search_query: String::new(),
+            search_job: None,
+            search_results: None,
+            search_error: None,
         }
     }
 
@@ -583,7 +670,8 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
     st.normalize(doc);
     poll_blast(st);
     poll_downloads(st, actions);
-    if st.job.is_some() || st.dl_job.is_some() {
+    poll_search(st);
+    if st.job.is_some() || st.dl_job.is_some() || st.search_job.is_some() {
         ctx.request_repaint_after(Duration::from_millis(120));
     }
     let mut closed = false;
@@ -599,6 +687,9 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
             if tab_button(ui, t("Download Sequence"), st.tab == OnlineTab::Download) {
                 st.tab = OnlineTab::Download;
             }
+            if tab_button(ui, t("Database Search"), st.tab == OnlineTab::Search) {
+                st.tab = OnlineTab::Search;
+            }
             theme::right_row(ui, |ui| {
                 ui.label(RichText::new(t("Requires an internet connection")).size(11.0).color(theme::TEXT_FAINT()));
             });
@@ -608,6 +699,7 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
             OnlineTab::Blast => blast_tab(ui, st, doc, actions),
             OnlineTab::SwissModel => swiss_tab(ui, st, doc, actions),
             OnlineTab::Download => download_tab(ui, st, actions),
+            OnlineTab::Search => search_tab(ui, st, actions),
         }
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
@@ -1262,9 +1354,203 @@ fn download_tab(ui: &mut Ui, st: &mut OnlineState, _actions: &mut Vec<Action>) {
     }
 }
 
+fn search_tab(ui: &mut Ui, st: &mut OnlineState, _actions: &mut Vec<Action>) {
+    let busy = st.search_job.is_some();
+    let fetching = st.dl_job.is_some();
+    ui.add(
+        egui::Label::new(
+            RichText::new(t(
+                "Search UniProt, RCSB PDB and Addgene from the internet and open a hit as a new document: a protein record (UniProt FASTA), the first chain of a structure (PDB FASTA) or an Addgene plasmid (GenBank).",
+            ))
+            .size(12.5)
+            .color(theme::TEXT()),
+        )
+        .wrap(),
+    );
+    ui.add_space(8.0);
+    let cur = st.search_db.min(SEARCH_DBS.len() - 1);
+    let mut new_db: Option<usize> = None;
+    let mut go = false;
+    ui.horizontal(|ui| {
+        field_label(ui, t("Database"));
+        egui::ComboBox::from_id_salt("online_search_db")
+            .width(220.0)
+            .selected_text(RichText::new(t(SEARCH_DBS[cur].1)).size(12.0))
+            .show_ui(ui, |ui| {
+                for (i, (_, label)) in SEARCH_DBS.iter().enumerate() {
+                    if ui.selectable_value(&mut st.search_db, i, RichText::new(t(label)).size(12.0)).changed() {
+                        new_db = Some(i);
+                    }
+                }
+            });
+        ui.add_space(10.0);
+        field_label(ui, t("Search term"));
+        let edit = theme::text_edit(ui, &mut st.search_query, t("e.g. green fluorescent protein, EGFP, 1B9C"), 300.0);
+        if edit.changed() {
+            st.search_error = None;
+        }
+        if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !busy && !st.search_query.trim().is_empty() {
+            go = true;
+        }
+        ui.add_space(10.0);
+        if busy {
+            if theme::soft_button(ui, t("Cancel")).clicked() {
+                st.search_job = None;
+            }
+        } else {
+            ui.add_enabled_ui(!st.search_query.trim().is_empty(), |ui| {
+                if theme::primary_button(ui, t("Search")).clicked() {
+                    go = true;
+                }
+            });
+        }
+    });
+    if new_db.is_some() {
+        st.search_results = None;
+        st.search_error = None;
+    }
+    if go {
+        start_search(st);
+    }
+    ui.add_space(8.0);
+    if busy {
+        ui.horizontal(|ui| {
+            ui.add(egui::Spinner::new().size(14.0));
+            ui.label(RichText::new(format!("{} {}…", t("Searching"), t(SEARCH_DBS[cur].1))).size(12.0).color(theme::TEXT()));
+        });
+    }
+    if let Some(err) = &st.search_error {
+        ui.add(egui::Label::new(RichText::new(err).size(12.0).color(theme::RED())).wrap());
+        ui.add_space(6.0);
+    }
+    if let Some(res) = &st.search_results {
+        let db = SEARCH_DBS[cur].0;
+        let line = match res.total {
+            Some(total) if total > res.hits.len() => tf("{} hit(s) of {}", &[&res.hits.len().to_string(), &total.to_string()]),
+            _ => tf("{} hit(s)", &[&res.hits.len().to_string()]),
+        };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(line).size(11.5).color(theme::TEXT_MUTED()));
+            if fetching {
+                theme::right_row(ui, |ui| {
+                    ui.add(egui::Spinner::new().size(12.0));
+                    ui.label(RichText::new(t("Fetching…")).size(11.5).color(theme::ACCENT_DARK()));
+                });
+            }
+        });
+        if res.hits.is_empty() {
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("No hits.")).size(12.0).color(theme::TEXT_MUTED()));
+        } else {
+            let mut fetch: Option<String> = None;
+            ui.add_space(4.0);
+            egui::Frame::NONE
+                .fill(theme::BG_SOFT())
+                .stroke(Stroke::new(1.0_f32, theme::BORDER_SOFT()))
+                .corner_radius(8)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical().id_salt("online_search_hits").max_height(240.0).auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
+                                for h in &res.hits {
+                                    ui.horizontal(|ui| {
+                                        theme::badge(ui, &h.id, theme::ACCENT_SOFT(), theme::ACCENT_DARK());
+                                        ui.vertical(|ui| {
+                                            ui.add(egui::Label::new(RichText::new(&h.title).font(theme::bold(12.0)).color(theme::TEXT())).truncate());
+                                            if !h.detail.is_empty() {
+                                                ui.add(egui::Label::new(RichText::new(&h.detail).size(11.0).color(theme::TEXT_MUTED())).truncate());
+                                            }
+                                        });
+                                        theme::right_row(ui, |ui| {
+                                            let can = !fetching && !busy;
+                                            if ui.add_enabled(can, egui::Button::new(RichText::new(t("Open as New Document")).size(11.5))).clicked() {
+                                                fetch = Some(h.id.clone());
+                                            }
+                                        });
+                                    });
+                                }
+                            });
+                        });
+                    });
+                });
+            if let Some(id) = fetch {
+                st.dl_log.clear();
+                st.dl_error = None;
+                st.dl_job = Some(spawn_download_job(db.download_source(), vec![id]));
+            }
+        }
+        ui.add_space(6.0);
+    }
+    // the fetch reuses the download log and error lines
+    if let Some(err) = &st.dl_error {
+        ui.add(egui::Label::new(RichText::new(err).size(12.0).color(theme::RED())).wrap());
+        ui.add_space(6.0);
+    }
+    if !st.dl_log.is_empty() {
+        egui::Frame::NONE
+            .fill(theme::BG_SOFT())
+            .stroke(Stroke::new(1.0_f32, theme::BORDER_SOFT()))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
+                    for line in &st.dl_log {
+                        let color = if line.ok { theme::GREEN() } else { theme::RED() };
+                        ui.add(egui::Label::new(RichText::new(&line.text).size(12.0).color(color)).wrap());
+                    }
+                });
+            });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn collect_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(ts) => {
+                    if ts.galley.text().trim() == label {
+                        *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        for cs in shapes {
+            walk(&cs.shape, label, &mut out);
+        }
+        out
+    }
     use genecraft::model::Feature;
     use genecraft::online::BlastHit;
 
@@ -1405,6 +1691,86 @@ mod tests {
         assert_eq!(OnlineTab::from_name("swiss_model"), OnlineTab::SwissModel);
         assert_eq!(OnlineTab::from_name("download"), OnlineTab::Download);
         assert_eq!(OnlineTab::from_name("ncbi"), OnlineTab::Blast);
+        assert_eq!(OnlineTab::from_name("search"), OnlineTab::Search);
+        assert_eq!(OnlineTab::from_name("uniprot"), OnlineTab::Search);
+        assert_eq!(OnlineTab::from_name("rcsb_pdb"), OnlineTab::Search);
+        assert_eq!(OnlineTab::from_name("addgene"), OnlineTab::Search);
+    }
+
+    #[test]
+    fn search_messages_fill_the_results_or_the_error() {
+        let (tx, rx) = mpsc::channel::<Result<SearchResults, String>>();
+        let mut st = OnlineState::with_tab(OnlineTab::Search);
+        st.search_job = Some(SearchJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
+        poll_search(&mut st);
+        assert!(st.search_job.is_some(), "no answer yet: the job stays");
+        assert!(st.search_results.is_none());
+        let res = SearchResults {
+            hits: vec![online::SearchHit { id: "P42212".into(), title: "Green fluorescent protein".into(), detail: "Aequorea victoria · 238 aa".into() }],
+            total: None,
+        };
+        tx.send(Ok(res)).unwrap();
+        poll_search(&mut st);
+        assert!(st.search_job.is_none());
+        assert_eq!(st.search_results.as_ref().unwrap().hits[0].id, "P42212");
+        assert!(st.search_error.is_none());
+        // a failed search leaves the error and clears old hits
+        let (tx2, rx2) = mpsc::channel::<Result<SearchResults, String>>();
+        st.search_job = Some(SearchJob { rx: rx2, cancel: Arc::new(AtomicBool::new(false)) });
+        tx2.send(Err("The search could not reach the database.".into())).unwrap();
+        poll_search(&mut st);
+        assert!(st.search_job.is_none());
+        assert!(st.search_results.is_none());
+        assert!(st.search_error.as_deref().unwrap().contains("could not reach"));
+        // the worker vanishing without an answer is reported, not left spinning
+        let (tx3, rx3) = mpsc::channel::<Result<SearchResults, String>>();
+        st.search_job = Some(SearchJob { rx: rx3, cancel: Arc::new(AtomicBool::new(false)) });
+        drop(tx3);
+        poll_search(&mut st);
+        assert!(st.search_job.is_none());
+        assert!(st.search_error.as_deref().unwrap().contains("stopped unexpectedly"));
+        // an empty query starts no job
+        st.search_query = "   ".into();
+        start_search(&mut st);
+        assert!(st.search_job.is_none());
+    }
+
+    #[test]
+    fn search_tab_lists_hits_and_a_click_starts_the_fetch() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let mut st = OnlineState::with_tab(OnlineTab::Search);
+        st.search_query = "gfp".into();
+        st.search_results = Some(SearchResults {
+            hits: vec![
+                online::SearchHit { id: "P42212".into(), title: "Green fluorescent protein".into(), detail: "Aequorea victoria · 238 aa".into() },
+                online::SearchHit { id: "Q8W4P9".into(), title: "Protein TRANSPARENT TESTA 9".into(), detail: "Arabidopsis thaliana · 837 aa".into() },
+            ],
+            total: Some(1506),
+        });
+        let mut actions: Vec<Action> = Vec::new();
+        let frame = |st: &mut OnlineState, actions: &mut Vec<Action>, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
+            ctx.run(input, |cx| {
+                online_dialog(cx, st, None, actions);
+            })
+        };
+        let _ = frame(&mut st, &mut actions, Vec::new());
+        let out = frame(&mut st, &mut actions, Vec::new());
+        let texts = collect_texts(&out.shapes);
+        assert!(texts.iter().any(|t| t == "Database Search"), "tab label: {:?}", texts.iter().filter(|t| t.contains("Search") || t.contains("Database")).collect::<Vec<_>>());
+        assert!(texts.iter().any(|t| t == "P42212"), "hit id badge");
+        assert!(texts.iter().any(|t| t == "Green fluorescent protein"), "hit title");
+        assert!(texts.iter().any(|t| t == "2 hit(s) of 1506"), "summary line: {:?}", texts.iter().filter(|t| t.contains("hit(s)")).collect::<Vec<_>>());
+        // clicking "Open as New Document" starts a download job for that hit
+        let pos = text_rect(&out.shapes, "Open as New Document").expect("open button").center();
+        let pointer = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let _ = frame(&mut st, &mut actions, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = frame(&mut st, &mut actions, vec![pointer(pos, false)]);
+        let job = st.dl_job.as_ref().expect("fetch job started");
+        assert_eq!(job.total, 1);
+        assert_eq!(job.current, "");
     }
 
     fn fake_download_job(total: usize) -> (mpsc::Sender<DownloadMsg>, DownloadJob) {

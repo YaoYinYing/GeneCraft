@@ -45,65 +45,7 @@ fn num(x: f64) -> Json {
     Json::Num(x)
 }
 
-/// Serialise a [`Json`] value (compact, no whitespace).
-pub fn to_json(v: &Json) -> String {
-    let mut out = String::new();
-    write_json(v, &mut out);
-    out
-}
-
-fn write_json(v: &Json, out: &mut String) {
-    match v {
-        Json::Null => out.push_str("null"),
-        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Json::Num(n) => {
-            if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 {
-                out.push_str(&format!("{}", *n as i64));
-            } else if n.is_finite() {
-                out.push_str(&format!("{}", n));
-            } else {
-                out.push_str("null");
-            }
-        }
-        Json::Str(x) => {
-            out.push('"');
-            for c in x.chars() {
-                match c {
-                    '"' => out.push_str("\\\""),
-                    '\\' => out.push_str("\\\\"),
-                    '\n' => out.push_str("\\n"),
-                    '\r' => out.push_str("\\r"),
-                    '\t' => out.push_str("\\t"),
-                    c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                    c => out.push(c),
-                }
-            }
-            out.push('"');
-        }
-        Json::Arr(a) => {
-            out.push('[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_json(x, out);
-            }
-            out.push(']');
-        }
-        Json::Obj(o) => {
-            out.push('{');
-            for (i, (k, x)) in o.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_json(&Json::Str(k.clone()), out);
-                out.push(':');
-                write_json(x, out);
-            }
-            out.push('}');
-        }
-    }
-}
+pub use crate::json::to_json;
 
 fn arg<'a>(args: Option<&'a Json>, key: &str) -> Option<&'a Json> {
     match args {

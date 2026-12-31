@@ -334,6 +334,28 @@ fn is_better(cand: &Candidate, best: &Option<Candidate>) -> bool {
     }
 }
 
+/// Keep the bases `head..len-tail` of a read: ignores the first `head` and the last `tail`
+/// bases (low-confidence trace heads and tails, vector or primer regions, …). Out-of-range
+/// values are clamped; a trim that would leave nothing returns an empty slice.
+pub fn trim_read(seq: &[u8], head: usize, tail: usize) -> Vec<u8> {
+    let n = seq.len();
+    let start = head.min(n);
+    let end = n.saturating_sub(tail).max(start);
+    seq[start..end].to_vec()
+}
+
+/// Suggested end trim for a trace read: how many bases to ignore at the head and at the tail
+/// so that every kept base has quality `>= threshold`. When no base reaches the threshold the
+/// whole read is trimmed `(len, 0)`.
+pub fn low_quality_trim(quality: &[u8], threshold: u8) -> (usize, usize) {
+    let Some(first) = quality.iter().position(|&q| q >= threshold) else {
+        return (quality.len(), 0);
+    };
+    let last = quality.iter().rposition(|&q| q >= threshold).unwrap_or(first);
+    let tail = quality.len().saturating_sub(last + 1);
+    (first, tail)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,4 +550,49 @@ mod tests {
         assert_eq!(&r.contigs[0].seq[..32], b"ACGTACGTACGTACGTACGTACGTACGTACGT");
         assert_eq!(&r.contigs[0].seq[32..], b"AAAA");
     }
+    #[test]
+    fn trim_read_ignores_head_and_tail_bases() {
+        let seq = b"AAACCCGGGTTT";
+        assert_eq!(trim_read(seq, 0, 0), seq.to_vec());
+        assert_eq!(trim_read(seq, 3, 0), b"CCCGGGTTT".to_vec());
+        assert_eq!(trim_read(seq, 0, 3), b"AAACCCGGG".to_vec());
+        assert_eq!(trim_read(seq, 3, 3), b"CCCGGG".to_vec());
+        // out-of-range trims clamp; a trim that leaves nothing gives an empty read
+        assert_eq!(trim_read(seq, 100, 0), Vec::<u8>::new());
+        assert_eq!(trim_read(seq, 0, 100), Vec::<u8>::new());
+        assert_eq!(trim_read(seq, 8, 8), Vec::<u8>::new());
+        assert_eq!(trim_read(b"", 2, 2), Vec::<u8>::new());
+        // trimming lets a read with low-quality head sequence assemble cleanly
+        let genome = dna(120, 21);
+        let mut b = b"TTTTTTTTTT".to_vec();
+        b.extend_from_slice(&genome[50..120]);
+        let plain = assemble(&[read("a", &genome[0..80]), read("b", &b)], AssembleOptions::default());
+        assert_eq!(plain.contigs.len(), 2, "the unclipped junk head does not overlap the first read");
+        let trimmed: Vec<Read> = [("a", &genome[0..80][..], 0usize, 0usize), ("b", &b[..], 10, 0)]
+            .iter()
+            .map(|(n, s, h, t)| Read { name: n.to_string(), seq: trim_read(s, *h, *t) })
+            .collect();
+        let joined = assemble(&trimmed, AssembleOptions::default());
+        assert_eq!(joined.contigs.len(), 1);
+        assert_eq!(joined.contigs[0].seq, genome.to_vec());
+    }
+
+    #[test]
+    fn low_quality_trim_finds_the_first_and_last_good_base() {
+        //     0   1   2   3   4   5   6   7
+        let q = [5u8, 10, 30, 40, 8, 50, 6, 3];
+        assert_eq!(low_quality_trim(&q, 20), (2, 2), "bases 0–1 and 6–7 are below Q20");
+        assert_eq!(low_quality_trim(&q, 35), (3, 2), "Q40 at base 3 through Q50 at base 5");
+        assert_eq!(low_quality_trim(&q, 1), (0, 0), "everything passes a low threshold");
+        // nothing reaches the threshold: the whole read is ignored
+        assert_eq!(low_quality_trim(&[1, 2, 3], 20), (3, 0));
+        assert_eq!(low_quality_trim(&[], 20), (0, 0));
+        // applying the suggested trim keeps exactly the good run
+        let seq = b"AAAAACGTACGTGTTTT";
+        let qual = [5u8, 5, 5, 5, 5, 40, 40, 40, 40, 40, 40, 40, 2, 2, 2, 2];
+        let (head, tail) = low_quality_trim(&qual, 20);
+        assert_eq!((head, tail), (5, 4));
+        assert_eq!(trim_read(seq, head, tail), b"CGTACGTG".to_vec());
+    }
+
 }

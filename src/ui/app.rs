@@ -473,6 +473,15 @@ impl App {
             "download" | "downloads" | "download_sequence" | "ncbi_download" => {
                 Dialog::Online(Box::new(super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Download)))
             }
+            "database" | "databases" | "database_search" | "search_db" | "uniprot" | "rcsb" | "rcsb_pdb" | "addgene" => {
+                let mut st = super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Search);
+                st.search_db = match low.as_str() {
+                    "rcsb" | "rcsb_pdb" => 1,
+                    "addgene" => 2,
+                    _ => 0,
+                };
+                Dialog::Online(Box::new(st))
+            }
             "crispr" | "crispr_guides" | "crispr_guide_design" | "guides" => match self.docs.get(ai) {
                 Some(doc) => {
                     let mut st = super::crispr_dialog::CrisprState::new();
