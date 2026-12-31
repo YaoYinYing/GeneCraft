@@ -94,7 +94,9 @@ src/
   props.rs           sequence properties: base/amino-acid composition, MW, extinction, Tm, pI, charge
   crispr.rs          CRISPR guide design: PAM scanning on both strands, heuristic score, off-target count
   primer_db.rs       personal primer database: primers.tsv storage, search, binding sites on a sequence
-  online.rs          online tools: NCBI BLAST URL API (submit, status, XML report), SWISS-MODEL links, NCBI/UniProt downloads
+  online.rs          online tools: NCBI BLAST URL API (submit, status, XML report), ColabFold MMseqs2 MSA server client (ticket, status, a3m), SWISS-MODEL links, NCBI/UniProt downloads
+  phylo.rs           phylogeny: pairwise p-distance, Neighbor-Joining, Newick export and tree layout
+  pssm.rs            position-specific scoring matrices (log-odds, information content) from an alignment
   settings.rs        user settings file and per-OS config/cache folders
   file_assoc.rs      file-format registration with the OS: Linux MIME package/desktop entry/mimeapps.list, macOS Info.plist, Windows registry
   reagents.rs        reagent catalog packages (schema, validation), provider selection, My Reagents, project snapshots

@@ -705,6 +705,14 @@ pub fn align_dialog(ctx: &egui::Context, st: &mut AlignState, docs: &[DnaDoc], a
                         actions.push(Action::CopyText { text: r.copy_text(), label: "alignment".into() });
                     }
                 }
+                ui.add_space(6.0);
+                if theme::soft_button(ui, tr("Tree & PSSM…")).on_hover_text("Build a Neighbor-Joining tree and a PSSM from this alignment").clicked() {
+                    if let Some(r) = &st.result {
+                        if r.rows.len() >= 2 {
+                            actions.push(Action::OpenPhylo { names: r.names.clone(), rows: r.rows.clone(), protein: r.molecule == Molecule::Protein });
+                        }
+                    }
+                }
             }
         });
     });
@@ -754,5 +762,63 @@ mod tests {
         assert!(st2.error.is_empty(), "error: {}", st2.error);
         assert!(st2.result.is_some());
         drop(cx);
+    }
+
+    #[test]
+    fn tree_and_pssm_button_hands_the_alignment_over() {
+        fn text_rect(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Rect> {
+            fn walk(shape: &egui::Shape, label: &str, out: &mut Option<egui::Rect>) {
+                match shape {
+                    egui::Shape::Text(ts) => {
+                        if ts.galley.text().trim() == label {
+                            *out = Some(egui::Rect::from_min_size(ts.pos, ts.galley.size()));
+                        }
+                    }
+                    egui::Shape::Vec(v) => {
+                        for s in v {
+                            walk(s, label, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut out = None;
+            for cs in shapes {
+                walk(&cs.shape, label, &mut out);
+            }
+            out
+        }
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let mut a = DnaDoc::new(1, "a.fa", b"ATGGCTGCTGCTGCTGCT".to_vec());
+        a.find_sig = 0;
+        let mut b = DnaDoc::new(2, "b.fa", b"ATGGCCGCTGCTGCTGCT".to_vec());
+        b.find_sig = 0;
+        let docs = vec![a, b];
+        let mut st = AlignState::new(&docs, 0);
+        st.run(&docs);
+        assert!(st.result.is_some(), "the sample aligns");
+        let mut actions: Vec<Action> = Vec::new();
+        let frame = |st: &mut AlignState, actions: &mut Vec<Action>, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
+            ctx.run(input, |cx| {
+                align_dialog(cx, st, &docs, actions);
+            })
+        };
+        let _ = frame(&mut st, &mut actions, Vec::new());
+        let out = frame(&mut st, &mut actions, Vec::new());
+        let pos = text_rect(&out.shapes, tr("Tree & PSSM…")).expect("Tree & PSSM button in the footer").center();
+        let pointer = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let _ = frame(&mut st, &mut actions, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = frame(&mut st, &mut actions, vec![pointer(pos, false)]);
+        let found = actions.iter().find_map(|act| match act {
+            Action::OpenPhylo { names, rows, protein } => Some((names.clone(), rows.clone(), *protein)),
+            _ => None,
+        });
+        let (names, rows, protein) = found.expect("the button pushes Action::OpenPhylo");
+        assert_eq!(names, st.result.as_ref().unwrap().names);
+        assert_eq!(rows, st.result.as_ref().unwrap().rows);
+        assert!(!protein, "DNA documents");
     }
 }

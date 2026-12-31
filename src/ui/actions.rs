@@ -1210,6 +1210,12 @@ impl App {
                     self.dialog = Dialog::Align(super::align_dialog::AlignState::new(&self.docs, self.active));
                 }
             }
+            Action::OpenPhyloDialog => {
+                self.dialog = Dialog::Phylo(Box::new(super::phylo_dialog::PhyloState::new()));
+            }
+            Action::OpenPhylo { names, rows, protein } => {
+                self.dialog = Dialog::Phylo(Box::new(super::phylo_dialog::PhyloState::from_alignment(names, rows, protein)));
+            }
             Action::OpenOrfDialog => {
                 if let Some(doc) = self.active_ref() {
                     self.dialog = Dialog::Orf(super::analysis_dialogs::OrfState::new(doc));

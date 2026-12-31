@@ -346,6 +346,19 @@ impl App {
                 }
                 Dialog::Align(st)
             }
+            "phylo" | "phylogeny" | "phylogenetic" | "phylogenetic_tree" | "tree" | "pssm" | "msa" | "msa_search" | "phylo_pssm" | "phylogeny_pssm" | "phylo_run" | "pssm_run" => {
+                let low = name.to_ascii_lowercase();
+                let mut st = super::phylo_dialog::PhyloState::new();
+                match low.as_str() {
+                    "pssm" => st.tab = 2,
+                    "phylo_run" | "pssm_run" => {
+                        st.align_open_documents(&self.docs);
+                        st.tab = if low == "pssm_run" { 2 } else { 1 };
+                    }
+                    _ => {}
+                }
+                Dialog::Phylo(Box::new(st))
+            }
             "orf" | "orf_run" | "find_orfs" => match self.docs.get(ai) {
                 Some(doc) => Dialog::Orf(super::analysis_dialogs::OrfState::new(doc)),
                 None => Dialog::None,
@@ -1266,6 +1279,10 @@ impl App {
         ui.menu_button(tr("Analysis"), |ui| {
             if ui.add_enabled(has_doc, egui::Button::new(tr("Align Sequences…"))).clicked() {
                 actions.push(Action::OpenAlignDialog);
+                ui.close_menu();
+            }
+            if ui.button(tr("Phylogeny & PSSM (MSA Search, Tree, PSSM)…")).clicked() {
+                actions.push(Action::OpenPhyloDialog);
                 ui.close_menu();
             }
             if ui.add_enabled(has_doc, egui::Button::new(tr("Find ORFs (Open Reading Frames)…"))).clicked() {
@@ -2215,6 +2232,7 @@ impl App {
                 None => false,
             },
             Dialog::Align(st) => super::align_dialog::align_dialog(ctx, st, &self.docs, &mut dacts),
+            Dialog::Phylo(st) => super::phylo_dialog::phylo_dialog(ctx, st, &self.docs, &mut dacts),
             Dialog::Orf(st) => match self.docs.get(ai) {
                 Some(doc) => super::analysis_dialogs::orf_dialog(ctx, st, doc, &mut dacts),
                 None => false,

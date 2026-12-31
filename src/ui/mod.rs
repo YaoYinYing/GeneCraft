@@ -14,6 +14,7 @@ pub(crate) mod ctx_menu;
 pub mod icons;
 pub mod trace_view;
 pub mod align_dialog;
+pub mod phylo_dialog;
 pub mod analysis_dialogs;
 pub mod portal_dialog;
 pub mod biosamples_dialog;
@@ -263,6 +264,10 @@ pub enum Action {
     /// Open a downloaded sequence record as a new document (source: ncbi_nucleotide, ncbi_protein or uniprot).
     OpenDownloaded { accession: String, source: String, text: String },
     OpenAlignDialog,
+    /// Open the Phylogeny & PSSM dialog (MSA search, tree, PSSM) with no alignment yet.
+    OpenPhyloDialog,
+    /// Open the Phylogeny & PSSM dialog with an alignment made elsewhere (the Align dialog result).
+    OpenPhylo { names: Vec<String>, rows: Vec<Vec<u8>>, protein: bool },
     OpenOrfDialog,
     OpenCodonDialog,
     OpenFoldDialog,

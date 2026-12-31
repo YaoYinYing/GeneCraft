@@ -37,11 +37,11 @@ OPTIONS:
                               primers, history, gel or trace
     --dialog <NAME>           Open a dialog at startup (for example cloning, pcr, gg,
                               gibson, gateway, detect, gel, feature, primer, align, orf,
-                              codon, revtrans, recipe, probe, oligo, media, featuredb, props, props_protein, crispr, primerdb, online,
+                              codon, revtrans, recipe, probe, oligo, media, featuredb, phylo, pssm, msa, props, props_protein, crispr, primerdb, online,
                               mapexport, primerdesign, order, proteintools, proteingel (sds, native),
                               blastp, blastn, swissmodel, download, fold, mol, assemble, portal,
                               upgrade, newdoc, about, prefs, reagents; adding _run to
-                              orf, fold, mol, assemble, align, gateway or upgrade performs that
+                              orf, fold, mol, assemble, align, gateway, phylo, pssm or upgrade performs that
                               dialog's action immediately)
     --rc                      Show the reverse complement (bottom strand) in the Sequence view
     --sel <S-E>               Select bases S..E (1-based, inclusive) at startup

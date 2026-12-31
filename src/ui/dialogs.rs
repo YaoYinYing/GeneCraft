@@ -42,6 +42,7 @@ pub enum Dialog {
     MapExport(Box<super::map_export_dialog::MapExportState>),
     Gel(super::cloning_dialogs::GelDialogState),
     Align(super::align_dialog::AlignState),
+    Phylo(Box<super::phylo_dialog::PhyloState>),
     Orf(super::analysis_dialogs::OrfState),
     Codon(super::analysis_dialogs::CodonState),
     Fold(super::analysis_dialogs::FoldState),

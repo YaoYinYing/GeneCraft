@@ -360,6 +360,22 @@ project-format contract.
   with affine gap penalties, or centre-star multiple alignment, using the standard substitution
   matrices (DNAFULL, NUC44, BLOSUM62, PAM250; canonical published tables, see
   `THIRD_PARTY_LICENSES.md`). DNA or protein input; copy the alignment as FASTA.
+- **Phylogeny & PSSM** – **Actions → Analysis → Phylogeny & PSSM…** (`--dialog phylo`; `pssm`
+  opens the PSSM tab, `msa` the MSA tab) turns an alignment into a tree and a scoring matrix, and
+  can fetch a homologous-sequence MSA first. **MSA Search** sends the chosen protein — a protein
+  document or the translation of a DNA document's CDS — to the public ColabFold MMseqs2 server
+  (`api.colabfold.com`) through `curl`, waits for the job, downloads the result archive with
+  `curl -o` and unpacks it with the system `tar`, then reads `uniref.a3m` up to 400 sequences.
+  **Tree** builds a Neighbor-Joining tree (Saitou–Nei) from pairwise p-distances (gaps ignored
+  pairwise, negative branches clamped to 0) of the first *n* sequences (default 40, adjustable),
+  draws it as a phylogram with the query highlighted, and offers the Newick text with **Copy
+  Newick**. **PSSM** builds a log-odds position-specific scoring matrix from every alignment row
+  (protein 20-letter or DNA A/C/G/T alphabet, background from the alignment's own composition,
+  pseudocount 0.5): a shaded matrix of blocks of 20 columns with consensus and per-column
+  information content, the total score of every sequence in bits, and **Copy PSSM (TSV)** for the
+  whole matrix. An alignment can also come from the Align dialog's **Tree & PSSM…** button, or
+  from **Align open documents** (centre-star multiple alignment of the open documents with the
+  default matrix of their molecule).
 - **Find ORFs** – search the six reading frames for open reading frames (minimum length, start
   codon requirement, reverse strand optional), then add the selected ORFs as CDS features with
   translations. A six-frame map above the results table draws every ORF as an arrow on its frame
@@ -451,7 +467,8 @@ project-format contract.
   history entry; several accessions can be downloaded at once. Requests go through the system
   `curl` program, like the self-upgrade; sequences are sent to NCBI (BLAST, downloads) over the
   internet, and reach SWISS-MODEL, UniProt BLAST or AlphaFold only when you paste them there in
-  your browser.
+  your browser. The Phylogeny & PSSM dialog's MSA Search sends the query protein to the public
+  ColabFold MMseqs2 server at `api.colabfold.com` the same way.
 - **Self-upgrade** – **Help → Check for Updates…** asks GitHub Releases for the latest version,
   compares it with the running build, shows the release notes and downloads the package for your
   platform. On Linux it installs the `.deb` through `pkexec dpkg -i` (or shows the exact

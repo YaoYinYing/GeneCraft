@@ -917,6 +917,267 @@ pub fn protein_fasta_doc(text: &str, filename: &str) -> Result<crate::model::Dna
     Ok(doc)
 }
 
+// ---------------------------------------------------------------------
+// ColabFold MMseqs2 MSA server (https://api.colabfold.com)
+// ---------------------------------------------------------------------
+
+/// Base URL of the public ColabFold MMseqs2 MSA server.
+pub const COLABFOLD_API: &str = "https://api.colabfold.com";
+
+/// URL that accepts a submitted query (form POST, `q` = FASTA, `mode=env`).
+pub fn msa_ticket_url() -> String {
+    format!("{}/ticket/msa", COLABFOLD_API)
+}
+/// URL that reports the status of a job.
+pub fn msa_status_url(ticket: &str) -> String {
+    format!("{}/ticket/{}", COLABFOLD_API, ticket)
+}
+/// URL of the result archive (a tar.gz with `uniref.a3m`, the ColabFold database hits, …).
+pub fn msa_result_url(ticket: &str) -> String {
+    format!("{}/result/download/{}", COLABFOLD_API, ticket)
+}
+
+/// A job ticket returned by the MSA server.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MsaTicket {
+    pub id: String,
+}
+
+fn valid_ticket(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Parse the JSON answer of a submitted job: `{"id": "...", "status": "PENDING"}`.
+pub fn parse_msa_ticket(text: &str) -> Result<MsaTicket, String> {
+    if let Ok(v) = crate::json::parse_json(text.trim()) {
+        let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
+        if valid_ticket(id) {
+            return Ok(MsaTicket { id: id.to_string() });
+        }
+    }
+    Err(shorten_remote_error(text))
+}
+
+/// Status of an MSA job.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MsaState {
+    Pending,
+    Running,
+    Complete,
+    Failed(String),
+}
+
+/// Parse the JSON status answer: `{"id": "...", "status": "RUNNING"}`.
+pub fn parse_msa_status(text: &str) -> MsaState {
+    let body = text.trim();
+    if let Ok(v) = crate::json::parse_json(body) {
+        let st = v.get("status").and_then(|x| x.as_str()).unwrap_or("").to_ascii_uppercase();
+        return match st.as_str() {
+            "PENDING" => MsaState::Pending,
+            "RUNNING" => MsaState::Running,
+            "COMPLETE" => MsaState::Complete,
+            "RATELIMIT" => MsaState::Failed("the server is busy (rate limit), try again in a few minutes".to_string()),
+            other => MsaState::Failed(if other.is_empty() { shorten_remote_error(body) } else { other.to_string() }),
+        };
+    }
+    MsaState::Failed(shorten_remote_error(body))
+}
+
+/// FASTA text of a query for the MSA server (the name is cut at the first whitespace).
+pub fn msa_fasta(name: &str, seq: &[u8]) -> String {
+    let nm: String = name.trim().chars().map(|c| if c.is_whitespace() { '_' } else { c }).collect();
+    let nm = if nm.is_empty() { "query".to_string() } else { nm };
+    format!(">{}\n{}\n", nm, String::from_utf8_lossy(seq))
+}
+
+/// Arguments of the `curl` call that submits a query to the ColabFold MMseqs2 MSA server.
+pub fn msa_submit_curl_args(fasta: &str) -> Vec<String> {
+    vec![
+        "-sS".to_string(),
+        "-L".to_string(),
+        "-m".to_string(),
+        "60".to_string(),
+        "-A".to_string(),
+        user_agent(),
+        "--data-urlencode".to_string(),
+        format!("q={}", fasta),
+        "--data-urlencode".to_string(),
+        "mode=env".to_string(),
+        msa_ticket_url(),
+    ]
+}
+
+/// Submit a protein sequence to the ColabFold MMseqs2 MSA server.
+pub fn msa_submit(runner: &dyn Runner, fasta: &str) -> Result<MsaTicket, String> {
+    let out = runner.run("curl", &msa_submit_curl_args(fasta))?;
+    if out.status != 0 {
+        return Err(describe_curl_error(out.status, &out.stderr));
+    }
+    parse_msa_ticket(&out.stdout)
+}
+
+/// Ask the MSA server for the status of a job.
+pub fn msa_status(runner: &dyn Runner, ticket: &str) -> Result<MsaState, String> {
+    Ok(parse_msa_status(&curl_get(runner, &msa_status_url(ticket), 30)?))
+}
+
+/// Progress events of a running MSA search.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MsaProgress {
+    Submitted { ticket: String },
+    Waiting { ticket: String, waited_secs: u64 },
+    Downloading { ticket: String },
+}
+
+#[derive(Clone, Debug)]
+pub struct MsaOptions {
+    /// How long to wait between status polls.
+    pub poll_interval: Duration,
+    /// Give up after this long.
+    pub max_wait: Duration,
+}
+
+impl Default for MsaOptions {
+    fn default() -> Self {
+        MsaOptions { poll_interval: Duration::from_secs(5), max_wait: Duration::from_secs(20 * 60) }
+    }
+}
+
+/// The unpacked result of a finished MSA search: the directory and its `.a3m` files
+/// (`uniref.a3m` first).
+#[derive(Clone, Debug)]
+pub struct ColabfoldMsa {
+    pub ticket: String,
+    pub dir: std::path::PathBuf,
+    pub a3m_files: Vec<(String, std::path::PathBuf)>,
+}
+
+/// Submit a query, wait for the ColabFold MMseqs2 server to finish it, download the result
+/// archive into `work_root/<ticket>/` and unpack it with the system `tar`. The archive is saved
+/// with `curl -o` (it is binary, so it never passes through stdout). `cancel` stops the wait.
+pub fn run_colabfold_msa(
+    runner: &dyn Runner,
+    fasta: &str,
+    work_root: &std::path::Path,
+    options: &MsaOptions,
+    cancel: &AtomicBool,
+    on_progress: &dyn Fn(MsaProgress),
+) -> Result<ColabfoldMsa, String> {
+    let ticket = msa_submit(runner, fasta)?;
+    on_progress(MsaProgress::Submitted { ticket: ticket.id.clone() });
+    let start = Instant::now();
+    loop {
+        sleep_cancellable(options.poll_interval, cancel);
+        if cancel.load(Ordering::Relaxed) {
+            return Err("The MSA search was cancelled.".to_string());
+        }
+        let waited = start.elapsed().as_secs();
+        match msa_status(runner, &ticket.id)? {
+            MsaState::Complete => break,
+            MsaState::Failed(why) => {
+                return Err(format!("The ColabFold MMseqs2 server could not complete the search (job {}): {}.", ticket.id, why));
+            }
+            _ => {
+                on_progress(MsaProgress::Waiting { ticket: ticket.id.clone(), waited_secs: waited });
+                if start.elapsed() >= options.max_wait {
+                    return Err(format!("Timed out waiting for the ColabFold MMseqs2 server (job {}).", ticket.id));
+                }
+            }
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err("The MSA search was cancelled.".to_string());
+    }
+    on_progress(MsaProgress::Downloading { ticket: ticket.id.clone() });
+    let dir = work_root.join(&ticket.id);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {}", dir.display(), e))?;
+    let tar = dir.join("msa.tar.gz");
+    let args: Vec<String> = vec![
+        "-sS".to_string(),
+        "-L".to_string(),
+        "-m".to_string(),
+        "300".to_string(),
+        "-A".to_string(),
+        user_agent(),
+        "-o".to_string(),
+        tar.to_string_lossy().to_string(),
+        msa_result_url(&ticket.id),
+    ];
+    let out = runner.run("curl", &args)?;
+    if out.status != 0 {
+        return Err(describe_curl_error(out.status, &out.stderr));
+    }
+    let tar_args: Vec<String> = vec!["-xzf".to_string(), tar.to_string_lossy().to_string(), "-C".to_string(), dir.to_string_lossy().to_string()];
+    let out = runner.run("tar", &tar_args).map_err(|e| format!("Could not unpack the MSA archive: {}", e))?;
+    if out.status != 0 {
+        return Err(format!("Could not unpack the MSA archive: {}", out.stderr.trim()));
+    }
+    let mut a3m_files: Vec<(String, std::path::PathBuf)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().map(|x| x.eq_ignore_ascii_case("a3m")).unwrap_or(false) {
+                a3m_files.push((e.file_name().to_string_lossy().to_string(), p));
+            }
+        }
+    }
+    a3m_files.sort_by(|a, b| (a.0 != "uniref.a3m", a.0.clone()).cmp(&(b.0 != "uniref.a3m", b.0.clone())));
+    if a3m_files.is_empty() {
+        return Err("The MSA archive did not contain an .a3m alignment.".to_string());
+    }
+    Ok(ColabfoldMsa { ticket: ticket.id, dir, a3m_files })
+}
+
+/// Read an a3m alignment into aligned rows: lowercase letters are insertions and are dropped,
+/// so every row has one column per query column (`'-'` for a gap). Names are the first token of
+/// the FASTA header. Rows whose length differs from the query row are dropped; `max_rows`
+/// (0 = no limit) caps the number of rows kept, the query first.
+pub fn parse_a3m(text: &str, max_rows: usize) -> (Vec<String>, Vec<Vec<u8>>) {
+    let mut names: Vec<String> = Vec::new();
+    let mut rows: Vec<Vec<u8>> = Vec::new();
+    let mut cur: Option<(String, Vec<u8>)> = None;
+    let finish = |cur: &mut Option<(String, Vec<u8>)>, names: &mut Vec<String>, rows: &mut Vec<Vec<u8>>| {
+        if let Some((name, row)) = cur.take() {
+            if !row.is_empty() {
+                names.push(name);
+                rows.push(row);
+            }
+        }
+    };
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix('>') {
+            finish(&mut cur, &mut names, &mut rows);
+            let name = rest.trim().split_whitespace().next().unwrap_or("seq").to_string();
+            cur = Some((name, Vec::new()));
+        } else if let Some((_, row)) = cur.as_mut() {
+            for &b in line.as_bytes() {
+                if b == b'-' || b.is_ascii_uppercase() {
+                    row.push(b);
+                }
+            }
+        }
+    }
+    finish(&mut cur, &mut names, &mut rows);
+    let cols = rows.first().map(|r| r.len()).unwrap_or(0);
+    let mut out_names = Vec::new();
+    let mut out_rows = Vec::new();
+    if cols == 0 {
+        return (out_names, out_rows);
+    }
+    for (n, r) in names.into_iter().zip(rows.into_iter()) {
+        if r.len() != cols {
+            continue;
+        }
+        out_names.push(n);
+        out_rows.push(r);
+        if max_rows > 0 && out_names.len() >= max_rows {
+            break;
+        }
+    }
+    (out_names, out_rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1283,5 +1544,145 @@ QBlastInfoEnd
         let calls = runner.calls();
         assert_eq!(calls.len(), 2);
         assert!(calls[1].last().unwrap().contains("CMD=Delete&RID=J98VU3KT016"));
+    }
+
+    struct MsaMockRunner {
+        replies: Mutex<Vec<Result<CmdOutput, String>>>,
+        calls: Mutex<Vec<(String, Vec<String>)>>,
+    }
+
+    impl MsaMockRunner {
+        fn new(replies: Vec<Result<CmdOutput, String>>) -> Self {
+            MsaMockRunner { replies: Mutex::new(replies), calls: Mutex::new(Vec::new()) }
+        }
+        fn calls(&self) -> Vec<(String, Vec<String>)> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl Runner for MsaMockRunner {
+        fn run(&self, program: &str, args: &[String]) -> Result<CmdOutput, String> {
+            self.calls.lock().unwrap().push((program.to_string(), args.to_vec()));
+            if program == "curl" {
+                if let Some(pos) = args.iter().position(|a| a == "-o") {
+                    if let Some(p) = args.get(pos + 1) {
+                        let _ = std::fs::write(p, b"fake tar");
+                    }
+                }
+            } else if program == "tar" {
+                // emulate unpacking the archive into the -C directory
+                if let Some(pos) = args.iter().position(|a| a == "-C") {
+                    if let Some(d) = args.get(pos + 1) {
+                        let d = std::path::Path::new(d);
+                        let _ = std::fs::write(d.join("uniref.a3m"), b">query\nMKTAYIAK\n>hit1 desc\nMKkTAYIAK\n>hit2\nM-TAYIAQ\n");
+                        let _ = std::fs::write(d.join("bfd.mgnify30.metaeuk30.smag30.a3m"), b">query\nMKTAYIAK\n");
+                    }
+                }
+            }
+            self.replies.lock().unwrap().remove(0)
+        }
+        fn which(&self, _program: &str) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn colabfold_msa_ticket_status_and_a3m_parsing() {
+        // ticket JSON
+        let t = parse_msa_ticket("{\"id\":\"5QT2BBe6\",\"status\":\"PENDING\"}").unwrap();
+        assert_eq!(t.id, "5QT2BBe6");
+        assert!(parse_msa_ticket("<html>error</html>").is_err());
+        assert!(parse_msa_ticket("{\"id\":\"../etc\"}").is_err(), "path characters are rejected");
+        // status JSON
+        assert_eq!(parse_msa_status("{\"id\":\"x\",\"status\":\"PENDING\"}"), MsaState::Pending);
+        assert_eq!(parse_msa_status("{\"id\":\"x\",\"status\":\"RUNNING\"}"), MsaState::Running);
+        assert_eq!(parse_msa_status("{\"id\":\"x\",\"status\":\"COMPLETE\"}"), MsaState::Complete);
+        assert!(matches!(parse_msa_status("{\"status\":\"ERROR\"}"), MsaState::Failed(_)));
+        assert!(matches!(parse_msa_status("Job is not complete"), MsaState::Failed(_)));
+        assert!(matches!(parse_msa_status("{\"status\":\"RATELIMIT\"}"), MsaState::Failed(w) if w.contains("rate limit")));
+        // a3m: lowercase insertions dropped, first header token kept, mismatched lengths dropped
+        let a3m = ">query some description\nMKTAYIAK\n>hit1 ref|X\nMKkTAYIAK\n>hit2\nM-TAYIAQ\n>bad\nMK\n";
+        let (names, rows) = parse_a3m(a3m, 0);
+        assert_eq!(names, vec!["query", "hit1", "hit2"]);
+        assert_eq!(rows[0], b"MKTAYIAK".to_vec());
+        assert_eq!(rows[1], b"MKTAYIAK".to_vec());
+        assert_eq!(rows[2], b"M-TAYIAQ".to_vec());
+        // the cap keeps the query first
+        let (names, rows) = parse_a3m(a3m, 2);
+        assert_eq!(names.len(), 2);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(names[0], "query");
+        assert!(parse_a3m("", 10).0.is_empty());
+        // the FASTA header is one token
+        assert_eq!(msa_fasta("my protein", b"MKTAY"), ">my_protein\nMKTAY\n");
+    }
+
+    #[test]
+    fn colabfold_msa_job_runs_through_curl_and_tar() {
+        let dir = std::env::temp_dir().join(format!("genecraft-msa-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runner = MsaMockRunner::new(vec![
+            ok("{\"id\":\"TICKET1\",\"status\":\"PENDING\"}"),
+            ok("{\"id\":\"TICKET1\",\"status\":\"RUNNING\"}"),
+            ok("{\"id\":\"TICKET1\",\"status\":\"COMPLETE\"}"),
+            ok(""),
+            ok(""),
+        ]);
+        let opts = MsaOptions { poll_interval: Duration::from_millis(1), max_wait: Duration::from_secs(30) };
+        let events = std::cell::RefCell::new(Vec::new());
+        let got = run_colabfold_msa(&runner, ">q\nMKTAYIAK\n", &dir, &opts, &AtomicBool::new(false), &|p| events.borrow_mut().push(p)).unwrap();
+        let events = events.into_inner();
+        assert_eq!(got.ticket, "TICKET1");
+        assert_eq!(got.a3m_files.len(), 2);
+        assert_eq!(got.a3m_files[0].0, "uniref.a3m", "uniref.a3m is listed first");
+        assert!(got.a3m_files[1].0.starts_with("bfd."));
+        assert!(matches!(events[0], MsaProgress::Submitted { .. }));
+        assert!(events.iter().any(|e| matches!(e, MsaProgress::Waiting { .. })));
+        assert!(matches!(events.last(), Some(MsaProgress::Downloading { .. })));
+        // the download went to a file with curl -o, never through stdout, then tar -xzf unpacked it
+        let calls = runner.calls();
+        let curl_dl = calls.iter().find(|(p, a)| p == "curl" && a.iter().any(|x| x == "-o")).expect("curl -o download call");
+        assert!(curl_dl.1.last().unwrap().ends_with("/result/download/TICKET1"), "{:?}", curl_dl.1);
+        let tar_call = calls.iter().find(|(p, a)| p == "tar").expect("tar call");
+        assert_eq!(tar_call.1[0], "-xzf");
+        // the query went as a urlencoded form field to /ticket/msa
+        let submit = &calls[0];
+        assert!(submit.0 == "curl" && submit.1.last().unwrap().ends_with("/ticket/msa"));
+        assert!(submit.1.windows(2).any(|w| w[0] == "--data-urlencode" && w[1] == "q=>q\nMKTAYIAK\n"));
+        // the parsed alignment from the unpacked uniref.a3m has the query and both hits
+        let text = std::fs::read_to_string(&got.a3m_files[0].1).unwrap();
+        let (names, rows) = parse_a3m(&text, 100);
+        assert_eq!(names, vec!["query", "hit1", "hit2"]);
+        assert_eq!(rows.len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn colabfold_msa_job_errors_are_reported() {
+        let dir = std::env::temp_dir().join(format!("genecraft-msa-test-err-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let opts = MsaOptions { poll_interval: Duration::from_millis(1), max_wait: Duration::from_secs(30) };
+        // the server reports a failure
+        let runner = MsaMockRunner::new(vec![ok("{\"id\":\"T\",\"status\":\"PENDING\"}"), ok("{\"status\":\"ERROR\"}")]);
+        let e = run_colabfold_msa(&runner, ">q\nMK\n", &dir, &opts, &AtomicBool::new(false), &|_| {}).unwrap_err();
+        assert!(e.contains("could not complete"), "{}", e);
+        // cancelled before the first poll
+        let runner = MsaMockRunner::new(vec![ok("{\"id\":\"T\",\"status\":\"PENDING\"}")]);
+        let e = run_colabfold_msa(&runner, ">q\nMK\n", &dir, &opts, &AtomicBool::new(true), &|_| {}).unwrap_err();
+        assert!(e.contains("cancelled"), "{}", e);
+        // timeout when it never completes
+        let runner = MsaMockRunner::new(vec![ok("{\"id\":\"T\",\"status\":\"PENDING\"}"), ok("{\"status\":\"RUNNING\"}")]);
+        let timeout = MsaOptions { poll_interval: Duration::from_millis(1), max_wait: Duration::from_millis(0) };
+        let e = run_colabfold_msa(&runner, ">q\nMK\n", &dir, &timeout, &AtomicBool::new(false), &|_| {}).unwrap_err();
+        assert!(e.contains("Timed out"), "{}", e);
+        // the download fails with a network error
+        let runner = MsaMockRunner::new(vec![
+            ok("{\"id\":\"T\",\"status\":\"PENDING\"}"),
+            ok("{\"status\":\"COMPLETE\"}"),
+            Ok(CmdOutput { status: 6, stdout: String::new(), stderr: "curl: (6) Could not resolve host: api.colabfold.com".to_string() }),
+        ]);
+        let e = run_colabfold_msa(&runner, ">q\nMK\n", &dir, &opts, &AtomicBool::new(false), &|_| {}).unwrap_err();
+        assert!(!e.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
