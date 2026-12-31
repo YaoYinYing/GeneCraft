@@ -38,6 +38,13 @@ impl Json {
             _ => None,
         }
     }
+    /// Signed integer value, if this is a JSON number holding a whole number.
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            Json::Num(n) if n.is_finite() && n.fract() == 0.0 => Some(*n as i64),
+            _ => None,
+        }
+    }
 }
 
 impl Json {

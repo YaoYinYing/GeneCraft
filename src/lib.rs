@@ -19,6 +19,7 @@ pub mod i18n;
 pub mod io_dna;
 pub mod io_seq;
 pub mod ladders;
+pub mod mcp;
 pub mod media;
 pub mod meta_import;
 pub mod model;

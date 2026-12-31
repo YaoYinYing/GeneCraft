@@ -29,6 +29,7 @@ SECTIONS = [
         [
             ("user-manual.html", "User manual"),
             ("project-workspace.html", "Experiment workspace"),
+            ("mcp.html", "MCP server"),
             ("release-notes.html", "Release notes"),
         ],
     ),
@@ -49,6 +50,7 @@ PAGES = [
     ("features.html", "FEATURE.md", "Features"),
     ("user-manual.html", "docs/user-manual.md", "User manual"),
     ("project-workspace.html", "docs/project-workspace.md", "Experiment workspace and project format"),
+    ("mcp.html", "docs/mcp.md", "MCP server"),
     ("release-notes.html", "RELEASE_NOTES.md", "Release notes"),
     ("development.html", "docs/development.md", "Developer docs"),
     ("interoperability.html", "docs/interoperability.md", "Interoperability notes"),
@@ -67,6 +69,7 @@ PAGE_MAP = {
     "user-manual.md": "user-manual.html",
     "development.md": "development.html",
     "project-workspace.md": "project-workspace.html",
+    "mcp.md": "mcp.html",
     "interoperability.md": "interoperability.html",
     "development-provenance.md": "development-provenance.html",
 }

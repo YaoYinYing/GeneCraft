@@ -12,6 +12,7 @@ This page describes GeneCraft's features in detail. For a short introduction see
 - [Editing and annotation](#editing-and-annotation)
 - [Cloning and analysis tools](#cloning-and-analysis-tools)
 - [Team Web Portal](#team-web-portal)
+- [AI agents (MCP server)](#ai-agents-mcp-server)
 - [Interface](#interface)
 
 ## Experiment workspace
@@ -472,6 +473,24 @@ everyone who can reach it:
   file directly.
 - The portal has **no authentication or encryption**: anyone who can reach the address can read
   the folder, upload files and comment. Run it only on trusted networks.
+
+
+## AI agents (MCP server)
+
+- GeneCraft is also an **MCP (Model Context Protocol) server**: `genecraft --mcp` (or
+  `genecraft mcp`) speaks JSON-RPC 2.0 over stdin/stdout, so an AI agent can open sequence files
+  and call GeneCraft's own code without a window or a display. Any MCP client that starts stdio
+  servers can use it.
+- **Document tools** — `open_file`, `list_documents`, `close_document`, `get_sequence`,
+  `get_features`, `get_primers`, `detect_common_features` (built-in library plus your Common
+  Feature Database), `find_orfs`, `restriction_sites` and `pcr`. Files are loaded exactly as
+  **File ▸ Open** loads them and stay in memory for the session; nothing is written back.
+- **Bench calculators** — `primer_tm` (five Tm models), `reverse_translate`, `pcr_master_mix`,
+  `ligation_setup`, `agarose_gel`, `oligo_calculator`, `probe_tm` and `medium_recipe`: the same
+  numbers the dialogs and the PDF report show, returned as tab-separated text.
+- Errors keep the dialogs' wording (for example `PCR failed:` with one bullet per problem);
+  protocol details, the full tool list and client configuration are in
+  [docs/mcp.md](docs/mcp.md).
 
 
 ## Interface

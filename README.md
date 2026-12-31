@@ -45,6 +45,7 @@ This README is only a short introduction. Everything else lives in its own docum
 | --- | --- |
 | [FEATURE.md](FEATURE.md) | Every feature in detail, sorted into sections with a content menu: experiment workspace, views, file formats, editing and annotation, cloning and analysis tools, team web portal, interface |
 | [User manual](docs/user-manual.md) | Installing and starting the app, command line options, keyboard shortcuts, where settings are kept |
+| [MCP server](docs/mcp.md) | Running GeneCraft as a Model Context Protocol server (`genecraft --mcp`) so AI agents can open sequence files and call the analyses and bench calculators (18 tools) |
 | [Developer docs](docs/development.md) | Building from source, packaging, project layout, continuous integration, version tags and releases, provenance and clean-room policy, shift-left testing |
 | [Experiment workspace and project format](docs/project-workspace.md) | Workspace workflow and the `project.gcproj` format contract |
 | [Reagent library](docs/reagent-library.md) | Manufacturer catalog packages (18 data-only providers), My Reagents, project reagent snapshots, package and snapshot formats, the future Tm integration contract |

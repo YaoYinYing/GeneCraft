@@ -57,6 +57,10 @@ OPTIONS:
                               (exit code 1 when a package has diagnostics)
     --reagent-sources         Print the reagent source table (docs/reagent-sources.md) generated
                               from the bundled registry and exit
+    --mcp                     Run the GeneCraft Model Context Protocol (MCP) server on
+                              stdin/stdout (also `genecraft mcp`): JSON-RPC 2.0 tools for AI
+                              agents to open sequence files and run the analyses and bench
+                              calculators, see docs/mcp.md
     -h, --help                Show this help
     -V, --version             Show the version
 
@@ -201,6 +205,8 @@ fn main() -> eframe::Result<()> {
             return run_validate_reagents_cli(dir.as_deref());
         } else if a == "--reagent-sources" {
             return run_reagent_sources_cli();
+        } else if a == "--mcp" || (a == "mcp" && i == 0) {
+            std::process::exit(genecraft::mcp::serve_stdio());
         } else if a == "--help" || a == "-h" {
             println!("{}", HELP);
             return Ok(());

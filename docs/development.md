@@ -61,8 +61,10 @@ submodule); CI and the release workflow check out the same submodule before runn
 
 ```text
 src/
-  main.rs            entry point, command-line options, window icon, --portal and --check-update modes
+  main.rs            entry point, command-line options, window icon, --portal, --mcp and --check-update modes
   lib.rs             library crate root
+  mcp.rs             MCP (Model Context Protocol) server on stdin/stdout: JSON-RPC 2.0 methods and the 18 document / bench-calculator tools
+  json.rs            small JSON reader / writer used by the MCP server and other data files
   model.rs           documents, features, primers, history, undo snapshots
   io_dna.rs          SnapGene .dna reader/writer
   io_seq.rs          format dispatch (GenBank, EMBL, FASTA, UniProt, PIR, FASTQ, traces) plus CSV and GenBank/FASTA writers
