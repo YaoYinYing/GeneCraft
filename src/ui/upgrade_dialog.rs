@@ -6,7 +6,7 @@ use super::dialogs::modal_icon;
 use super::icons::Icon;
 use super::theme;
 use super::Action;
-use eframe::egui::{self, Align, Color32, Layout, RichText, ScrollArea, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, ScrollArea, Stroke, Ui, Vec2};
 use genecraft::upgrade::{self, Platform, UpgradeCheck};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::Duration;
@@ -179,7 +179,127 @@ fn version_card(ui: &mut Ui, label: &str, version: &str, sub: &str, bg: Color32,
         });
 }
 
-fn release_notes(ui: &mut Ui, notes: &str) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpanStyle {
+    Normal,
+    Bold,
+    Code,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoteKind {
+    Heading,
+    Bullet,
+    Text,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct NoteLine {
+    kind: NoteKind,
+    spans: Vec<(String, SpanStyle)>,
+}
+
+/// True for a release-notes title line such as "GeneCraft 1.17.0 — what's new".
+fn is_version_heading(line: &str) -> bool {
+    let l = line.trim_start();
+    let Some(rest) = l.strip_prefix("GeneCraft ") else { return false };
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    digits.split('.').count() >= 2 && digits.chars().any(|c| c.is_ascii_digit()) && rest[digits.len()..].starts_with(' ')
+}
+
+/// The part of the release notes that belongs to `version`: a body that stacks several
+/// "GeneCraft X.Y.Z — what's new" sections is cut to the section of `version` (or to the first
+/// section when `version` is not named in it).
+fn notes_for_release(notes: &str, version: &str) -> String {
+    let lines: Vec<&str> = notes.lines().collect();
+    let heads: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| is_version_heading(l)).map(|(i, _)| i).collect();
+    let start = heads.iter().copied().find(|&i| lines[i].contains(version)).or_else(|| heads.first().copied());
+    match start {
+        Some(s) => {
+            let end = heads.iter().copied().find(|&i| i > s).unwrap_or(lines.len());
+            lines[s..end].join("\n")
+        }
+        None => notes.to_string(),
+    }
+}
+
+/// Split one line into normal, **bold** and `code` spans (the markdown markers are dropped).
+fn inline_spans(line: &str) -> Vec<(String, SpanStyle)> {
+    let mut out: Vec<(String, SpanStyle)> = Vec::new();
+    let mut cur = String::new();
+    let (mut bold, mut code) = (false, false);
+    let flush = |cur: &mut String, bold: bool, code: bool, out: &mut Vec<(String, SpanStyle)>| {
+        if !cur.is_empty() {
+            let style = if code {
+                SpanStyle::Code
+            } else if bold {
+                SpanStyle::Bold
+            } else {
+                SpanStyle::Normal
+            };
+            out.push((std::mem::take(cur), style));
+        }
+    };
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '*' && chars.peek() == Some(&'*') {
+            chars.next();
+            flush(&mut cur, bold, code, &mut out);
+            bold = !bold;
+        } else if c == '`' {
+            flush(&mut cur, bold, code, &mut out);
+            code = !code;
+        } else {
+            cur.push(c);
+        }
+    }
+    flush(&mut cur, bold, code, &mut out);
+    out
+}
+
+/// Turn release notes into display lines: the version heading is dropped (the dialog has its
+/// own "What's new" title), `#` headings stay headings, `- ` / `* ` lines become bullets, and
+/// inline **bold** and `code` markdown becomes styled spans.
+fn parse_notes(notes: &str, version: &str) -> Vec<NoteLine> {
+    let section = notes_for_release(notes, version);
+    let mut out = Vec::new();
+    for raw in section.lines() {
+        let line = raw.trim();
+        if line.is_empty() || is_version_heading(line) {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('#') {
+            let text = rest.trim_start_matches('#').trim().trim_end_matches('#').trim();
+            if !text.is_empty() {
+                out.push(NoteLine { kind: NoteKind::Heading, spans: inline_spans(text) });
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            out.push(NoteLine { kind: NoteKind::Bullet, spans: inline_spans(rest) });
+            continue;
+        }
+        out.push(NoteLine { kind: NoteKind::Text, spans: inline_spans(line) });
+    }
+    out
+}
+
+fn note_job(spans: &[(String, SpanStyle)], base: f32, color: Color32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    for (text, style) in spans {
+        let (font, col) = match style {
+            SpanStyle::Normal => (FontId::proportional(base), color),
+            SpanStyle::Bold => (theme::bold(base), color),
+            SpanStyle::Code => (FontId::monospace(base - 1.0), theme::ACCENT_DARK()),
+        };
+        job.append(text, 0.0, egui::TextFormat { font_id: font, color: col, ..Default::default() });
+    }
+    job
+}
+
+/// The "What's new" box of the upgrade dialog: the notes of this release as headings, bullets
+/// and paragraphs with bold and code spans instead of raw markdown text.
+fn release_notes(ui: &mut Ui, notes: &str, version: &str) {
     egui::Frame::NONE
         .fill(theme::BG_SOFT())
         .stroke(Stroke::new(1.0, theme::BORDER_SOFT()))
@@ -187,9 +307,33 @@ fn release_notes(ui: &mut Ui, notes: &str) {
         .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ScrollArea::vertical().id_salt("upgrade_notes").max_height(132.0).auto_shrink([false, false]).show(ui, |ui| {
-                let text = if notes.trim().is_empty() { "No release notes were provided for this version." } else { notes.trim() };
-                ui.add(egui::Label::new(RichText::new(text).font(theme::mono(11.5)).color(theme::TEXT())).wrap());
+            let lines = parse_notes(notes, version);
+            if lines.is_empty() {
+                ui.label(RichText::new("No release notes were provided for this version.").size(11.5).color(theme::TEXT_MUTED()));
+                return;
+            }
+            ScrollArea::vertical().id_salt("upgrade_notes").max_height(176.0).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for line in &lines {
+                    match line.kind {
+                        NoteKind::Heading => {
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(note_job(&line.spans, 12.5, theme::ACCENT_DARK())).wrap());
+                        }
+                        NoteKind::Bullet => {
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(RichText::new("•").size(12.0).color(theme::ACCENT()));
+                                ui.add(egui::Label::new(note_job(&line.spans, 11.5, theme::TEXT())).wrap());
+                            });
+                            ui.add_space(4.0);
+                        }
+                        NoteKind::Text => {
+                            ui.add(egui::Label::new(note_job(&line.spans, 11.5, theme::TEXT())).wrap());
+                            ui.add_space(4.0);
+                        }
+                    }
+                }
             });
         });
 }
@@ -278,7 +422,7 @@ pub fn upgrade_dialog(ctx: &egui::Context, st: &mut UpgradeState) -> (bool, Vec<
                             ui.add_space(8.0);
                             theme::section_title(ui, "What's new");
                             ui.add_space(3.0);
-                            release_notes(ui, &c.release.notes);
+                            release_notes(ui, &c.release.notes, c.release.version());
                         } else {
                             let lines = vec![
                                 format!("You have v{} — the new release v{} is available.", current, c.release.version()),
@@ -286,7 +430,7 @@ pub fn upgrade_dialog(ctx: &egui::Context, st: &mut UpgradeState) -> (bool, Vec<
                             ];
                             banner(ui, theme::AMBER_SOFT(), theme::AMBER_BORDER(), theme::AMBER(), &format!("GeneCraft {} is available", c.release.version()), &lines, &mut acts);
                             ui.add_space(8.0);
-                            release_notes(ui, &c.release.notes);
+                            release_notes(ui, &c.release.notes, c.release.version());
                         }
                     } else {
                         let lines = vec![
@@ -413,4 +557,75 @@ mod tests {
         assert!(st.rx.is_none());
         assert!(!st.poll());
     }
+    #[test]
+    fn stacked_release_notes_are_cut_to_the_new_version() {
+        let notes = "GeneCraft 1.17.0 — what's new\n\n- **New thing.** Does stuff.\n\nGeneCraft 1.16.0 — what's new\n\n- **Old thing.** Old.\n";
+        assert_eq!(notes_for_release(notes, "1.17.0").trim(), "GeneCraft 1.17.0 — what's new\n\n- **New thing.** Does stuff.");
+        // the matching section is found wherever it sits in a stacked body
+        assert_eq!(notes_for_release(notes, "1.16.0").trim(), "GeneCraft 1.16.0 — what's new\n\n- **Old thing.** Old.");
+        // a version that is not named falls back to the first (newest) section
+        assert!(notes_for_release(notes, "1.15.0").contains("1.17.0") && !notes_for_release(notes, "1.15.0").contains("Old thing"));
+        // no version headings at all: the text is used as it is
+        assert_eq!(notes_for_release("## Highlights\n- A\n", "1.17.0"), "## Highlights\n- A\n");
+    }
+
+    #[test]
+    fn release_notes_are_parsed_into_headings_bullets_and_styled_spans() {
+        let notes = "GeneCraft 1.17.0 — what's new\n\n- **Agarose gel recipe.** **Actions → Reaction Setup…** shows `--dialog recipe` numbers.\n- Plain bullet\n\n## Highlights\n- one\nplain text line\n";
+        let lines = parse_notes(notes, "1.17.0");
+        assert_eq!(lines.len(), 5, "{:?}", lines);
+        assert_eq!(lines[0].kind, NoteKind::Bullet);
+        assert_eq!(lines[0].spans[0], ("Agarose gel recipe.".to_string(), SpanStyle::Bold));
+        assert!(lines[0].spans.iter().any(|(t, s)| t.contains("--dialog recipe") && *s == SpanStyle::Code), "{:?}", lines[0].spans);
+        // no markdown asterisks or backticks survive in the display text
+        for l in &lines {
+            for (t, _) in &l.spans {
+                assert!(!t.contains("**") && !t.contains('`'), "markdown left in {:?}", t);
+            }
+        }
+        assert_eq!(lines[1].kind, NoteKind::Bullet);
+        assert_eq!(lines[1].spans, vec![("Plain bullet".to_string(), SpanStyle::Normal)]);
+        assert_eq!(lines[2].kind, NoteKind::Heading);
+        assert_eq!(lines[3].kind, NoteKind::Bullet);
+        assert_eq!(lines[4].kind, NoteKind::Text);
+        // the version heading line itself is not repeated under the dialog's "What's new" title
+        assert!(lines.iter().all(|l| !l.spans.iter().any(|(t, _)| t.contains("what's new"))));
+        assert!(parse_notes("   \n", "1.17.0").is_empty());
+    }
+
+    #[test]
+    fn notes_render_styled_without_markdown_marks() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let notes = "GeneCraft 1.17.0 — what's new\n\n- **Bold lead.** and `code`.\n\nGeneCraft 1.16.0 — what's new\n\n- **Old.**\n";
+        let mut out = None;
+        for _ in 0..2 {
+            out = Some(ctx.run(egui::RawInput::default(), |cx| {
+                egui::CentralPanel::default().show(cx, |ui| {
+                    release_notes(ui, notes, "1.17.0");
+                });
+            }));
+        }
+        let out = out.unwrap();
+        let mut texts = Vec::new();
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(ts) => out.push(ts.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for cs in &out.shapes {
+            walk(&cs.shape, &mut texts);
+        }
+        assert!(texts.iter().any(|t| t.starts_with("Bold lead.") && t.contains("and code.")), "bullet text as one job: {:?}", texts);
+        assert!(texts.iter().any(|t| t == "•"), "bullet marker is drawn: {:?}", texts);
+        assert!(texts.iter().all(|t| !t.contains("**") && !t.contains('`') && !t.contains("Old.")), "no raw markdown and no older version: {:?}", texts);
+    }
+
 }

@@ -228,6 +228,12 @@ stable channel; tags with a pre-release suffix (`v1.4.0-rc.1`) are published as 
 you can watch a release candidate before promoting it. The in-app self-upgrade reads the latest
 non-prerelease release from this page.
 
+`RELEASE_NOTES.md` holds the full history as one section per version ("GeneCraft X.Y.Z — what's
+new"). The release workflow publishes only the newest section as the GitHub release body (from
+the first heading to the next one), and the upgrade dialog cuts a stacked body to the release's
+own section and renders it as headings, bullets and bold/code spans. Keep a new section short —
+one or two lines per item — because the dialog shows it in a small "What's new" box.
+
 ## Provenance and clean-room policy
 
 GeneCraft is developed clean-room: code, artwork, interface text and test data are written from

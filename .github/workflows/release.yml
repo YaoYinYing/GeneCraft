@@ -200,13 +200,27 @@ jobs:
           merge-multiple: true
       - name: List artifacts
         run: ls -la artifacts
+      - name: Extract this version's release notes
+        # The GitHub release body (and so the app's upgrade dialog "what's new") carries only
+        # the newest section of RELEASE_NOTES.md: from its first "GeneCraft X.Y.Z — what's new"
+        # heading up to the next one. The full history stays in the file.
+        run: |
+          python3 - <<'PY'
+          import re
+          text = open("RELEASE_NOTES.md", encoding="utf-8").read()
+          parts = [p for p in re.split(r"(?m)^(?=GeneCraft \d+\.\d+\.\d+ )", text) if p.strip()]
+          body = parts[0].strip() if parts else text.strip()
+          open("release_body.md", "w", encoding="utf-8").write(body + "\n")
+          print(body.splitlines()[0] if body else "(empty)")
+          PY
+          wc -l release_body.md
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
-          # Curated release notes (RELEASE_NOTES.md) become the GitHub release body, which is
-          # what the app's upgrade dialog shows as "what's new". Update the file before tagging.
-          body_path: RELEASE_NOTES.md
+          # Only this version's section of RELEASE_NOTES.md (see the step above) becomes the
+          # GitHub release body, which is what the app's upgrade dialog shows as "what's new".
+          body_path: release_body.md
           fail_on_unmatched_files: true
           # Tags with a suffix such as v1.2.0-rc.1 go to the pre-release channel.
           prerelease: ${{ contains(github.ref_name, '-') }}

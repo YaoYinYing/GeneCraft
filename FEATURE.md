@@ -496,7 +496,8 @@ project-format contract.
   dialog's MSA Search sends the query protein to the public ColabFold MMseqs2 server at
   `api.colabfold.com` the same way.
 - **Self-upgrade** – **Help → Check for Updates…** asks GitHub Releases for the latest version,
-  compares it with the running build, shows the release notes and downloads the package for your
+  compares it with the running build, shows the release notes (only this release's section, as
+  formatted headings, bullets and bold/code text) and downloads the package for your
   platform. On Linux it installs the `.deb` through `pkexec dpkg -i` (or shows the exact
   `sudo dpkg -i` command when no graphical prompt is available), on macOS it opens the `.dmg` so
   you can drag GeneCraft into Applications, and on Windows it swaps the executable and restarts.
