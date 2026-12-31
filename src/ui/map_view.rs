@@ -246,6 +246,25 @@ fn draw_primer_linear_mark(painter: &egui::Painter, r: Rect, dir: u8, highlight:
 /// origin). Every feature is rendered with at least one arrowhead; very short items are widened to
 /// a minimum angular span so a compact arrow (body + head) still fits.
 #[allow(clippy::too_many_arguments)]
+/// Arc length (in band thicknesses) a short feature arrow is compressed to: a feature whose
+/// natural arc is shorter is drawn as a compact arrow this many thicknesses long (and a little
+/// slimmer) instead of a full-length band.
+const COMPRESSED_ARROW: f32 = 0.85;
+
+/// Drawing span of a feature band: its natural angular span, widened to a floor so that a very
+/// short feature stays visible. Short (compressed) arrows get the smaller `COMPRESSED_ARROW`
+/// floor, headless bands `0.6` thicknesses. Returns the span in radians and whether the band
+/// was compressed (its natural span was below the floor).
+fn band_span(span_in: f32, thick: f32, r_mid: f32, heads: u8) -> (f32, bool) {
+    let floor = if heads == 0 { thick * 0.6 } else { thick * COMPRESSED_ARROW };
+    let min_span = floor / r_mid.max(1.0);
+    if span_in < min_span {
+        (min_span, true)
+    } else {
+        (span_in, false)
+    }
+}
+
 fn draw_arc_band(
     painter: &egui::Painter,
     c: Pos2,
@@ -262,14 +281,10 @@ fn draw_arc_band(
     if span_in <= 0.0005 {
         return;
     }
-    let body_hw = thick * 0.38;
-    let head_hw = thick * 0.70;
-    let min_span = if heads == 0 {
-        (thick * 0.6) / r_mid.max(1.0)
-    } else {
-        (thick * 1.5) / r_mid.max(1.0)
-    };
-    let span = span_in.max(min_span);
+    let (span, compressed) = band_span(span_in, thick, r_mid, heads);
+    // a compressed (short) arrow is slimmer, so a cluster of tiny features reads as small
+    // arrows instead of a row of full-sized bands
+    let (body_hw, head_hw) = if compressed { (thick * 0.30, thick * 0.58) } else { (thick * 0.38, thick * 0.70) };
     let mid = a0 + span_in * 0.5;
     let a0 = mid - span * 0.5;
     let a1 = mid + span * 0.5;
@@ -775,8 +790,7 @@ fn draw_circular(
                 if span_in <= 0.0005 {
                     continue;
                 }
-                let min_span = if dir == 0 { (thick * 0.6) / f_base.max(1.0) } else { (thick * 1.5) / f_base.max(1.0) };
-                let span = span_in.max(min_span);
+                let (span, _compressed) = band_span(span_in, thick, f_base, dir);
                 let mid = a0 + span_in * 0.5;
                 spans.push((mid - span * 0.5 - 0.012, mid + span * 0.5 + 0.012));
             }
@@ -1190,7 +1204,11 @@ fn draw_linear(
             let rows_arr = if above { &mut fwd_rows } else { &mut rev_rows };
             for &(_seg, a, b) in &pieces {
                 let x0 = x_of(a as f32);
-                let x1 = x_of(b as f32).max(x0 + 6.0);
+                let natural = x_of(b as f32) - x0;
+                // a short feature is drawn as a compact arrow: `LINEAR_SHORT_W` wide and a
+                // little slimmer, instead of a hair-thin full-height spike
+                let (w, h) = linear_arrow_size(natural, box_h);
+                let x1 = x0 + w;
                 // pick a row (packing by end x)
                 row_idx = rows_arr.iter().position(|end| *end + 4.0 <= x0).unwrap_or(rows_arr.len());
                 if row_idx == rows_arr.len() {
@@ -1199,7 +1217,7 @@ fn draw_linear(
                 rows_arr[row_idx] = x1;
                 let base_off = 16.0 + row_idx as f32 * (box_h + 6.0);
                 let cy = if above { axis_y - base_off - box_h } else { axis_y + base_off + 10.0 };
-                let r = Rect::from_min_max(Pos2::new(x0, cy), Pos2::new(x1, cy + box_h));
+                let r = Rect::from_min_max(Pos2::new(x0, cy + (box_h - h) * 0.5), Pos2::new(x1, cy + (box_h - h) * 0.5 + h));
                 let fill = fill_color(&f.color(), show_colors);
                 let outline = outline_color(&f.color());
                 let selected = doc.selected_feature == Some(f.id) || *hovered_feature == Some(f.id);
@@ -1357,6 +1375,20 @@ fn draw_linear(
     }
 }
 
+/// Smallest drawn width of a linear feature arrow, in points: a feature whose natural width is
+/// below it becomes a compressed arrow this wide and `0.68` of the lane height.
+const LINEAR_SHORT_W: f32 = 13.0;
+
+/// Drawn size `(width, height)` of a linear feature arrow: its natural width when that is at
+/// least `LINEAR_SHORT_W`, otherwise the compressed short arrow.
+fn linear_arrow_size(natural_w: f32, box_h: f32) -> (f32, f32) {
+    if natural_w < LINEAR_SHORT_W {
+        (LINEAR_SHORT_W, box_h * 0.68)
+    } else {
+        (natural_w, box_h)
+    }
+}
+
 /// Rectangular arrow box for linear maps (notched head on the 3' side).
 fn draw_linear_arrow(painter: &egui::Painter, r: Rect, dir: u8, fill: Color32, outline: Color32, highlight: bool) {
     // Every feature / primer is drawn as an arrow: dir 1 = head at the right end, 2 = head at the
@@ -1433,6 +1465,30 @@ mod tests {
         assert!(map_enzyme_rows(&doc, &rows).is_empty());
         doc.selected_enzymes = vec!["EcoRI".to_string()];
         assert_eq!(map_enzyme_rows(&doc, &rows).len(), 1, "a highlighted cutter still appears with the Noncutters set");
+    }
+
+    #[test]
+    fn short_features_are_drawn_as_compressed_arrows() {
+        // circular arcs: a natural span above the floor is unchanged and not compressed
+        let r = 185.0f32;
+        let thick = 14.0f32;
+        let floor = thick * COMPRESSED_ARROW / r;
+        assert_eq!(band_span(0.4, thick, r, 1), (0.4, false));
+        // a 19 bp feature on a 5 kb plasmid (~0.024 rad) is compressed to the short floor,
+        // which is shorter than one band thickness (the old minimum was 1.5 thicknesses)
+        let (span, compressed) = band_span(0.024, thick, r, 1);
+        assert!(compressed);
+        assert!((span - floor).abs() < 1e-6);
+        assert!(span * r < thick, "compressed arrow is shorter than one band thickness: {}", span * r);
+        // headless bands keep their own floor
+        let (span, compressed) = band_span(0.01, thick, r, 0);
+        assert!(compressed);
+        assert!((span - thick * 0.6 / r).abs() < 1e-6);
+
+        // linear arrows: short features become a compact arrow, longer ones keep their width
+        assert_eq!(linear_arrow_size(3.0, 18.0), (LINEAR_SHORT_W, 18.0 * 0.68));
+        assert_eq!(linear_arrow_size(LINEAR_SHORT_W, 18.0), (LINEAR_SHORT_W, 18.0), "exactly the floor keeps the full height");
+        assert_eq!(linear_arrow_size(80.0, 18.0), (80.0, 18.0));
     }
 
     #[test]

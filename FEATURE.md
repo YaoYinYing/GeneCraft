@@ -77,7 +77,9 @@ project-format contract.
 
 ## Views
 
-- **Map** – circular and linear plasmid maps with arrow-shaped features, primer binding sites
+- **Map** – circular and linear plasmid maps with arrow-shaped features (short coloured
+  features such as operators, promoters or tags are drawn as small compressed arrows instead of
+  full-sized bands), primer binding sites
   drawn as slim purple primer arrows (a thin shaft with a small arrowhead at the 3′ end: inside
   the ring for circular maps, in their own lane above the features for linear maps), restriction
   site labels, zoom/pan, draggable feature labels, and a display-options legend that can be
