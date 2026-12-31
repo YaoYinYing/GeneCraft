@@ -20,8 +20,17 @@ with OpenGL, so one code base produces Linux, macOS and Windows builds with no r
 dependencies.
 
 <p align="center">
-  <a href="FEATURE.md"><img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/ws_documents.png" alt="The GeneCraft experiment workspace" width="720"></a>
+  <a href="FEATURE.md"><img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_plasmid_map.png" alt="GeneCraft plasmid map of pFA6-kanMX4 with annotated features, restriction sites and the description panel" width="820"></a>
 </p>
+
+### Highlights
+
+| | |
+| :---: | :---: |
+| <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_codon_optimization.png" width="430" alt="Reverse Translate with codon optimization"><br>**Codon optimization** — back-translate a protein with the codon table of your choice and swap synonymous codons to remove restriction sites and homopolymer runs while keeping the protein identical (here: 7 swaps, 4 → 0 restriction sites, 98 % preferred codons). | <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_primer_design.png" width="430" alt="Auto Primer Design for a two-change mutagenesis batch"><br>**Auto Primer Design** — a batch of protein changes becomes the fewest primer pairs (proximal changes merged into one reaction), each validated in silico, with PCR programmes, a workflow and PDF / Word / SVG reports with a cloning-process diagram. |
+| <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_trace_viewer.png" width="430" alt="Sanger sequencing trace viewer"><br>**Sanger trace viewer** — `.ab1` / `.scf` chromatograms with called bases over their peaks, confidence bars on a high-contrast green → red scale, a hover read-out and selection. | <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_rna_structure.png" width="430" alt="RNA secondary structure folding"><br>**RNA secondary structure** — folding with an arc diagram and dot-bracket layout; one click builds a 3D model. |
+| <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_molecule_viewer.png" width="430" alt="3D molecule viewer"><br>**Molecule viewer** — the folded RNA as a 3D coarse-grained model (stick or sphere style, base or element colouring) to rotate, zoom and export as PDB. | <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_protein_gel.png" width="430" alt="Protein tools with a simulated SDS-PAGE gel"><br>**Protein tools** — local protein properties, motif search and simulated SDS-PAGE / native PAGE gels with ladders. |
+| <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/feature_reagent_library.png" width="430" alt="Reagent Library with a catalog product"><br>**Reagent library** — 18 manufacturer catalogs with cited sources, My Reagents and per-project snapshots. | <img src="https://github.com/YaoYinYing/GeneCraft/releases/download/documents/ws_documents.png" width="430" alt="The GeneCraft experiment workspace"><br>**Experiment workspace** — projects, batch runs, review and result provenance. |
 
 > GeneCraft is an independent project. It is not affiliated with, or endorsed by, SnapGene or
 > Dotmatics. All bundled data is original or canonical published data — see the
