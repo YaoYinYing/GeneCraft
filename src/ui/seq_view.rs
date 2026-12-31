@@ -251,8 +251,14 @@ fn build_layout(doc: &DnaDoc, rows: &[EnzymeRow], base_font: f32, vm: &ViewMap, 
                 s.cut = len as i64 - (s.cut - 1);
             }
         }
-        sites.sort_by_key(|s| (s.start, s.end));
-        sites.truncate(400);
+        const MAX_SITES: usize = 400;
+        if sites.len() > MAX_SITES {
+            // too many to draw: keep the highlighted enzymes' sites first, then fill by position
+            sites.sort_by_key(|s| (!s.highlight, s.start, s.end));
+            sites.truncate(MAX_SITES);
+        } else {
+            sites.sort_by_key(|s| (s.start, s.end));
+        }
     }
 
     let find_len = sequtil::clean_seq_text(&doc.find_text).len();
@@ -1255,5 +1261,41 @@ mod tests {
         let zoomed = build_layout(&hero, &rows, 26.0, &vm, 700.0);
         assert!(zoomed.bpr < 60);
         assert!(zoomed.left_pad + zoomed.width_of(zoomed.bpr) <= 700.0 + 0.01);
+    }
+
+    #[test]
+    fn highlighted_non_unique_enzymes_keep_all_their_sites() {
+        let doc = genecraft::test_fixtures::pbad30();
+        let rows: Vec<EnzymeRow> = enzymes::analyze_all(&doc.seq, doc.is_circular());
+        let vm = ViewMap::new(&doc);
+        let multi = rows.iter().filter(|r| r.sites.len() >= 5).min_by_key(|r| r.enz.name).expect("an enzyme with five or more sites");
+        let mut d = doc.clone();
+        d.selected_enzymes = vec![multi.enz.name.to_string()];
+        d.seq_show_all_sites = false;
+        let layout = build_layout(&d, &rows, 13.0, &vm, 900.0);
+        assert_eq!(layout.sites.iter().filter(|s| s.name == multi.enz.name).count(), multi.sites.len(), "all {} sites of the highlighted enzyme are drawn", multi.sites.len());
+        assert!(layout.sites.iter().all(|s| s.name != multi.enz.name || s.highlight));
+        // another multi-cutter that is not highlighted stays off the sequence
+        let other = rows.iter().filter(|r| r.sites.len() >= 5 && r.enz.name != multi.enz.name).min_by_key(|r| r.enz.name).unwrap();
+        assert!(layout.sites.iter().all(|s| s.name != other.enz.name));
+
+        // past the drawing cap the highlighted sites are kept first
+        let mut seq = b"GAATTC".to_vec();
+        for _ in 0..420 {
+            seq.extend_from_slice(b"AGCT");
+        }
+        seq.extend_from_slice(b"GAATTC");
+        let mut big = DnaDoc::new(77, "repeats.fa", seq);
+        let big_rows = enzymes::analyze_all(&big.seq, big.is_circular());
+        let alu = big_rows.iter().find(|r| r.enz.name == "AluI").expect("AluI in the enzyme table");
+        let eco = big_rows.iter().find(|r| r.enz.name == "EcoRI").expect("EcoRI in the enzyme table");
+        assert!(alu.sites.len() > 400, "the repeat sequence has more AluI sites than the cap: {}", alu.sites.len());
+        assert_eq!(eco.sites.len(), 2);
+        big.selected_enzymes = vec!["AluI".to_string()];
+        big.seq_show_all_sites = true;
+        let vmb = ViewMap::new(&big);
+        let layout = build_layout(&big, &big_rows, 13.0, &vmb, 900.0);
+        assert_eq!(layout.sites.len(), 400, "capped");
+        assert!(layout.sites.iter().all(|s| s.highlight && s.name == "AluI"), "the highlighted sites fill the cap before anything else");
     }
 }

@@ -166,11 +166,18 @@ pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: 
     let mut list: Vec<&EnzymeRow> = with_sites.clone();
     list.sort_by(|a, b| a.enz.name.cmp(b.enz.name));
     let q = state.enzyme_search.trim().to_ascii_lowercase();
-    let shown: Vec<&EnzymeRow> = list
-        .iter()
-        .cloned()
-        .filter(|r| q.is_empty() || r.enz.name.to_ascii_lowercase().contains(&q) || r.enz.site.to_ascii_lowercase().contains(&q))
-        .collect();
+    let set_count = list.len();
+    // A search looks through every enzyme, not only the current set, so an enzyme that cuts
+    // more than once (or not at all) can be found and highlighted from any set.
+    let shown: Vec<&EnzymeRow> = if q.is_empty() {
+        list.clone()
+    } else {
+        let mut all: Vec<&EnzymeRow> = rows.iter().collect();
+        all.sort_by(|a, b| a.enz.name.cmp(&b.enz.name));
+        all.into_iter()
+            .filter(|r| r.enz.name.to_ascii_lowercase().contains(&q) || r.enz.site.to_ascii_lowercase().contains(&q))
+            .collect()
+    };
     let noncutters: Vec<&EnzymeRow> = rows.iter().filter(|r| r.sites.is_empty()).collect();
     if let Some(sel) = &state.selected_enzyme {
         if !shown.iter().any(|r| r.enz.name == sel) {
@@ -187,14 +194,19 @@ pub fn enzymes_view(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: 
                 ui.label(RichText::new("Choose Enzymes:").font(theme::bold(12.5)).color(theme::TEXT()));
                 egui::ComboBox::from_id_salt("enzymes_set_combo")
                     .width(190.0)
-                    .selected_text(RichText::new(format!("{} ({})", doc.enzyme_set, list.len())).size(12.5))
+                    .selected_text(RichText::new(format!("{} ({})", doc.enzyme_set, set_count)).size(12.5))
                     .show_ui(ui, |ui| {
                         for s in enzymes::ENZYME_SETS {
                             ui.selectable_value(&mut doc.enzyme_set, s.to_string(), RichText::new(*s).size(12.5));
                         }
                     });
                 ui.add_space(8.0);
-                ui.label(RichText::new(format!("Showing {} enzymes", shown.len())).size(11.5).color(theme::TEXT_MUTED()));
+                let scope = if q.is_empty() || doc.enzyme_set == "All Enzymes" {
+                    format!("Showing {} enzymes", shown.len())
+                } else {
+                    format!("Showing {} matches in all enzyme sets", shown.len())
+                };
+                ui.label(RichText::new(scope).size(11.5).color(theme::TEXT_MUTED()));
                 theme::right_row(ui, |ui| {
                     search_box(ui, &mut state.enzyme_search, "Search enzymes…");
                     egui::Button::new("+").min_size(Vec2::splat(22.0));
@@ -1319,6 +1331,49 @@ mod tests {
         let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![egui::Event::PointerMoved(cb), pointer(cb, true)]);
         let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![pointer(cb, false)]);
         assert!(doc.selected_enzymes.iter().any(|e| e.eq_ignore_ascii_case(name)), "the checkbox highlights the enzyme: {:?}", doc.selected_enzymes);
+    }
+
+    #[test]
+    fn enzyme_search_finds_non_unique_cutters_in_any_set() {
+        let ctx = test_ctx();
+        let mut doc = crate::test_fixtures::pbad30();
+        doc.enzyme_set = "Unique 6+ Cutters".to_string();
+        doc.selected_enzymes.clear();
+        let rows = enzymes::analyze_all(&doc.seq, doc.is_circular());
+        let unique: Vec<&str> = enzymes::filter_rows(&rows, &doc.enzyme_set).iter().filter(|r| !r.sites.is_empty()).map(|r| r.enz.name).collect();
+        let target = rows
+            .iter()
+            .filter(|r| r.sites.len() >= 2 && r.enz.site_len() >= 6 && !unique.contains(&r.enz.name))
+            .min_by_key(|r| r.enz.name)
+            .expect("a non-unique 6+ cutter in the sample");
+        let name = target.enz.name;
+        let n = target.sites.len();
+        let meta = format!("{} site{}  ·  {}", n, if n == 1 { "" } else { "s" }, target.enz.cut_pattern());
+        let mut state = TableState::default();
+        let mut actions: Vec<Action> = Vec::new();
+
+        // without a search the set's list does not contain the multi-cutter
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let out = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        assert!(!texts(&out.shapes).iter().any(|t| t == name), "{} is not in the Unique 6+ Cutters set", name);
+
+        // typing its name searches every enzyme, whatever the set
+        state.enzyme_search = name.to_string();
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let out = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == name), "{} is found by the search: {:?}", name, all.iter().take(20).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.starts_with(&meta)), "card meta `{}`: {:?}", meta, all.iter().filter(|t| t.contains("site")).collect::<Vec<_>>());
+        assert!(all.iter().any(|t| t.starts_with("Showing ") && t.contains("all enzyme sets")), "scope note: {:?}", all.iter().filter(|t| t.starts_with("Showing")).collect::<Vec<_>>());
+
+        // the found card can be highlighted even though the enzyme is not in the set
+        state.selected_enzyme = Some(name.to_string());
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let out = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, Vec::new());
+        let cb = text_rect(&out.shapes, tr("Show on map and sequence")).expect("highlight checkbox in the details panel").center();
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![egui::Event::PointerMoved(cb), pointer(cb, true)]);
+        let _ = enzymes_frame(&ctx, &mut doc, &rows, &mut actions, &mut state, vec![pointer(cb, false)]);
+        assert!(doc.selected_enzymes.iter().any(|e| e.eq_ignore_ascii_case(name)), "{} highlighted: {:?}", name, doc.selected_enzymes);
     }
 
     #[test]

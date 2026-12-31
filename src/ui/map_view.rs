@@ -379,10 +379,11 @@ pub fn show(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], actions: &mut Vec
     let mut hovered_primer: Option<u32> = None;
     let mut hovered_enzyme: Option<String> = None;
 
+    let map_rows = map_enzyme_rows(doc, rows);
     if doc.is_circular() {
-        draw_circular(&painter, rect, doc, rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
+        draw_circular(&painter, rect, doc, &map_rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
     } else {
-        draw_linear(&painter, rect, doc, rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
+        draw_linear(&painter, rect, doc, &map_rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
     }
 
     // ---- interaction results ----
@@ -604,12 +605,28 @@ pub fn show_export(ui: &mut Ui, doc: &mut DnaDoc, rows: &[EnzymeRow], background
     let mut hovered_primer: Option<u32> = None;
     let mut hovered_enzyme: Option<String> = None;
     set_export_bg(Some(background));
+    let map_rows = map_enzyme_rows(doc, rows);
     if doc.is_circular() {
-        draw_circular(&painter, rect, doc, rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
+        draw_circular(&painter, rect, doc, &map_rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
     } else {
-        draw_linear(&painter, rect, doc, rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
+        draw_linear(&painter, rect, doc, &map_rows, &resp, &mut hover, &mut hovered_feature, &mut hovered_primer, &mut hovered_enzyme);
     }
     set_export_bg(None);
+}
+
+/// The enzyme rows the map draws: the cutters of the current enzyme set, plus every highlighted
+/// enzyme whatever set it belongs to and however many times it cuts.
+fn map_enzyme_rows(doc: &DnaDoc, rows: &[EnzymeRow]) -> Vec<EnzymeRow> {
+    let mut out: Vec<EnzymeRow> = enzymes::filter_rows(rows, &doc.enzyme_set).into_iter().filter(|r| !r.sites.is_empty()).collect();
+    for name in &doc.selected_enzymes {
+        if out.iter().any(|r| r.enz.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        if let Some(r) = rows.iter().find(|r| r.enz.name.eq_ignore_ascii_case(name) && !r.sites.is_empty()) {
+            out.push(r.clone());
+        }
+    }
+    out
 }
 
 fn toggle_row(ui: &mut Ui, value: &mut bool, label: &str, dot: Option<Color32>) {
@@ -959,8 +976,10 @@ fn draw_circular(
     reqs.sort_by(|x, y| x.prio.cmp(&y.prio));
     const RING_START: f32 = 38.0;
     const RING_STEP: f32 = 16.0;
-    const MAX_RINGS: usize = 8;
-    const MAX_NUDGE: i32 = 7;
+    const MAX_RINGS: usize = 10;
+    // the fan-out is 7 px of arc per step; a wide enough fan lets a ring hold several labels
+    // side by side when many sites cluster at one angle (the multiple cloning site, for example)
+    const MAX_NUDGE: i32 = 16;
     let bounds = rect.shrink(6.0);
     struct Placed {
         ring: usize,
@@ -1377,6 +1396,44 @@ fn draw_linear_arrow(painter: &egui::Painter, r: Rect, dir: u8, fill: Color32, o
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_draws_the_enzyme_set_and_every_highlighted_enzyme() {
+        let mut doc = crate::test_fixtures::pbad30();
+        let rows = enzymes::analyze_all(&doc.seq, doc.is_circular());
+        doc.enzyme_set = "Unique 6+ Cutters".to_string();
+        doc.selected_enzymes.clear();
+        let set_names: Vec<&str> = enzymes::filter_rows(&rows, &doc.enzyme_set).iter().filter(|r| !r.sites.is_empty()).map(|r| r.enz.name).collect();
+        assert!(!set_names.is_empty());
+        let multi = rows
+            .iter()
+            .filter(|r| r.sites.len() >= 2 && !set_names.contains(&r.enz.name))
+            .min_by_key(|r| r.enz.name)
+            .expect("a non-unique cutter in the sample");
+        // the set alone: only the unique 6+ cutters, no multi-cutter
+        let drawn: Vec<String> = map_enzyme_rows(&doc, &rows).iter().map(|r| r.enz.name.to_string()).collect();
+        assert_eq!(drawn.len(), set_names.len(), "the map draws the cutters of the chosen set");
+        assert!(drawn.iter().all(|n| set_names.contains(&n.as_str())));
+        assert!(!drawn.iter().any(|n| n == multi.enz.name));
+
+        // highlight a non-unique cutter: its sites are drawn too, and only once
+        doc.selected_enzymes = vec![multi.enz.name.to_string()];
+        let drawn = map_enzyme_rows(&doc, &rows);
+        assert_eq!(drawn.len(), set_names.len() + 1, "the highlighted enzyme is added");
+        assert_eq!(drawn.iter().filter(|r| r.enz.name == multi.enz.name).count(), 1, "added once");
+        assert!(drawn.iter().any(|r| r.enz.name == multi.enz.name && r.sites.len() == multi.sites.len()));
+
+        // highlighting an enzyme that is already in the set does not duplicate it
+        doc.selected_enzymes = vec![set_names[0].to_string()];
+        assert_eq!(map_enzyme_rows(&doc, &rows).len(), set_names.len());
+
+        // the Noncutters set draws nothing on its own, but a highlighted cutter still appears
+        doc.selected_enzymes = vec!["NotAnEnzyme".to_string()];
+        doc.enzyme_set = "Noncutters".to_string();
+        assert!(map_enzyme_rows(&doc, &rows).is_empty());
+        doc.selected_enzymes = vec!["EcoRI".to_string()];
+        assert_eq!(map_enzyme_rows(&doc, &rows).len(), 1, "a highlighted cutter still appears with the Noncutters set");
+    }
 
     #[test]
     fn primer_mark_is_a_backtick_at_the_5_prime_end_and_an_arrow_at_the_3_prime_end() {

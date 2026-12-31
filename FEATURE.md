@@ -81,7 +81,9 @@ project-format contract.
   drawn as slim purple primer arrows (a thin shaft with a small arrowhead at the 3′ end: inside
   the ring for circular maps, in their own lane above the features for linear maps), restriction
   site labels, zoom/pan, draggable feature labels, and a display-options legend that can be
-  folded away to a small **Display Options** button (▾ / ▸). **File → Export → Map Image…**
+  folded away to a small **Display Options** button (▾ / ▸). The **Enzyme Set** picker chooses which
+  enzyme sites and labels the map draws (Unique 6+ Cutters, All Enzymes, …); highlighted enzymes
+  are always drawn on top of it, however many times they cut. **File → Export → Map Image…**
   (`--dialog mapexport`) opens an Export Map Image dialog: image format (PNG, JPEG, TIFF, BMP, or **vector PDF / SVG** — the file extension decides the
   format for PNG, JPEG, TIFF and BMP), image type (colour or grayscale), resolution (Screen 96 ppi, Medium 150 ppi, High 300 ppi
   or any custom 48–600 ppi), background (white, transparent or a custom colour), aspect ratio
@@ -96,7 +98,10 @@ project-format contract.
   amino-acid translations, selection, copy/paste, insert/replace editing, IUPAC-aware search and
   an optional reverse-complement (bottom strand) display.
 - **Enzymes** – restriction sites grouped by enzyme/cutter set, with highlight controls and
-  simulated digests.
+  simulated digests. The search box looks through every enzyme, not only the current set, so an
+  enzyme that cuts more than once (or not at all) can be found and highlighted from any set;
+  highlighting shows all of its sites on the map and in the sequence view, even for frequent
+  cutters with many sites.
 - **Features / Primers** – the Features view shows every feature as a card, not a plain table:
   a colour accent bar and strand badge (→ / ← / ↔ / •), the name in bold, a coloured type chip, the
   location and length (with ↻ for features that span the origin), a gene/product summary, a
@@ -357,7 +362,10 @@ project-format contract.
   `THIRD_PARTY_LICENSES.md`). DNA or protein input; copy the alignment as FASTA.
 - **Find ORFs** – search the six reading frames for open reading frames (minimum length, start
   codon requirement, reverse strand optional), then add the selected ORFs as CDS features with
-  translations.
+  translations. A six-frame map above the results table draws every ORF as an arrow on its frame
+  track (+1…+3 above, −1…−3 below; forward arrows green pointing right, reverse arrows amber
+  pointing left, the arrowhead at the 3′ end): hover an arrow for its range, length and protein
+  start, and click an arrow (or its checkbox) to select or deselect that ORF.
 - **Codon Usage Table** – codon counts, per-1,000 frequency, within-amino-acid share, GC and GC3
   for the whole sequence or any CDS feature; copy as a tab-separated table.
 - **Reverse Translate (protein → DNA)** – paste a protein in one-letter (`MVSKGEEL…`) or

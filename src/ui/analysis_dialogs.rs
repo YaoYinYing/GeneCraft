@@ -83,6 +83,172 @@ impl OrfState {
     }
 }
 
+// ---------------------------------------------------------------------
+// Six-frame ORF map (drawn in the ORF dialog)
+// ---------------------------------------------------------------------
+
+/// Height of the six-frame ORF map in the ORF dialog.
+const ORF_MAP_HEIGHT: f32 = 104.0;
+
+/// Width of the frame-label column on the left of the ORF map.
+const ORF_MAP_LABEL_W: f32 = 26.0;
+
+/// The frame labels of the six rows, top to bottom: forward frames then reverse frames.
+const ORF_MAP_FRAMES: [&str; 6] = ["+1", "+2", "+3", "−1", "−2", "−3"];
+
+/// Map row (0..6) of an ORF: forward frames +1, +2, +3 are rows 0–2, reverse frames −1, −2, −3 rows 3–5.
+fn orf_map_row(o: &Orf) -> usize {
+    let frame = o.frame.min(2);
+    if o.is_forward() {
+        frame
+    } else {
+        3 + frame
+    }
+}
+
+/// Horizontal span (x0, x1) in points of an ORF when `len` bases are drawn across `width` points.
+/// Very short ORFs get at least `min_w` points so the arrow stays visible and clickable.
+fn orf_map_span(o: &Orf, len: usize, width: f32, min_w: f32) -> (f32, f32) {
+    if len == 0 || width <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let scale = |p: usize| (p.min(len) as f32 / len as f32) * width;
+    let (mut x0, mut x1) = (scale(o.start), scale(o.end));
+    if x1 - x0 < min_w {
+        let mid = (x0 + x1) * 0.5;
+        x0 = (mid - min_w * 0.5).clamp(0.0, (width - min_w).max(0.0));
+        x1 = x0 + min_w;
+    }
+    (x0, x1)
+}
+
+/// Ruler step for a sequence of `len` bases shown in `width` points: a 1-2-5 progression that
+/// keeps at least ~56 points between the bp labels.
+fn orf_ruler_step(len: usize, width: f32) -> usize {
+    if len == 0 || width <= 0.0 {
+        return 1;
+    }
+    let max_labels = (width / 56.0).max(1.0);
+    let target = (len as f32 / max_labels).max(1.0);
+    let mag = 10f32.powf(target.log10().floor());
+    let norm = target / mag;
+    let mult = if norm <= 1.0 {
+        1.0
+    } else if norm <= 2.0 {
+        2.0
+    } else if norm <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    ((mult * mag).round() as usize).max(1)
+}
+
+/// Draw the six-frame ORF map: a ruler and six frame tracks (forward +1..+3 above, reverse
+/// −1..−3 below) with one arrow per ORF, the arrowhead at its 3′ end (forward arrows point right,
+/// reverse arrows left). Returns the ORF under the pointer, if any. Clicking an arrow is handled
+/// by the caller (it toggles that ORF's selection).
+fn draw_orf_map(ui: &Ui, rect: egui::Rect, doc: &DnaDoc, st: &OrfState, pointer: Option<egui::Pos2>) -> Option<usize> {
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, theme::BG_SOFT());
+    painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::BORDER_SOFT()), egui::StrokeKind::Inside);
+    let ruler_h = 14.0f32;
+    let chart_x = rect.left() + ORF_MAP_LABEL_W + 4.0;
+    let chart_w = (rect.right() - 8.0 - chart_x).max(10.0);
+    let rows_top = rect.top() + ruler_h + 2.0;
+    let row_h = ((rect.bottom() - 4.0 - rows_top) / 6.0).max(8.0);
+    let len = doc.len().max(1);
+    let x_of = |p: usize| chart_x + (p.min(len) as f32 / len as f32) * chart_w;
+
+    // ruler: a tick and a bp label every step
+    let step = orf_ruler_step(len, chart_w);
+    let tick_font = FontId::proportional(9.5);
+    let tick_color = theme::TEXT_FAINT();
+    let mut tick = 0usize;
+    while tick <= len {
+        let x = x_of(tick);
+        painter.line_segment([egui::pos2(x, rect.top() + 8.0), egui::pos2(x, rect.top() + ruler_h + 1.0)], Stroke::new(1.0, theme::BORDER()));
+        let g = painter.layout_no_wrap(sequtil::fmt_int(tick), tick_font.clone(), tick_color);
+        let gx = if tick == 0 {
+            x
+        } else if x + g.size().x * 0.5 > chart_x + chart_w {
+            x - g.size().x
+        } else {
+            x - g.size().x * 0.5
+        };
+        painter.galley(egui::pos2(gx, rect.top() + 0.5), g, tick_color);
+        tick += step;
+    }
+
+    // frame tracks and their labels
+    for (r, lab) in ORF_MAP_FRAMES.iter().enumerate() {
+        let cy = rows_top + r as f32 * row_h + row_h * 0.5;
+        painter.line_segment([egui::pos2(chart_x, cy), egui::pos2(chart_x + chart_w, cy)], Stroke::new(1.0, theme::BORDER_SOFT()));
+        let g = painter.layout_no_wrap((*lab).to_string(), theme::mono(9.5), theme::TEXT_FAINT());
+        painter.galley(egui::pos2(rect.left() + 6.0, cy - g.size().y * 0.5), g, theme::TEXT_FAINT());
+    }
+
+    if st.results.is_empty() {
+        let msg = "No open reading frames to show in this map";
+        let g = painter.layout_no_wrap(msg.to_string(), FontId::proportional(11.0), theme::TEXT_FAINT());
+        painter.galley(egui::pos2(rect.center().x - g.size().x * 0.5, rows_top + row_h * 2.5), g, theme::TEXT_FAINT());
+        return None;
+    }
+
+    let arrow_h = (row_h - 5.0).clamp(5.0, 9.0);
+    let spans: Vec<(f32, f32, usize)> = st.results.iter().map(|o| {
+        let (a, b) = orf_map_span(o, len, chart_w, 5.0);
+        (a, b, orf_map_row(o))
+    }).collect();
+    // hovered ORF: the smallest arrow under the pointer (nested ORFs share a frame)
+    let mut hovered: Option<usize> = None;
+    if let Some(p) = pointer {
+        for (i, &(x0, x1, row)) in spans.iter().enumerate() {
+            let cy = rows_top + row as f32 * row_h + row_h * 0.5;
+            if p.x >= chart_x + x0 && p.x <= chart_x + x1 && (p.y - cy).abs() <= arrow_h * 0.5 + 1.5 {
+                if hovered.map_or(true, |h| (x1 - x0) < (spans[h].1 - spans[h].0)) {
+                    hovered = Some(i);
+                }
+            }
+        }
+    }
+
+    for (i, o) in st.results.iter().enumerate() {
+        let (x0, x1, row) = spans[i];
+        let (cx0, cx1) = (chart_x + x0, chart_x + x1);
+        let cy = rows_top + row as f32 * row_h + row_h * 0.5;
+        let sel = st.selected.get(i).copied().unwrap_or(false);
+        let base = if o.is_forward() { theme::GREEN() } else { theme::AMBER() };
+        let hot = hovered == Some(i);
+        let (fill, line_c, line_w) = if sel {
+            (base.gamma_multiply(if hot { 1.0 } else { 0.9 }), base, if hot { 1.8 } else { 1.0 })
+        } else {
+            (base.gamma_multiply(0.16), base.gamma_multiply(if hot { 0.95 } else { 0.55 }), if hot { 1.6 } else { 1.0 })
+        };
+        let h = arrow_h * 0.5;
+        let head = ((cx1 - cx0) * 0.45).clamp(1.5, h * 1.15);
+        let pts = if o.is_forward() {
+            vec![
+                egui::pos2(cx0, cy - h),
+                egui::pos2(cx1 - head, cy - h),
+                egui::pos2(cx1, cy),
+                egui::pos2(cx1 - head, cy + h),
+                egui::pos2(cx0, cy + h),
+            ]
+        } else {
+            vec![
+                egui::pos2(cx1, cy - h),
+                egui::pos2(cx0 + head, cy - h),
+                egui::pos2(cx0, cy),
+                egui::pos2(cx0 + head, cy + h),
+                egui::pos2(cx1, cy + h),
+            ]
+        };
+        painter.add(egui::Shape::convex_polygon(pts, fill, Stroke::new(line_w, line_c)));
+    }
+    hovered
+}
+
 pub fn orf_dialog(ctx: &egui::Context, st: &mut OrfState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
     if st.doc_id != doc.doc_id || st.computed_key != st.opts_key() {
         st.run(doc);
@@ -130,7 +296,42 @@ pub fn orf_dialog(ctx: &egui::Context, st: &mut OrfState, doc: &DnaDoc, actions:
                         });
                     });
                 });
-                ScrollArea::vertical().id_salt("orf_scroll").max_height(330.0).auto_shrink([false, false]).show(ui, |ui| {
+        // six-frame map: forward frames +1..+3 above, reverse frames −1..−3 below
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Six-frame map").font(theme::bold(11.0)).color(theme::TEXT_MUTED()));
+            theme::right_row(ui, |ui| {
+                ui.label(RichText::new("Click an arrow to select or deselect an ORF").size(11.0).color(theme::TEXT_FAINT()));
+            });
+        });
+        ui.add_space(2.0);
+        let (map_rect, map_resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ORF_MAP_HEIGHT), egui::Sense::click());
+        let hovered = draw_orf_map(ui, map_rect, doc, st, map_resp.hover_pos());
+        if let Some(i) = hovered {
+            let o = &st.results[i];
+            egui::containers::popup::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("orf_map_tip"), |ui| {
+                ui.label(RichText::new(format!("ORF {}  ·  {} aa", o.range_label(), o.len_aa())).font(theme::mono(11.5)).color(theme::TEXT()));
+                ui.label(
+                    RichText::new(format!(
+                        "{} strand, frame {}{}",
+                        if o.is_forward() { "forward" } else { "reverse" },
+                        o.frame + 1,
+                        if o.has_stop { "" } else { " · no stop codon" }
+                    ))
+                    .size(11.0)
+                    .color(theme::TEXT_MUTED()),
+                );
+                let preview: String = o.protein.iter().take(40).map(|&b| b as char).collect();
+                ui.label(RichText::new(format!("{}{}", preview, if o.len_aa() > 40 { "…" } else { "" })).font(theme::mono(10.5)).color(theme::TEXT_FAINT()));
+            });
+            if map_resp.clicked() {
+                if let Some(s) = st.selected.get_mut(i) {
+                    *s = !*s;
+                }
+            }
+        }
+        ui.add_space(6.0);
+                ScrollArea::vertical().id_salt("orf_scroll").max_height(260.0).auto_shrink([false, false]).show(ui, |ui| {
                     if st.results.is_empty() {
                         ui.add_space(26.0);
                         ui.vertical_centered(|ui| {
@@ -741,5 +942,72 @@ mod tests {
         });
         let all = texts(&out.shapes);
         assert!(all.iter().all(|t| t != wording), "the whole-sequence note is gone for a CDS source");
+    }
+
+    fn make_orf(start: usize, end: usize, strand: i8, frame: usize) -> Orf {
+        Orf { start, end, strand, frame, start_codon: *b"ATG", stop_codon: *b"TAA", protein: b"MK".to_vec(), has_stop: true }
+    }
+
+    #[test]
+    fn orf_map_places_each_orf_on_its_frame_track() {
+        // forward frames +1..+3 are rows 0..=2, reverse frames −1..−3 rows 3..=5
+        assert_eq!(orf_map_row(&make_orf(0, 30, 1, 0)), 0);
+        assert_eq!(orf_map_row(&make_orf(0, 30, 1, 2)), 2);
+        assert_eq!(orf_map_row(&make_orf(0, 30, -1, 0)), 3);
+        assert_eq!(orf_map_row(&make_orf(0, 30, -1, 1)), 4);
+        assert_eq!(orf_map_row(&make_orf(0, 30, -1, 2)), 5);
+
+        // the span scales with the sequence length; a tiny ORF gets the minimum clickable width
+        let (x0, x1) = orf_map_span(&make_orf(100, 300, 1, 0), 1000, 500.0, 5.0);
+        assert!((x0 - 50.0).abs() < 0.01 && (x1 - 150.0).abs() < 0.01, "{} {}", x0, x1);
+        let (x0, x1) = orf_map_span(&make_orf(999, 1000, 1, 0), 1000, 500.0, 5.0);
+        assert!((x1 - x0 - 5.0).abs() < 0.01 && x1 <= 500.01 && x0 >= 0.0, "short ORF keeps a clickable width: {} {}", x0, x1);
+        assert_eq!(orf_map_span(&make_orf(0, 1, 1, 0), 0, 500.0, 5.0), (0.0, 0.0));
+
+        // ruler steps follow a 1-2-5 progression and leave room between labels
+        for &len in &[40usize, 500, 4923, 48000, 2_500_000] {
+            for &w in &[300.0f32, 640.0, 1200.0] {
+                let step = orf_ruler_step(len, w);
+                let labels = len / step + 1;
+                assert!(labels <= (w / 50.0) as usize + 2, "len={} w={} step={} labels={}", len, w, step, labels);
+                let first = step.to_string().chars().next().unwrap();
+                assert!(matches!(first, '1' | '2' | '5'), "step {} should start with 1, 2 or 5", step);
+            }
+        }
+    }
+
+    #[test]
+    fn orf_dialog_draws_the_six_frame_map() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let doc = crate::test_fixtures::pbad30();
+        let mut st = OrfState::new(&doc);
+        assert!(!st.results.is_empty(), "the fixture has ORFs");
+        let mut actions: Vec<Action> = Vec::new();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            orf_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            orf_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "Six-frame map"), "map caption: {:?}", all.iter().filter(|t| t.contains("frame") || t.contains("Six")).collect::<Vec<_>>());
+        for f in ORF_MAP_FRAMES {
+            assert!(all.iter().any(|t| t == f), "frame label {}", f);
+        }
+        assert!(all.iter().any(|t| t == "Click an arrow to select or deselect an ORF"), "click hint is shown");
+        // with no ORFs the map says so instead of drawing arrows
+        st.min_aa = 100_000;
+        st.run(&doc);
+        assert!(st.results.is_empty());
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            orf_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            orf_dialog(ctx, &mut st, &doc, &mut actions);
+        });
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|t| t == "No open reading frames to show in this map"), "empty map message: {:?}", all.iter().filter(|t| t.contains("reading")).collect::<Vec<_>>());
     }
 }
