@@ -39,7 +39,7 @@ OPTIONS:
                               gibson, gateway, detect, gel, feature, primer, align, orf,
                               codon, revtrans, recipe, probe, oligo, media, featuredb, phylo, pssm, msa, props, props_protein, crispr, primerdb, online,
                               mapexport, primerdesign, order, proteintools, proteingel (sds, native),
-                              blastp, blastn, swissmodel, download, uniprot, rcsb, addgene, databases, fold, mol, assemble, portal,
+                              blastp, blastn, swissmodel, download, uniprot, rcsb, addgene, databases, interpro, pfam, fold, mol, assemble, portal,
                               upgrade, newdoc, about, prefs, reagents; adding _run to
                               orf, fold, mol, assemble, align, gateway, phylo, pssm or upgrade performs that
                               dialog's action immediately)

@@ -1339,6 +1339,189 @@ pub fn search(runner: &dyn Runner, db: SearchDb, query: &str, rows: usize) -> Re
 }
 
 // ---------------------------------------------------------------------
+// InterPro / Pfam domain lookup (EBI InterPro API, by UniProt accession)
+// ---------------------------------------------------------------------
+
+/// Base URL of the EBI InterPro REST API.
+pub const INTERPRO_API: &str = "https://www.ebi.ac.uk/interpro/api";
+
+/// Entries (integrated InterPro entries and member databases such as Pfam) of the protein
+/// with UniProt accession `accession`, one page of 100.
+pub fn interpro_protein_url(accession: &str) -> String {
+    format!("{}/entry/all/protein/uniprot/{}/?page_size=100", INTERPRO_API, accession.to_ascii_uppercase())
+}
+
+/// True for a UniProt accession (`P42212`, `Q8W4P9`, `A0A2N2AV28`): 6–10 upper-case letters and
+/// digits, starting with a letter and ending with a digit.
+pub fn is_uniprot_accession(s: &str) -> bool {
+    let n = s.len();
+    (6..=10).contains(&n)
+        && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && s.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+        && s.chars().last().map(|c| c.is_ascii_digit()).unwrap_or(false)
+}
+
+/// UniProt accession in free text (`sp|P42212|GFP_AEQVI`, `P42212`, `… (P42212)`).
+pub fn find_uniprot_accession(text: &str) -> Option<String> {
+    for tok in text.split(|c: char| c.is_whitespace() || "|,;()[]:".contains(c)) {
+        let t = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+        if is_uniprot_accession(t) {
+            return Some(t.to_string());
+        }
+    }
+    None
+}
+
+/// UniProt accession of a document: from a protein record's label or file name
+/// (`sp|P42212|GFP_AEQVI.fasta`) or from a `UniProtKB:`/`UniProt:` cross-reference of a feature.
+pub fn uniprot_accession_of(doc: &crate::model::DnaDoc) -> Option<String> {
+    if doc.is_protein {
+        for t in [doc.notes.custom_label.as_str(), doc.filename.as_str(), doc.notes.description.as_str()] {
+            if let Some(a) = find_uniprot_accession(t) {
+                return Some(a);
+            }
+        }
+    }
+    for f in &doc.features {
+        for (k, v) in &f.qualifiers {
+            if k.eq_ignore_ascii_case("db_xref") {
+                if let Some(rest) = v.strip_prefix("UniProtKB:").or_else(|| v.strip_prefix("UniProt:")) {
+                    let a = rest.trim().to_ascii_uppercase();
+                    if is_uniprot_accession(&a) {
+                        return Some(a);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// One InterPro or member-database entry matching the protein.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DomainHit {
+    /// Entry accession: `IPR…` for an integrated entry, `PF…` (Pfam), `SM…` (SMART), …
+    pub accession: String,
+    /// Database the entry comes from: `interpro`, `pfam`, `smart`, `cdd`, `ssf`, …
+    pub source: String,
+    /// Entry type: `family`, `domain`, `homologous_superfamily`, …
+    pub kind: String,
+    pub name: String,
+    /// Parent integrated InterPro entry of a member-database entry (empty for InterPro entries).
+    pub integrated: String,
+    /// 1-based inclusive residue ranges on the protein.
+    pub ranges: Vec<(usize, usize)>,
+    /// Best score reported for the entry (an E-value for profile databases).
+    pub score: Option<f64>,
+}
+
+/// Parse one page of `/entry/all/protein/uniprot/{acc}/`: the hits (integrated InterPro entries
+/// first, then member databases, by position) and the `next` page URL.
+pub fn parse_interpro_entries(json: &str) -> Result<(Vec<DomainHit>, Option<String>), String> {
+    let v = crate::json::parse_json(json.trim()).map_err(|_| shorten_remote_error(json))?;
+    let next = v.get("next").and_then(|x| x.as_str()).map(|s| s.to_string());
+    let mut out = Vec::new();
+    if let Some(results) = v.get("results").and_then(|x| x.as_arr()) {
+        for r in results {
+            let Some(m) = r.get("metadata") else { continue };
+            let accession = m.get("accession").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if accession.is_empty() {
+                continue;
+            }
+            let source = m.get("source_database").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let kind = m.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let name = m.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let integrated = m.get("integrated").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let mut ranges: Vec<(usize, usize)> = Vec::new();
+            let mut score: Option<f64> = None;
+            if let Some(prot) = r.get("proteins").and_then(|p| p.as_arr()).and_then(|a| a.first()) {
+                if let Some(locs) = prot.get("entry_protein_locations").and_then(|l| l.as_arr()) {
+                    for loc in locs {
+                        if let Some(frags) = loc.get("fragments").and_then(|f| f.as_arr()) {
+                            let mut start = usize::MAX;
+                            let mut end = 0usize;
+                            for fr in frags {
+                                let s = fr.get("start").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                                let e = fr.get("end").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                                if s > 0 && e >= s {
+                                    start = start.min(s);
+                                    end = end.max(e);
+                                }
+                            }
+                            if start != usize::MAX {
+                                ranges.push((start, end));
+                            }
+                        }
+                        if let Some(sc) = loc.get("score").and_then(|x| x.as_f64()) {
+                            score = Some(score.map_or(sc, |cur: f64| cur.min(sc)));
+                        }
+                    }
+                }
+            }
+            ranges.sort();
+            out.push(DomainHit { accession, source, kind, name, integrated, ranges, score });
+        }
+    }
+    sort_domain_hits(&mut out);
+    Ok((out, next))
+}
+
+fn sort_domain_hits(hits: &mut [DomainHit]) {
+    hits.sort_by(|a, b| {
+        let ka = (a.source != "interpro", a.ranges.first().map(|r| r.0).unwrap_or(usize::MAX), a.accession.clone());
+        let kb = (b.source != "interpro", b.ranges.first().map(|r| r.0).unwrap_or(usize::MAX), b.accession.clone());
+        ka.cmp(&kb)
+    });
+}
+
+/// Look the UniProt accession up in InterPro: every integrated entry and every member-database
+/// entry (Pfam, SMART, CDD, SUPERFAMILY, …), following the `next` page links (at most 5 pages).
+pub fn interpro_lookup(runner: &dyn Runner, accession: &str) -> Result<Vec<DomainHit>, String> {
+    let acc = accession.trim().to_ascii_uppercase();
+    if !is_uniprot_accession(&acc) {
+        return Err(format!("{:?} is not a UniProt accession (for example P42212).", accession.trim()));
+    }
+    let mut url = interpro_protein_url(&acc);
+    let mut hits = Vec::new();
+    for _page in 0..5 {
+        let body = curl_get(runner, &url, 60)?;
+        if !body.trim_start().starts_with('{') {
+            return Err(shorten_remote_error(&body));
+        }
+        let (page_hits, next) = parse_interpro_entries(&body)?;
+        hits.extend(page_hits);
+        match next {
+            Some(n) if n.starts_with("https://www.ebi.ac.uk/interpro/api/") => url = n,
+            _ => break,
+        }
+    }
+    sort_domain_hits(&mut hits);
+    Ok(hits)
+}
+
+/// Short label of an entry source database ("interpro" → "InterPro", "pfam" → "Pfam", …).
+pub fn domain_source_label(source: &str) -> String {
+    match source {
+        "interpro" => "InterPro".to_string(),
+        "pfam" => "Pfam".to_string(),
+        "smart" => "SMART".to_string(),
+        "cdd" => "CDD".to_string(),
+        "ssf" => "SUPERFAMILY".to_string(),
+        "prints" => "PRINTS".to_string(),
+        "prosite" => "PROSITE".to_string(),
+        "panther" => "PANTHER".to_string(),
+        "cathgene3d" => "CATH-Gene3D".to_string(),
+        "ncbifam" => "NCBIFAM".to_string(),
+        "profile" => "PROSITE profile".to_string(),
+        "hamap" => "HAMAP".to_string(),
+        "pirsf" => "PIRSF".to_string(),
+        "sfld" => "SFLD".to_string(),
+        "antifam" => "AntiFam".to_string(),
+        other => other.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------------
 // ColabFold MMseqs2 MSA server (https://api.colabfold.com)
 // ---------------------------------------------------------------------
 
@@ -2240,6 +2423,87 @@ QBlastInfoEnd
         let runner = MockRunner::new(vec![]);
         assert!(search(&runner, SearchDb::UniProt, "   ", 5).is_err());
         assert!(runner.calls().is_empty());
+    }
+
+    #[test]
+    fn interpro_entries_are_parsed_into_domain_hits() {
+        let json = r#"{"count":3,"next":null,"results":[
+          {"metadata":{"accession":"PF01353","name":"Green fluorescent protein","source_database":"pfam","type":"domain","integrated":"IPR011584"},
+           "proteins":[{"accession":"p42212","protein_length":238,"source_database":"reviewed","organism":"6100","entry_protein_locations":[{"fragments":[{"start":13,"end":227,"dc-status":"CONTINUOUS"}],"representative":false,"model":"PF01353","score":2.8e-60}]}]},
+          {"metadata":{"accession":"IPR000786","name":"Green fluorescent protein, GFP","source_database":"interpro","type":"family","integrated":null},
+           "proteins":[{"accession":"p42212","protein_length":238,"source_database":"reviewed","organism":"6100","entry_protein_locations":[{"fragments":[{"start":3,"end":27},{"start":28,"end":48}],"representative":false,"model":null,"score":null}]}]},
+          {"metadata":{"accession":"SSF54511","name":"GFP-like","source_database":"ssf","type":"homologous_superfamily","integrated":"IPR009017"},
+           "proteins":[{"accession":"p42212","protein_length":238,"source_database":"reviewed","organism":"6100","entry_protein_locations":[{"fragments":[{"start":2,"end":228}],"representative":false,"model":"0040194","score":1.42e-78}]}]}
+        ]}"#;
+        let (hits, next) = parse_interpro_entries(json).unwrap();
+        assert!(next.is_none());
+        assert_eq!(hits.len(), 3);
+        // integrated InterPro entries come first, then member databases by position
+        assert_eq!(hits[0].accession, "IPR000786");
+        assert_eq!(hits[0].source, "interpro");
+        assert_eq!(hits[0].kind, "family");
+        assert_eq!(hits[0].ranges, vec![(3, 48)], "fragments of one location are joined to their span");
+        assert_eq!(hits[0].score, None);
+        // member databases follow by first position: SSF at 2, Pfam at 13
+        assert_eq!(hits[1].accession, "SSF54511");
+        assert_eq!(hits[2].accession, "PF01353");
+        assert_eq!(hits[2].source, "pfam");
+        assert_eq!(hits[2].integrated, "IPR011584");
+        assert_eq!(hits[2].ranges, vec![(13, 227)]);
+        assert!((hits[2].score.unwrap() - 2.8e-60).abs() < 1e-65);
+        // the pagination link is returned
+        let (_, next) = parse_interpro_entries(r#"{"count":3,"next":"https://www.ebi.ac.uk/interpro/api/entry/all/protein/uniprot/P42212/?page=2","results":[]}"#).unwrap();
+        assert!(next.unwrap().ends_with("page=2"));
+        // an HTML error page is an error, not an empty hit list
+        assert!(parse_interpro_entries("<html>oops</html>").is_err());
+        assert_eq!(domain_source_label("pfam"), "Pfam");
+        assert_eq!(domain_source_label("interpro"), "InterPro");
+    }
+
+    #[test]
+    fn interpro_lookup_validates_the_accession_and_follows_next_pages() {
+        let page1 = r#"{"next":"https://www.ebi.ac.uk/interpro/api/entry/all/protein/uniprot/P42212/?page=2","results":[{"metadata":{"accession":"PF01353","name":"GFP","source_database":"pfam","type":"domain","integrated":"IPR011584"},"proteins":[{"entry_protein_locations":[{"fragments":[{"start":13,"end":227}],"score":2.8e-60}]}]}]}"#;
+        let page2 = r#"{"next":null,"results":[{"metadata":{"accession":"IPR000786","name":"GFP family","source_database":"interpro","type":"family","integrated":null},"proteins":[{"entry_protein_locations":[{"fragments":[{"start":3,"end":238}]}]}]}]}"#;
+        let runner = MockRunner::new(vec![ok(page1), ok(page2)]);
+        let hits = interpro_lookup(&runner, " p42212 ").unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].accession, "IPR000786", "integrated entry first after merging pages");
+        assert_eq!(hits[1].accession, "PF01353", "only member-database hit");
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].last().unwrap().contains("/entry/all/protein/uniprot/P42212/"), "{:?}", calls[0].last());
+        assert!(calls[1].last().unwrap().ends_with("page=2"));
+        // a non-accession never reaches the network
+        let runner = MockRunner::new(vec![]);
+        let e = interpro_lookup(&runner, "not an accession!").unwrap_err();
+        assert!(e.contains("not a UniProt accession"), "{}", e);
+        assert!(runner.calls().is_empty());
+        // an error page is reported
+        let runner = MockRunner::new(vec![ok("<html>upstream error</html>")]);
+        assert!(interpro_lookup(&runner, "P42212").is_err());
+    }
+
+    #[test]
+    fn uniprot_accessions_are_found_in_protein_records_and_feature_cross_references() {
+        assert!(is_uniprot_accession("P42212"));
+        assert!(is_uniprot_accession("A0A2N2AV28"));
+        assert!(!is_uniprot_accession("P4221"), "too short");
+        assert!(!is_uniprot_accession("p42212"), "lower case");
+        assert!(!is_uniprot_accession("NC_005816"), "underscore");
+        assert_eq!(find_uniprot_accession("sp|P42212|GFP_AEQVI"), Some("P42212".to_string()));
+        assert_eq!(find_uniprot_accession("GFP (Q8W4P9)"), Some("Q8W4P9".to_string()));
+        assert_eq!(find_uniprot_accession("no accession here"), None);
+        // a protein document carries the accession in its label (downloaded UniProt FASTA)
+        let mut p = crate::model::DnaDoc::new(1, "sp|P42212|GFP_AEQVI.fasta", b"MSKGEELFTG".to_vec());
+        p.is_protein = true;
+        p.notes.custom_label = "sp|P42212|GFP_AEQVI".to_string();
+        assert_eq!(uniprot_accession_of(&p), Some("P42212".to_string()));
+        // a DNA document: the feature's db_xref qualifier (UniProtKB:P42212)
+        let gb = "LOCUS       TEST                     30 bp    DNA     linear   UNK 01-JAN-2020\nFEATURES             Location/Qualifiers\n     CDS             1..30\n                     /db_xref=\"UniProtKB:P42212\"\nORIGIN\n        1 atggctgctg ctgctgctgc tgctgctgct\n//\n";
+        let doc = crate::io_seq::read_any(gb.as_bytes(), "x.gb").unwrap();
+        assert_eq!(uniprot_accession_of(&doc), Some("P42212".to_string()));
+        let plain = crate::model::DnaDoc::new(3, "plain.dna", b"ACGTACGTACGT".to_vec());
+        assert_eq!(uniprot_accession_of(&plain), None);
     }
 
 }

@@ -1099,6 +1099,7 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, us
     let mut closed = false;
     let mut add = false;
     let mut cancel = false;
+    let mut open_interpro = false;
     if st.dirty {
         st.results = features_db::detect_common_features_with(&doc.seq, doc.is_circular(), st.threshold_pct / 100.0, user_db);
         st.selected = vec![true; st.results.len()];
@@ -1170,6 +1171,10 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, us
                     ui.vertical_centered(|ui| {
                         ui.label(egui::RichText::new("No common features detected at this threshold.").size(12.5).color(theme::TEXT_MUTED()));
                         ui.label(egui::RichText::new("Try lowering the threshold.").size(11.5).color(theme::TEXT_FAINT()));
+                        ui.add_space(6.0);
+                        if theme::soft_button(ui, tr("Search InterPro domains online…")).clicked() {
+                            open_interpro = true;
+                        }
                     });
                     ui.add_space(24.0);
                 }
@@ -1197,6 +1202,10 @@ pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, us
         });
     });
     if xclosed || cancel {
+        closed = true;
+    }
+    if open_interpro && !closed {
+        actions.push(Action::OpenInterpro { accession: genecraft::online::uniprot_accession_of(doc) });
         closed = true;
     }
     if add && !closed {

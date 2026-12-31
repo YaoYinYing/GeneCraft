@@ -32,6 +32,7 @@ pub enum OnlineTab {
     SwissModel,
     Download,
     Search,
+    Interpro,
 }
 
 impl OnlineTab {
@@ -40,6 +41,7 @@ impl OnlineTab {
             "swissmodel" | "swiss_model" | "swiss" | "model" | "homology_model" => OnlineTab::SwissModel,
             "download" | "downloads" | "fetch" | "download_sequence" | "ncbi_download" => OnlineTab::Download,
             "search" | "database" | "databases" | "database_search" | "uniprot" | "rcsb" | "rcsb_pdb" | "addgene" => OnlineTab::Search,
+            "interpro" | "interpro_domains" | "domains" | "pfam" | "domain_search" => OnlineTab::Interpro,
             _ => OnlineTab::Blast,
         }
     }
@@ -216,6 +218,76 @@ fn start_search(st: &mut OnlineState) {
     st.search_job = Some(spawn_search_job(db, q, SEARCH_ROWS));
 }
 
+/// An InterPro domain lookup running on a worker thread. Dropping it ignores the late answer.
+pub struct InterproJob {
+    rx: Receiver<Result<Vec<online::DomainHit>, String>>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Drop for InterproJob {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+fn spawn_interpro_job(accession: String) -> InterproJob {
+    let (tx, rx) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c2 = cancel.clone();
+    std::thread::spawn(move || {
+        let runner = SystemRunner;
+        let res = online::interpro_lookup(&runner, &accession);
+        if !c2.load(Ordering::Relaxed) {
+            let _ = tx.send(res);
+        }
+    });
+    InterproJob { rx, cancel }
+}
+
+/// Take the answer of a finished InterPro lookup (or the stop of the worker) into the state.
+fn poll_interpro(st: &mut OnlineState) {
+    let mut done: Option<Result<Vec<online::DomainHit>, String>> = None;
+    let mut clear = false;
+    if let Some(job) = st.interpro_job.as_ref() {
+        match job.rx.try_recv() {
+            Ok(res) => {
+                done = Some(res);
+                clear = true;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                clear = true;
+                done = Some(Err(t("The search stopped unexpectedly.").to_string()));
+            }
+        }
+    }
+    if clear {
+        st.interpro_job = None;
+    }
+    if let Some(res) = done {
+        match res {
+            Ok(hits) => {
+                st.interpro_hits = Some(hits);
+                st.interpro_error = None;
+            }
+            Err(e) => {
+                st.interpro_error = Some(e);
+                st.interpro_hits = None;
+            }
+        }
+    }
+}
+
+fn start_interpro(st: &mut OnlineState) {
+    let acc = st.interpro_acc.trim().to_ascii_uppercase();
+    if acc.is_empty() || st.interpro_job.is_some() {
+        return;
+    }
+    st.interpro_error = None;
+    st.interpro_hits = None;
+    st.interpro_job = Some(spawn_interpro_job(acc));
+}
+
 // ---------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------
@@ -260,6 +332,13 @@ pub struct OnlineState {
     pub search_job: Option<SearchJob>,
     pub search_results: Option<SearchResults>,
     pub search_error: Option<String>,
+    /// InterPro domain lookup: UniProt accession, running job, hits and error.
+    pub interpro_acc: String,
+    pub interpro_job: Option<InterproJob>,
+    pub interpro_hits: Option<Vec<online::DomainHit>>,
+    pub interpro_error: Option<String>,
+    /// True once the accession was typed or set by an action (an automatic fill never overwrites it).
+    pub interpro_filled: bool,
 }
 
 impl Default for OnlineState {
@@ -301,6 +380,11 @@ impl OnlineState {
             search_job: None,
             search_results: None,
             search_error: None,
+            interpro_acc: String::new(),
+            interpro_job: None,
+            interpro_hits: None,
+            interpro_error: None,
+            interpro_filled: false,
         }
     }
 
@@ -310,6 +394,13 @@ impl OnlineState {
 
     /// Keep every source choice valid for `doc` (e.g. after the selection was cleared).
     pub fn normalize(&mut self, doc: Option<&DnaDoc>) {
+        if !self.interpro_filled && self.interpro_acc.trim().is_empty() {
+            if let Some(d) = doc {
+                if let Some(acc) = online::uniprot_accession_of(d) {
+                    self.interpro_acc = acc;
+                }
+            }
+        }
         if self.program_idx >= PROGRAMS.len() {
             self.program_idx = 0;
         }
@@ -666,12 +757,13 @@ fn multiline_edit(ui: &mut Ui, value: &mut String, hint: &str, rows: usize) {
     ui.add(te);
 }
 
-pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&DnaDoc>, actions: &mut Vec<Action>) -> bool {
+pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&DnaDoc>, actions: &mut Vec<Action>, interpro_consent: bool) -> bool {
     st.normalize(doc);
     poll_blast(st);
     poll_downloads(st, actions);
     poll_search(st);
-    if st.job.is_some() || st.dl_job.is_some() || st.search_job.is_some() {
+    poll_interpro(st);
+    if st.job.is_some() || st.dl_job.is_some() || st.search_job.is_some() || st.interpro_job.is_some() {
         ctx.request_repaint_after(Duration::from_millis(120));
     }
     let mut closed = false;
@@ -690,6 +782,9 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
             if tab_button(ui, t("Database Search"), st.tab == OnlineTab::Search) {
                 st.tab = OnlineTab::Search;
             }
+            if tab_button(ui, t("InterPro Domains"), st.tab == OnlineTab::Interpro) {
+                st.tab = OnlineTab::Interpro;
+            }
             theme::right_row(ui, |ui| {
                 ui.label(RichText::new(t("Requires an internet connection")).size(11.0).color(theme::TEXT_FAINT()));
             });
@@ -700,6 +795,7 @@ pub fn online_dialog(ctx: &egui::Context, st: &mut OnlineState, doc: Option<&Dna
             OnlineTab::SwissModel => swiss_tab(ui, st, doc, actions),
             OnlineTab::Download => download_tab(ui, st, actions),
             OnlineTab::Search => search_tab(ui, st, actions),
+            OnlineTab::Interpro => interpro_tab(ui, st, interpro_consent, actions),
         }
         ui.add_space(8.0);
         theme::hline(ui, theme::BORDER_SOFT());
@@ -1506,6 +1602,141 @@ fn search_tab(ui: &mut Ui, st: &mut OnlineState, _actions: &mut Vec<Action>) {
     }
 }
 
+fn interpro_tab(ui: &mut Ui, st: &mut OnlineState, consent: bool, actions: &mut Vec<Action>) {
+    let busy = st.interpro_job.is_some();
+    ui.add(
+        egui::Label::new(
+            RichText::new(t(
+                "Look up the protein domains of a UniProt accession in InterPro (Pfam, SMART, CDD, SUPERFAMILY and other member databases). Useful when Detect Common Features finds nothing in a sequence.",
+            ))
+            .size(12.5)
+            .color(theme::TEXT()),
+        )
+        .wrap(),
+    );
+    ui.add_space(8.0);
+    if !consent {
+        egui::Frame::NONE
+            .fill(theme::AMBER_SOFT())
+            .stroke(Stroke::new(1.0_f32, theme::AMBER_BORDER()))
+            .corner_radius(7)
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(t(
+                            "InterPro and Pfam are third-party services: their terms of use are an agreement you sign yourself. Allow the lookup in Preferences → Online services to use it.",
+                        ))
+                        .size(12.0)
+                        .color(theme::TEXT()),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(4.0);
+                if theme::soft_button(ui, t("Open Preferences")).clicked() {
+                    actions.push(Action::OpenPrefsDialog);
+                }
+            });
+        ui.add_space(8.0);
+    }
+    let mut go = false;
+    ui.add_enabled_ui(consent, |ui| {
+        ui.horizontal(|ui| {
+            field_label(ui, t("UniProt accession"));
+            let edit = theme::text_edit(ui, &mut st.interpro_acc, "P42212", 120.0);
+            if edit.changed() {
+                st.interpro_filled = true;
+                st.interpro_error = None;
+            }
+            if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !busy && !st.interpro_acc.trim().is_empty() {
+                go = true;
+            }
+            ui.add_space(10.0);
+            if busy {
+                if theme::soft_button(ui, t("Cancel")).clicked() {
+                    st.interpro_job = None;
+                }
+            } else {
+                ui.add_enabled_ui(!st.interpro_acc.trim().is_empty(), |ui| {
+                    if theme::primary_button(ui, t("Search")).clicked() {
+                        go = true;
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new(t("Example: P42212 (green fluorescent protein)")).size(10.5).color(theme::TEXT_FAINT()));
+        });
+    });
+    if go && consent {
+        start_interpro(st);
+    }
+    ui.add_space(8.0);
+    if busy {
+        ui.horizontal(|ui| {
+            ui.add(egui::Spinner::new().size(14.0));
+            ui.label(RichText::new(format!("{} InterPro…", t("Searching"))).size(12.0).color(theme::TEXT()));
+        });
+    }
+    if let Some(err) = &st.interpro_error {
+        ui.add(egui::Label::new(RichText::new(err).size(12.0).color(theme::RED())).wrap());
+        ui.add_space(6.0);
+    }
+    if let Some(hits) = &st.interpro_hits {
+        let acc = st.interpro_acc.trim().to_ascii_uppercase();
+        ui.label(RichText::new(tf("{} domain hit(s) for {}", &[&hits.len().to_string(), &acc])).size(11.5).color(theme::TEXT_MUTED()));
+        ui.add_space(4.0);
+        if hits.is_empty() {
+            ui.label(RichText::new(t("No hits.")).size(12.0).color(theme::TEXT_MUTED()));
+        } else {
+            egui::Frame::NONE
+                .fill(theme::BG_SOFT())
+                .stroke(Stroke::new(1.0_f32, theme::BORDER_SOFT()))
+                .corner_radius(8)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical().id_salt("online_interpro_hits").max_height(250.0).auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
+                                for h in hits {
+                                    ui.horizontal(|ui| {
+                                        let src = online::domain_source_label(&h.source);
+                                        let (bg, fg) = if h.source == "interpro" {
+                                            (theme::ACCENT_SOFT(), theme::ACCENT_DARK())
+                                        } else {
+                                            (theme::BG_PANEL(), theme::TEXT_MUTED())
+                                        };
+                                        theme::badge(ui, &src, bg, fg);
+                                        ui.label(RichText::new(&h.accession).font(theme::mono(11.0)).color(theme::TEXT_MUTED()));
+                                        ui.label(RichText::new(&h.name).font(theme::bold(12.0)).color(theme::TEXT()));
+                                    });
+                                    let mut parts: Vec<String> = Vec::new();
+                                    if !h.kind.is_empty() {
+                                        parts.push(h.kind.clone());
+                                    }
+                                    if !h.ranges.is_empty() {
+                                        parts.push(h.ranges.iter().map(|(s, e)| format!("{}–{}", s, e)).collect::<Vec<_>>().join(", "));
+                                    }
+                                    if let Some(sc) = h.score {
+                                        parts.push(if sc > 0.0 && sc < 0.01 { format!("E = {:.1e}", sc) } else { format!("score {:.1}", sc) });
+                                    }
+                                    if !h.integrated.is_empty() {
+                                        parts.push(format!("part of {}", h.integrated));
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(8.0);
+                                        ui.add(egui::Label::new(RichText::new(parts.join(" · ")).size(11.0).color(theme::TEXT_MUTED())).truncate());
+                                    });
+                                }
+                            });
+                        });
+                    });
+                });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1753,7 +1984,7 @@ mod tests {
         let frame = |st: &mut OnlineState, actions: &mut Vec<Action>, events: Vec<egui::Event>| {
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
             ctx.run(input, |cx| {
-                online_dialog(cx, st, None, actions);
+                online_dialog(cx, st, None, actions, false);
             })
         };
         let _ = frame(&mut st, &mut actions, Vec::new());
@@ -1862,4 +2093,95 @@ mod tests {
         assert_eq!(clean_nucleotide(""), "");
         assert_eq!(clean_protein(">h\n abc def "), "ABCDEF");
     }
+    #[test]
+    fn interpro_messages_fill_the_hits_or_the_error() {
+        // an empty accession is filled from a protein document once, never after a user edit
+        let mut st = OnlineState::with_tab(OnlineTab::Interpro);
+        let mut p = DnaDoc::new(1, "sp|P42212|GFP_AEQVI.fasta", b"MSKGEELFTG".to_vec());
+        p.is_protein = true;
+        p.notes.custom_label = "sp|P42212|GFP_AEQVI".to_string();
+        st.normalize(Some(&p));
+        assert_eq!(st.interpro_acc, "P42212", "the accession of the document is offered");
+        st.interpro_acc = "Q8W4P9".to_string();
+        st.interpro_filled = true;
+        st.normalize(Some(&p));
+        assert_eq!(st.interpro_acc, "Q8W4P9", "a typed accession is not overwritten");
+
+        let (tx, rx) = mpsc::channel::<Result<Vec<online::DomainHit>, String>>();
+        let mut st = OnlineState::with_tab(OnlineTab::Interpro);
+        st.interpro_job = Some(InterproJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
+        poll_interpro(&mut st);
+        assert!(st.interpro_job.is_some(), "no answer yet: the job stays");
+        tx.send(Ok(vec![online::DomainHit {
+            accession: "PF01353".into(),
+            source: "pfam".into(),
+            kind: "domain".into(),
+            name: "GFP".into(),
+            integrated: String::new(),
+            ranges: vec![(1, 10)],
+            score: Some(1e-5),
+        }]))
+        .unwrap();
+        poll_interpro(&mut st);
+        assert!(st.interpro_job.is_none());
+        assert_eq!(st.interpro_hits.as_ref().unwrap().len(), 1);
+        assert!(st.interpro_error.is_none());
+        // a failed lookup leaves the error and clears old hits
+        let (tx2, rx2) = mpsc::channel::<Result<Vec<online::DomainHit>, String>>();
+        st.interpro_job = Some(InterproJob { rx: rx2, cancel: Arc::new(AtomicBool::new(false)) });
+        tx2.send(Err("upstream error".into())).unwrap();
+        poll_interpro(&mut st);
+        assert!(st.interpro_job.is_none());
+        assert!(st.interpro_hits.is_none());
+        assert_eq!(st.interpro_error.as_deref(), Some("upstream error"));
+    }
+
+    #[test]
+    fn interpro_tab_is_gated_by_consent_and_lists_hits() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts());
+        theme::apply(&ctx, false);
+        let mut st = OnlineState::with_tab(OnlineTab::Interpro);
+        st.interpro_acc = "P42212".into();
+        st.interpro_filled = true;
+        let mut actions: Vec<Action> = Vec::new();
+        let mut frame = |st: &mut OnlineState, actions: &mut Vec<Action>, consent: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 1000.0))), events, ..Default::default() };
+            ctx.run(input, |cx| {
+                online_dialog(cx, st, None, actions, consent);
+            })
+        };
+        // without consent the note points to Preferences and its button opens them
+        let _ = frame(&mut st, &mut actions, false, Vec::new());
+        let out = frame(&mut st, &mut actions, false, Vec::new());
+        let texts = collect_texts(&out.shapes);
+        assert!(texts.iter().any(|t| t == "InterPro Domains"), "tab label: {:?}", texts.iter().filter(|t| t.contains("InterPro")).collect::<Vec<_>>());
+        assert!(texts.iter().any(|t| t.contains("terms of use are an agreement you sign yourself")), "consent note: {:?}", texts.iter().filter(|t| t.contains("InterPro")).collect::<Vec<_>>());
+        let pos = text_rect(&out.shapes, "Open Preferences").expect("Open Preferences button").center();
+        let pointer = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let _ = frame(&mut st, &mut actions, false, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]);
+        let _ = frame(&mut st, &mut actions, false, vec![pointer(pos, false)]);
+        assert!(actions.iter().any(|a| matches!(a, Action::OpenPrefsDialog)), "Open Preferences pushes its action");
+
+        // with consent and a finished lookup the hits are listed
+        st.interpro_hits = Some(vec![
+            online::DomainHit { accession: "IPR000786".into(), source: "interpro".into(), kind: "family".into(), name: "Green fluorescent protein, GFP".into(), integrated: String::new(), ranges: vec![(3, 238)], score: None },
+            online::DomainHit { accession: "PF01353".into(), source: "pfam".into(), kind: "domain".into(), name: "Green fluorescent protein".into(), integrated: "IPR011584".into(), ranges: vec![(13, 227)], score: Some(2.8e-60) },
+        ]);
+        let _ = frame(&mut st, &mut actions, true, Vec::new());
+        let out = frame(&mut st, &mut actions, true, Vec::new());
+        let texts = collect_texts(&out.shapes);
+        assert!(texts.iter().any(|t| t == "Pfam"), "source badge: {:?}", texts.iter().filter(|t| t.contains("Pfam") || t.contains("InterPro")).collect::<Vec<_>>());
+        assert!(texts.iter().any(|t| t == "PF01353"), "member-database accession");
+        assert!(texts.iter().any(|t| t == "Green fluorescent protein, GFP"), "InterPro entry name");
+        assert!(texts.iter().any(|t| t == "2 domain hit(s) for P42212"), "{:?}", texts.iter().filter(|t| t.contains("hit(s)")).collect::<Vec<_>>());
+        assert!(
+            texts.iter().any(|t| t.contains("13–227") && t.contains("E = 2.8e-60") && t.contains("part of IPR011584")),
+            "{:?}",
+            texts.iter().filter(|t| t.contains("13–227")).collect::<Vec<_>>()
+        );
+        assert!(texts.iter().any(|t| t.contains("3–238")), "the InterPro range line: {:?}", texts.iter().filter(|t| t.contains("3–238")).collect::<Vec<_>>());
+        assert!(!texts.iter().any(|t| t.contains("terms of use")), "the consent note disappears once consent is given");
+    }
+
 }

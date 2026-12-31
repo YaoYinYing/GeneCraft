@@ -148,7 +148,10 @@ project-format contract.
   misc_feature, …), orientation (forward or reverse), sequence in A, C, G and T (at least
   10 bp) and a note; Detect Common Features searches them after the built-in database. The
   entries are stored in `my_common_features.json` in the configuration folder; a file that
-  cannot be read is reported and blocks edits until it is fixed.
+  cannot be read is reported and blocks edits until it is fixed. When nothing is detected the
+  dialog offers **Search InterPro domains online…** (see Online Tools), which opens the
+  InterPro Domains tab with the document's UniProt accession filled in; consent to the InterPro
+  terms in Preferences is required first.
 - **Mutation-aware features** – each feature remembers its reference sequence when the document
   is opened or a feature is added. After base edits (substitutions, insertions, deletions, also on
   the reverse strand) the map, the sequence view, the feature cards and the description panel
@@ -481,9 +484,17 @@ project-format contract.
   counts from the data API; opens the FASTA of the entry's first polymer chain) and **Addgene**
   (plasmid catalog search: number, name, purpose and depositor; opens the GenBank record of the
   published full sequence through Addgene's file-collection API). The queries are sent to the
-  chosen database over the internet through `curl`. The Phylogeny & PSSM dialog's MSA Search
-  sends the query protein to the public ColabFold MMseqs2 server at `api.colabfold.com` the same
-  way.
+  chosen database over the internet through `curl`. **InterPro Domains** (`--dialog interpro`,
+  `--dialog pfam`) looks up the protein domains of a UniProt accession — typed, or filled in
+  from a protein record's `sp|P42212|…` name or a feature's `UniProtKB:` cross-reference — in
+  the EBI InterPro API: integrated InterPro entries first, then member databases (Pfam, SMART,
+  CDD, SUPERFAMILY, CATH-Gene3D, PRINTS, …) with their residue ranges, E-values and parent
+  entries; it is also offered from **Detect Common Features** when nothing is found. InterPro
+  and Pfam are third-party services whose terms of use the user has to accept personally, so
+  the lookup stays disabled until **Preferences → Online services → Allow InterPro/Pfam online
+  domain search** is ticked (off by default, saved in the settings). The Phylogeny & PSSM
+  dialog's MSA Search sends the query protein to the public ColabFold MMseqs2 server at
+  `api.colabfold.com` the same way.
 - **Self-upgrade** – **Help → Check for Updates…** asks GitHub Releases for the latest version,
   compares it with the running build, shows the release notes and downloads the package for your
   platform. On Linux it installs the `.deb` through `pkexec dpkg -i` (or shows the exact
@@ -558,7 +569,7 @@ everyone who can reach it:
   the quick tour on startup* in Preferences, or replay it any time from there.
 - **Preferences** – **Edit → Preferences…** (`--dialog prefs`) gathers every setting in one
   dialog, laid out like a system preferences window with group tags on the left (Appearance, Language,
-  Panels, Map view, Sequence view, Primers, Tour): appearance (System / Light / Dark, and a **Color-blind friendly palette** switch that remaps the feature, enzyme, primer and tool colours to a colour-blind-safe palette), language, project and description panels, map
+  Panels, Map view, Sequence view, Primers, Reagents, File associations, Online services, Tour): appearance (System / Light / Dark, and a **Color-blind friendly palette** switch that remaps the feature, enzyme, primer and tool colours to a colour-blind-safe palette), language, project and description panels, map
   display options (enzymes, features, primers, labels, colours, translations), sequence view
   options (reverse complement, all restriction sites), the **Tm model** and the tour. The
   **Primers** group chooses the melting-temperature model used for every primer Tm in the
@@ -568,7 +579,8 @@ everyone who can reach it:
   675/N) or the Wallace rule 2(A+T) + 4(G+C) — all at 50 mM Na⁺ and 250 nM oligo. The same
   choice is offered as a **Tm model** picker in the Auto Primer Design dialog; it applies to the
   primer list, primer design (annealing length and PCR annealing temperature), order sheet and
-  exported protocols, and is remembered in the settings. The dialog shows where the
+  exported protocols, and is remembered in the settings. The **Online services** group holds the
+  InterPro/Pfam consent switch (see Online Tools). The dialog shows where the
   settings file is saved. Choices made inside other dialogs are remembered too: the map watermark
   (on/off and text), the registered Primer Order Sheet template, and — for mutagenesis primer
   design — the codon-usage species (last used and the five most recent), and the **Ignore WT**

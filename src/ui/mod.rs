@@ -260,6 +260,8 @@ pub enum Action {
     OpenReagentLibraryDialog,
     /// Open Preferences with the Reagents page selected.
     OpenReagentPrefsDialog,
+    /// Open the Online Tools dialog on the InterPro Domains tab, optionally with a UniProt accession.
+    OpenInterpro { accession: Option<String> },
     OpenOnlineDialog,
     /// Open a downloaded sequence record as a new document (source: ncbi_nucleotide, ncbi_protein or uniprot).
     OpenDownloaded { accession: String, source: String, text: String },

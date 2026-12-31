@@ -142,6 +142,9 @@ pub struct Settings {
     pub recent_projects: Vec<String>,
     /// Colour-blind-friendly palette (Okabe–Ito hue families) for status and feature colours.
     pub color_blind: bool,
+    /// InterPro/Pfam online domain search consent: the user themselves accepted the InterPro
+    /// terms of use in Preferences. Off by default; the lookup is refused until it is on.
+    pub interpro_consent: bool,
     /// Reagent library provider selection, saved by stable provider id. `None` = no preference
     /// saved yet (fresh install or an upgrade without one): the default set `neb`,
     /// `thermo-fisher`, `takara` is enabled. `Some(vec![])` = every provider explicitly disabled;
@@ -167,6 +170,7 @@ impl Default for Settings {
             tm_model: "santalucia".to_string(),
             recent_projects: Vec::new(),
             color_blind: false,
+            interpro_consent: false,
             reagent_providers: None,
         }
     }
@@ -287,6 +291,11 @@ impl Settings {
                         s.color_blind = b;
                     }
                 }
+                "interpro_consent" => {
+                    if let Some(b) = parse_bool(v) {
+                        s.interpro_consent = b;
+                    }
+                }
                 "reagent_providers" => {
                     s.reagent_providers = parse_reagent_providers(v);
                 }
@@ -328,6 +337,7 @@ impl Settings {
             ("tm_model", self.tm_model.clone()),
             ("recent_projects", self.recent_projects.join("|")),
             ("color_blind", self.color_blind.to_string()),
+            ("interpro_consent", self.interpro_consent.to_string()),
             ("reagent_providers", reagent_providers_row(&self.reagent_providers)),
         ]
     }
@@ -348,8 +358,8 @@ impl Settings {
     /// one-time import and by tests).
     pub fn to_text(&self) -> String {
         format!(
-            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\ntm_model={}\nrecent_projects={}\ncolor_blind={}\nreagent_providers={}\n",
-            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.tm_model, self.recent_projects.join("|"), self.color_blind, reagent_providers_row(&self.reagent_providers)
+            "# GeneCraft settings\n# theme: system | light | dark   lang: en | ja | zh\ntheme={}\nlang={}\ntour_on_start={}\nshow_sidebar={}\nshow_desc_panel={}\nlast_dir={}\nmap_watermark={}\nmap_watermark_text={}\nprimer_order_template={}\nmutagenesis_species={}\nmutagenesis_recent_species={}\nmutagenesis_ignore_wt={}\ntm_model={}\nrecent_projects={}\ncolor_blind={}\ninterpro_consent={}\nreagent_providers={}\n",
+            self.theme, self.lang, self.tour_on_start, self.show_sidebar, self.show_desc_panel, self.last_dir.as_deref().unwrap_or(""), self.map_watermark, self.map_watermark_text, self.primer_order_template.as_deref().unwrap_or(""), self.mutagenesis_species, self.mutagenesis_recent_species.join(","), self.mutagenesis_ignore_wt, self.tm_model, self.recent_projects.join("|"), self.color_blind, self.interpro_consent, reagent_providers_row(&self.reagent_providers)
         )
     }
 
@@ -512,6 +522,7 @@ mod tests {
             tm_model: "wallace".to_string(),
             recent_projects: vec!["/home/tester/proj-a".to_string(), "/home/tester/proj b".to_string()],
             color_blind: true,
+            interpro_consent: true,
             reagent_providers: Some(vec!["neb".to_string(), "solis".to_string()]),
         };
         s.save_to(&path).unwrap();
@@ -543,6 +554,7 @@ mod tests {
         assert_eq!(get("mutagenesis_ignore_wt"), "true");
         assert_eq!(get("tm_model"), "wallace");
         assert_eq!(get("color_blind"), "true");
+        assert_eq!(get("interpro_consent"), "true");
         assert_eq!(get("reagent_providers"), "neb,solis");
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0)).unwrap();
         assert_eq!(count, s.rows().len() as i64, "one row per preference");

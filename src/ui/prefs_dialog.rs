@@ -23,11 +23,12 @@ pub enum PrefsTab {
     Primers,
     Reagents,
     FileAssociations,
+    Online,
     Tour,
 }
 
 impl PrefsTab {
-    pub const ALL: [PrefsTab; 9] = [
+    pub const ALL: [PrefsTab; 10] = [
         PrefsTab::Appearance,
         PrefsTab::Language,
         PrefsTab::Panels,
@@ -36,6 +37,7 @@ impl PrefsTab {
         PrefsTab::Primers,
         PrefsTab::Reagents,
         PrefsTab::FileAssociations,
+        PrefsTab::Online,
         PrefsTab::Tour,
     ];
     /// English label of the tag (also the translation key).
@@ -49,6 +51,7 @@ impl PrefsTab {
             PrefsTab::Primers => "Primers",
             PrefsTab::Reagents => "Reagents",
             PrefsTab::FileAssociations => "File associations",
+            PrefsTab::Online => "Online services",
             PrefsTab::Tour => "Tour",
         }
     }
@@ -76,6 +79,7 @@ pub fn prefs_dialog(
     tab: &mut PrefsTab,
     theme_mode: &mut theme::ThemeMode,
     color_blind: &mut bool,
+    interpro_consent: &mut bool,
     show_sidebar: &mut bool,
     show_desc_panel: &mut bool,
     tour_on_start: &mut bool,
@@ -90,7 +94,7 @@ pub fn prefs_dialog(
     let (_, xclosed) = modal_icon(ctx, "prefs_dialog", Some(Icon::Prefs), tr("Preferences"), 680.0, |ui| {
         ui.horizontal_top(|ui| {
             // ---- left column: group tags (like a system preferences window) ----
-            ui.allocate_ui_with_layout(egui::vec2(148.0, 244.0), Layout::top_down(Align::Min), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(148.0, 326.0), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 for t in PrefsTab::ALL {
                     if tag(ui, tr(t.label()), *tab == t) {
@@ -104,11 +108,11 @@ pub fn prefs_dialog(
             });
             ui.add_space(12.0);
             // vertical hairline between the tags and the settings of the open group
-            let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, 244.0), egui::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, 326.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 0.0, theme::BORDER_SOFT());
             ui.add_space(14.0);
             // ---- right column: the settings of the selected group ----
-            ui.allocate_ui_with_layout(egui::vec2(446.0, 244.0), Layout::top_down(Align::Min), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(446.0, 326.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(446.0);
                 ui.label(egui::RichText::new(tr(tab.label())).font(theme::bold(14.0)).color(theme::TEXT()));
                 ui.add_space(10.0);
@@ -196,6 +200,13 @@ pub fn prefs_dialog(
                     }
                     PrefsTab::FileAssociations => {
                         super::file_assoc_ui::file_assoc_prefs_ui(ui, assoc);
+                    }
+                    PrefsTab::Online => {
+                        ui.checkbox(interpro_consent, tr("Allow InterPro/Pfam online domain search"));
+                        hint(
+                            ui,
+                            tr("The domain lookup sends the UniProt accession you type to the InterPro API of EMBL-EBI (ebi.ac.uk). InterPro and Pfam are third-party services: their terms of use are an agreement you sign yourself, so the lookup stays off until you tick this box."),
+                        );
                     }
                     PrefsTab::Tour => {
                         ui.checkbox(tour_on_start, tr("Show the quick tour on startup"));
@@ -288,11 +299,12 @@ mod tests {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn frame(
+    fn frame_consent(
         ctx: &egui::Context,
         tab: &mut PrefsTab,
         theme_mode: &mut theme::ThemeMode,
         cb: &mut bool,
+        interpro: &mut bool,
         show_sidebar: &mut bool,
         show_desc_panel: &mut bool,
         tour_on_start: &mut bool,
@@ -311,9 +323,28 @@ mod tests {
         let mut doc = doc;
         let mut open = true;
         let out = ctx.run(input, |ctx| {
-            open = prefs_dialog(ctx, tab, theme_mode, cb, show_sidebar, show_desc_panel, tour_on_start, tm_model, doc.as_deref_mut(), reagents, assoc, actions);
+            open = prefs_dialog(ctx, tab, theme_mode, cb, interpro, show_sidebar, show_desc_panel, tour_on_start, tm_model, doc.as_deref_mut(), reagents, assoc, actions);
         });
         (out, open)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn frame(
+        ctx: &egui::Context,
+        tab: &mut PrefsTab,
+        theme_mode: &mut theme::ThemeMode,
+        cb: &mut bool,
+        show_sidebar: &mut bool,
+        show_desc_panel: &mut bool,
+        tour_on_start: &mut bool,
+        tm_model: &mut genecraft::sequtil::TmModel,
+        doc: Option<&mut DnaDoc>,
+        reagents: &mut crate::ui::reagent_dialog::ReagentState,
+        assoc: &mut crate::ui::file_assoc_ui::AssocState,
+        actions: &mut Vec<Action>,
+        events: Vec<egui::Event>,
+    ) -> (egui::FullOutput, bool) {
+        frame_consent(ctx, tab, theme_mode, cb, &mut false, show_sidebar, show_desc_panel, tour_on_start, tm_model, doc, reagents, assoc, actions, events)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -426,4 +457,31 @@ mod tests {
         let (_, open) = frame(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut reagents, &mut assoc, &mut actions, vec![release]);
         assert!(!open, "the Close button closes the preferences window");
     }
+    #[test]
+    fn online_services_tag_holds_the_interpro_consent_switch() {
+        let ctx = test_ctx();
+        let mut doc = crate::test_fixtures::pbad30();
+        let (mut tab, mut theme_mode, mut cb, mut sidebar, mut desc, mut tour) = (PrefsTab::Online, theme::ThemeMode::System, false, true, true, false);
+        let mut consent = false;
+        let mut tm = genecraft::sequtil::TmModel::default();
+        let mut actions: Vec<Action> = Vec::new();
+        let mut reagents = crate::ui::reagent_dialog::ReagentState::detached();
+        let assoc_root = std::env::temp_dir().join(format!("genecraft_prefs_assoc_{}", std::process::id()));
+        let mut assoc = crate::ui::file_assoc_ui::AssocState::for_test(&assoc_root);
+        let _ = frame_consent(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut consent, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut reagents, &mut assoc, &mut actions, Vec::new());
+        let (out, open) = frame_consent(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut consent, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut reagents, &mut assoc, &mut actions, Vec::new());
+        assert!(open);
+        let all = texts(&out.shapes);
+        assert!(all.iter().any(|s| s == "Online services"), "the tag is in the column: {:?}", all);
+        assert!(all.iter().any(|s| s == "Allow InterPro/Pfam online domain search"), "the consent switch is shown: {:?}", all);
+        assert!(!consent, "consent is off until the user gives it");
+        // clicking the box gives the user's consent; it is their own agreement
+        let at = text_rect(&out.shapes, "Allow InterPro/Pfam online domain search").expect("consent switch").center();
+        let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+        let release = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE };
+        let _ = frame_consent(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut consent, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut reagents, &mut assoc, &mut actions, vec![egui::Event::PointerMoved(at), press]);
+        let _ = frame_consent(&ctx, &mut tab, &mut theme_mode, &mut cb, &mut consent, &mut sidebar, &mut desc, &mut tour, &mut tm, Some(&mut doc), &mut reagents, &mut assoc, &mut actions, vec![release]);
+        assert!(consent, "ticking the box records the user's consent");
+    }
+
 }

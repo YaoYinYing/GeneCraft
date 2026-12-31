@@ -1207,6 +1207,14 @@ impl App {
                     Err(e) => self.set_status(format!("Could not open {}: {}", accession, e), 2),
                 }
             }
+            Action::OpenInterpro { accession } => {
+                let mut st = super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Interpro);
+                if let Some(a) = accession {
+                    st.interpro_acc = a;
+                    st.interpro_filled = true;
+                }
+                self.dialog = Dialog::Online(Box::new(st));
+            }
             Action::OpenAlignDialog => {
                 if !self.docs.is_empty() {
                     self.dialog = Dialog::Align(super::align_dialog::AlignState::new(&self.docs, self.active));

@@ -75,6 +75,8 @@ pub struct App {
     pub prefs_tab: super::prefs_dialog::PrefsTab,
     /// Colour-blind-friendly palette (Okabe–Ito hue families); remembered in the settings.
     pub color_blind: bool,
+    /// The user accepted the InterPro/Pfam terms of use (Preferences): allows the online domain search.
+    pub interpro_consent: bool,
     /// Clicks on the wordmark and when the last one happened (drives the party-popper easter egg).
     pub brand_clicks: u32,
     pub brand_last_click: Option<f64>,
@@ -200,6 +202,7 @@ impl App {
             theme_mode,
             prefs_tab: super::prefs_dialog::PrefsTab::default(),
             color_blind: stored_settings.color_blind,
+            interpro_consent: stored_settings.interpro_consent,
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -473,6 +476,9 @@ impl App {
             "download" | "downloads" | "download_sequence" | "ncbi_download" => {
                 Dialog::Online(Box::new(super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Download)))
             }
+            "interpro" | "interpro_domains" | "domains" | "pfam" | "domain_search" => {
+                Dialog::Online(Box::new(super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Interpro)))
+            }
             "database" | "databases" | "database_search" | "search_db" | "uniprot" | "rcsb" | "rcsb_pdb" | "addgene" => {
                 let mut st = super::online_dialog::OnlineState::with_tab(super::online_dialog::OnlineTab::Search);
                 st.search_db = match low.as_str() {
@@ -568,6 +574,7 @@ impl App {
             theme_mode: theme::ThemeMode::System,
             prefs_tab: super::prefs_dialog::PrefsTab::default(),
             color_blind: false,
+            interpro_consent: false,
             brand_clicks: 0,
             brand_last_click: None,
             party_start: None,
@@ -608,6 +615,7 @@ impl App {
         genecraft::settings::Settings {
             theme: self.theme_mode.arg().to_string(),
             color_blind: self.color_blind,
+            interpro_consent: self.interpro_consent,
             lang: genecraft::i18n::lang().code().to_string(),
             tour_on_start: self.tour_on_start,
             show_sidebar: self.show_sidebar,
@@ -1229,6 +1237,8 @@ impl App {
     }
 
     fn actions_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+        // menu entries stay on one line in every language (no wrapped two-line items)
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let has_doc = !self.docs.is_empty();
         // The Actions menu is a short hub of submenus (the full lists live in the Tools and
         // Cloning menus of the toolbar).
@@ -2234,7 +2244,7 @@ impl App {
                 self.docs.get(ai),
                 &mut dacts,
             ),
-            Dialog::Online(st) => super::online_dialog::online_dialog(ctx, st, self.docs.get(ai), &mut dacts),
+            Dialog::Online(st) => super::online_dialog::online_dialog(ctx, st, self.docs.get(ai), &mut dacts, self.interpro_consent),
             Dialog::MapExport(st) => super::map_export_dialog::map_export_dialog(ctx, st, self.docs.get(ai), &mut dacts),
             Dialog::Gel(st) => match self.docs.get(ai) {
                 Some(doc) => cloning_dialogs::gel_dialog(ctx, st, doc, &self.reagents.ladders, &mut dacts),
@@ -2282,6 +2292,7 @@ impl App {
                 &mut self.prefs_tab,
                 &mut self.theme_mode,
                 &mut self.color_blind,
+                &mut self.interpro_consent,
                 &mut self.show_sidebar,
                 &mut self.show_desc_panel,
                 &mut self.tour_on_start,
