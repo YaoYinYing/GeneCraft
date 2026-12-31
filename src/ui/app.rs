@@ -111,6 +111,8 @@ pub struct App {
     pub workspace: super::workspace_ui::WorkspaceUi,
     /// Reagent Library state: installed catalogs, provider selection, My Reagents, project snapshots.
     pub reagents: super::reagent_dialog::ReagentState,
+    /// The user's own common-feature entries (my_common_features.json), searched by Detect Common Features.
+    pub feature_db: genecraft::features_db::PersonalFeatureDb,
     /// File associations page: chosen formats and the registration state read from the system.
     pub file_assoc: super::file_assoc_ui::AssocState,
 }
@@ -221,6 +223,7 @@ impl App {
                 st.saved_providers = stored_settings.reagent_providers.clone();
                 st
             },
+            feature_db: genecraft::features_db::PersonalFeatureDb::load(genecraft::features_db::PersonalFeatureDb::default_path()),
             file_assoc: super::file_assoc_ui::AssocState::new(),
             saved_settings: stored_settings,
             persist_settings,
@@ -420,6 +423,9 @@ impl App {
             }
             "oligo" | "oligocalc" | "oligo_calculator" | "oligo_calc" => Dialog::Oligo(Box::new(super::oligo_dialog::OligoState::new(""))),
             "media" | "antibiotics" | "media_antibiotics" | "media_antibiotic" => Dialog::Media(Box::new(super::media_dialog::MediaState::new())),
+            "featuredb" | "feature_db" | "features_db" | "common_features" | "feature_database" => {
+                Dialog::FeatureDb(Box::new(super::feature_db_dialog::FeatureDbState::new()))
+            }
             "props" | "properties" | "sequence_properties" | "seqprops" | "props_dna" => match self.docs.get(ai) {
                 Some(doc) => Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna)),
                 None => Dialog::None,
@@ -565,6 +571,7 @@ impl App {
             primer_db_path: None,
             workspace: super::workspace_ui::WorkspaceUi::new(),
             reagents: super::reagent_dialog::ReagentState::detached(),
+            feature_db: genecraft::features_db::PersonalFeatureDb::empty(),
             file_assoc: super::file_assoc_ui::AssocState::detached(),
         };
         app.next_doc_id = app.docs.iter().map(|d| d.doc_id).max().unwrap_or(0) + 1;
@@ -1306,6 +1313,10 @@ impl App {
                 actions.push(Action::OpenDetect);
                 ui.close_menu();
             }
+            if ui.button(tr("Common Feature Database…")).clicked() {
+                actions.push(Action::OpenFeatureDbDialog);
+                ui.close_menu();
+            }
             if ui.add_enabled(has_doc, egui::Button::new(tr("Simulate Agarose Gel…"))).clicked() {
                 actions.push(Action::OpenGelDialog);
                 ui.close_menu();
@@ -1695,6 +1706,10 @@ impl App {
                             let en = !self.docs.is_empty();
                             if ui.add_enabled(en, egui::Button::new(tr("Detect Common Features…"))).clicked() {
                                 actions.push(Action::OpenDetect);
+                                ui.close_menu();
+                            }
+                            if ui.button(tr("Common Feature Database…")).clicked() {
+                                actions.push(Action::OpenFeatureDbDialog);
                                 ui.close_menu();
                             }
                             if ui.add_enabled(en, egui::Button::new(tr("Simulate Agarose Gel…"))).clicked() {
@@ -2160,9 +2175,10 @@ impl App {
                 None => false,
             },
             Dialog::Detect(st) => match self.docs.get(ai) {
-                Some(doc) => dialogs::detect_dialog(ctx, st, doc, &mut dacts),
+                Some(doc) => dialogs::detect_dialog(ctx, st, doc, &self.feature_db.items, &mut dacts),
                 None => false,
             },
+            Dialog::FeatureDb(st) => super::feature_db_dialog::feature_db_dialog(ctx, st, &mut self.feature_db, &mut dacts),
             Dialog::Cloning(st) => cloning_dialogs::cloning_dialog(ctx, st, &mut dacts),
             Dialog::Pcr(st) => cloning_dialogs::pcr_dialog(ctx, st, &self.docs, self.active, &mut dacts),
             Dialog::GoldenGate(st) => cloning_dialogs::gg_dialog(ctx, st, &mut dacts),

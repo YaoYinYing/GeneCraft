@@ -1469,6 +1469,9 @@ impl App {
             Action::OpenMediaDialog => {
                 self.dialog = Dialog::Media(Box::new(super::media_dialog::MediaState::new()));
             }
+            Action::OpenFeatureDbDialog => {
+                self.dialog = Dialog::FeatureDb(Box::new(super::feature_db_dialog::FeatureDbState::new()));
+            }
             Action::OpenPropsDialog => {
                 if let Some(doc) = self.active_ref() {
                     self.dialog = Dialog::Props(super::props_dialog::PropsState::new(doc, super::props_dialog::PropsTab::Dna));

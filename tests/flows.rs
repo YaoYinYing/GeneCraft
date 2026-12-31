@@ -2892,3 +2892,55 @@ fn oligo_calculator_and_media_dialogs_open_and_use_the_selection_and_ladders() {
     assert_eq!(gel.lanes[0].name, "1 kb Ladder");
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn user_common_features_are_registered_and_detected_by_detect_common_features() {
+    use genecraft::ui::dialogs::Dialog;
+    let cx = ctx();
+    // the Common Feature Database dialog opens
+    let mut app = App::headless(vec![]);
+    app.apply(Action::OpenFeatureDbDialog, &cx);
+    assert!(matches!(app.dialog, Dialog::FeatureDb(_)));
+    // register a 40 bp element of pBAD30 as a user feature (saved in a temporary file)
+    let doc = pbad30();
+    let element: String = String::from_utf8_lossy(&doc.seq[1000..1040]).to_string();
+    let mut path = std::env::temp_dir();
+    path.push(format!("genecraft_flow_features_{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    app.feature_db.path = path.clone();
+    app.feature_db.add("my element", "terminator", 1, &element, "seen in pBAD30").unwrap();
+    assert!(path.exists());
+    // Detect Common Features on the unannotated plasmid searches the user's entries too
+    let un = test_fixtures::unannotated(&pbad30());
+    let mut app2 = App::headless(vec![un]);
+    app2.feature_db.items = app.feature_db.items.clone();
+    app2.apply(Action::OpenDetect, &cx);
+    let items = app2.feature_db.items.clone();
+    let mut actions: Vec<Action> = Vec::new();
+    let mut feats: Vec<Feature> = Vec::new();
+    if let Dialog::Detect(st) = &mut app2.dialog {
+        let doc = &app2.docs[0];
+        // a context with the app's fonts, so the dialog can lay out its text in a headless run
+        let dcx = egui::Context::default();
+        dcx.set_fonts(genecraft::ui::theme::fonts());
+        genecraft::ui::theme::apply(&dcx, false);
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 900.0))), ..Default::default() };
+        let _ = dcx.run(input, |ctx| {
+            genecraft::ui::dialogs::detect_dialog(ctx, st, doc, &items, &mut actions);
+        });
+        assert!(
+            st.results.iter().any(|d| d.name == "my element" && d.start == 1000 && d.end == 1040 && !d.reverse),
+            "user feature detected: {:?}",
+            st.results.iter().map(|d| (&d.name, d.start, d.end)).collect::<Vec<_>>()
+        );
+        assert!(st.results.iter().any(|d| d.name == "araC"), "built-in features are still detected");
+        feats = st.results.iter().map(|d| d.to_feature(&doc.seq, doc.len())).collect();
+    } else {
+        panic!("the Detect Common Features dialog should be open");
+    }
+    let n = feats.len();
+    app2.apply(Action::AddDetected(feats), &cx);
+    assert_eq!(app2.docs[0].features.len(), n);
+    assert!(app2.docs[0].features.iter().any(|f| f.name == "my element" && f.ftype == "terminator"));
+    let _ = std::fs::remove_file(&path);
+}

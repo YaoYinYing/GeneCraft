@@ -147,6 +147,7 @@ src/
     probe_dialog.rs  Hybridization Calculator dialog: DNA probe Tm, hybridization and wash temperatures
     oligo_dialog.rs  Oligo Calculator dialog: molecular mass, pmol per µg, resuspension volume
     media_dialog.rs  Media & Antibiotics dialog: scaled E. coli media recipes and Table A2-1 antibiotics
+    feature_db_dialog.rs  Common Feature Database dialog: browse the built-in features, add and remove your own (my_common_features.json)
     seq_view.rs      sequence view: bases, rulers, translations, restriction sites, feature and primer bands
     snapgene_sync_dialog.rs  SnapGene Sync dialog: scan a SnapGene folder, list new / changed / up-to-date files and import them
     tables.rs        tabular views: Enzymes, Features, Primers, History, Gel

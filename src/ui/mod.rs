@@ -26,6 +26,7 @@ pub mod recipe_dialog;
 pub mod probe_dialog;
 pub mod oligo_dialog;
 pub mod media_dialog;
+pub mod feature_db_dialog;
 pub mod props_dialog;
 pub mod crispr_dialog;
 pub mod primer_db_dialog;
@@ -249,6 +250,8 @@ pub enum Action {
     OpenOligoDialog,
     /// Open the Media & Antibiotics bench reference.
     OpenMediaDialog,
+    /// Open the Common Feature Database (built-in features and your own entries).
+    OpenFeatureDbDialog,
     OpenPropsDialog,
     OpenCrisprDialog,
     OpenPrimerDbDialog,

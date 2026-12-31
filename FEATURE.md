@@ -133,7 +133,14 @@ project-format contract.
 ## Editing and annotation
 
 - Add, edit and delete features and primers; detect common features (promoters, origins, tags,
-  etc.) by DNA match against a built-in feature database.
+  etc.) by DNA match against a built-in feature database. **Actions → Gels & Features → Common
+  Feature Database…** (`--dialog featuredb`) lists the built-in entries with a search box and
+  details (type, orientation, length, colour, note, translation, sequence) and keeps your own
+  entries: give a name, type (CDS, promoter, terminator, rep_origin, enhancer, LTR,
+  misc_feature, …), orientation (forward or reverse), sequence in A, C, G and T (at least
+  10 bp) and a note; Detect Common Features searches them after the built-in database. The
+  entries are stored in `my_common_features.json` in the configuration folder; a file that
+  cannot be read is reported and blocks edits until it is fixed.
 - **Mutation-aware features** – each feature remembers its reference sequence when the document
   is opened or a feature is added. After base edits (substitutions, insertions, deletions, also on
   the reverse strand) the map, the sequence view, the feature cards and the description panel

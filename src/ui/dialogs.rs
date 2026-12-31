@@ -21,6 +21,7 @@ pub enum Dialog {
     Feature(FeatureEditState),
     Primer(PrimerEditState),
     Detect(DetectState),
+    FeatureDb(Box<super::feature_db_dialog::FeatureDbState>),
     Cloning(super::cloning_dialogs::CloningState),
     Pcr(super::cloning_dialogs::PcrState),
     GoldenGate(super::cloning_dialogs::GgState),
@@ -1093,12 +1094,12 @@ pub fn modal_icon<R>(ctx: &egui::Context, id: &str, icon: Option<super::icons::I
 // Detect common features dialog
 // =====================================================================
 
-pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, actions: &mut Vec<Action>) -> bool {
+pub fn detect_dialog(ctx: &egui::Context, st: &mut DetectState, doc: &DnaDoc, user_db: &[features_db::DbFeature], actions: &mut Vec<Action>) -> bool {
     let mut closed = false;
     let mut add = false;
     let mut cancel = false;
     if st.dirty {
-        st.results = features_db::detect_common_features(&doc.seq, doc.is_circular(), st.threshold_pct / 100.0);
+        st.results = features_db::detect_common_features_with(&doc.seq, doc.is_circular(), st.threshold_pct / 100.0, user_db);
         st.selected = vec![true; st.results.len()];
         st.dirty = false;
     }
